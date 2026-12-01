@@ -19,6 +19,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Spinner } from '../../components/ui/Spinner';
+import { AppearanceSettings } from './AppearanceSettings';
 import { LineSuggestionsSettingsForm } from './LineSuggestionsSettingsForm';
 import { SettingsDefaultsForm } from './SettingsDefaultsForm';
 
@@ -137,6 +138,8 @@ export function SettingsPage() {
           {statusMessage}
         </div>
       ) : null}
+
+      <AppearanceSettings />
 
       <Card
         title="Receipt defaults"

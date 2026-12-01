@@ -44,10 +44,29 @@ describe('SettingsPage', () => {
     server.resetHandlers();
     resetMockState();
     setMockAuthMode('signed_in');
+    delete document.documentElement.dataset.theme;
+    localStorage.removeItem('receipt-tracker-theme');
   });
 
   afterAll(() => {
     server.close();
+  });
+
+  it('applies appearance choices immediately and remembers them in the browser', async () => {
+    renderSettingsPage();
+
+    const theme = screen.getByRole('combobox', { name: 'Theme' });
+    expect(theme).toHaveValue('system');
+
+    for (const choice of ['dark', 'light', 'system']) {
+      fireEvent.change(theme, { target: { value: choice } });
+
+      expect(theme).toHaveValue(choice);
+      expect(document.documentElement.dataset.theme).toBe(choice);
+      expect(localStorage.getItem('receipt-tracker-theme')).toBe(choice);
+    }
+
+    await screen.findByText('Azure Document Intelligence');
   });
 
   it('renders loading and error retry recovery for settings, usage, and storage', async () => {

@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
-  /* Colour roles (light theme only; edit --color-accent to re-theme accent elements) */
+  /* Default colour roles, overridden by the dark palette below. */
   --color-*: initial;
   --color-canvas: #f5f5f4;
   --color-surface: #ffffff;
@@ -16,6 +16,8 @@
   --color-warning: #a16207;
   --color-danger: #b91c1c;
   --color-on-danger: #ffffff;
+  --color-scrim: #1c191773;
+  --color-camera: #1c1917;
 
   /* Spacing & containers */
   --spacing-*: initial;
@@ -86,7 +88,43 @@
   );
 }
 
+@utility dark-colors {
+  --color-canvas: #141312;
+  --color-surface: #1e1c1a;
+  --color-surface-subtle: #282522;
+  --color-border: #776f66;
+  --color-border-strong: #93897e;
+  --color-ink: #f5f5f4;
+  --color-muted: #b1aaa4;
+  --color-accent: #8ab4ff;
+  --color-on-accent: #102140;
+  --color-success: #78d69a;
+  --color-warning: #f6c561;
+  --color-danger: #ff9797;
+  --color-on-danger: #360c0c;
+  --color-scrim: #00000099;
+  color-scheme: dark;
+}
+
 @layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: only light;
+  }
+
+  :root[data-theme='dark'] {
+    @apply dark-colors;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      @apply dark-colors;
+    }
+  }
+
   body {
     margin: 0;
     background-color: var(--color-canvas);
