@@ -404,7 +404,7 @@ export function ScannerOverlay({
             playsInline
             autoPlay
             aria-hidden="true"
-            className={`block h-auto w-full bg-ink ${
+            className={`block h-auto w-full bg-camera ${
               phase === 'live' ? '' : 'hidden'
             }`}
           />

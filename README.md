@@ -31,6 +31,8 @@ are in [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
   their own screen: see the raw names and branches they were seen under, rename,
   merge duplicates or delete unused ones.
 - Compare product price history and monthly spending, with currencies kept separate.
+- Choose System, Light or Dark under Settings → Appearance. The browser
+  remembers your choice, and System follows your device's appearance.
 - Sign in with an allow-listed Google account; store images locally or in Google
   Drive. The current administrator manages the shared Drive connection.
 - Read receipts and reports from seven MCP tools, authorized through the built-in
