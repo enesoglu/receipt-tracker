@@ -94,7 +94,7 @@ export interface paths {
     put?: never;
     /**
      * Upload receipt photos
-     * @description Accepts up to 20 files in one request. Each file becomes one receipt in
+     * @description Accepts up to 4 files in one request. Each file becomes one receipt in
      *     status `queued` and is extracted in the background, oldest first.
      *
      *     Accepted types are JPEG, PNG and HEIC/HEIF, at most 15 MB each. The type

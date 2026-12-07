@@ -26,8 +26,8 @@ const (
 	// receipt update or a split with a hundred ids, is a few kilobytes.
 	maxJSONBody = 1 << 20
 	// maxUploadFiles and maxUploadFileBytes are the limits of the upload
-	// operation in the contract: up to 20 photos of at most 15 MB each.
-	maxUploadFiles     = 20
+	// operation in the contract: up to four photos of at most 15 MB each.
+	maxUploadFiles     = 4
 	maxUploadFileBytes = 15 << 20
 	// maxUploadBody bounds an upload request: the files plus room for the
 	// multipart framing around them. The optional `original` part changes

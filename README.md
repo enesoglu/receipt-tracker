@@ -233,7 +233,7 @@ response or an error; one function maps every error to an RFC 9457 problem
 document (`application/problem+json`) that carries the id from the
 `X-Request-Id` response header. Each request is logged as one JSON line,
 without its query string. The API refuses state-changing requests from other
-origins and request bodies over 1 MiB (uploads: 20 files of 15 MB).
+origins and request bodies over 1 MiB (uploads: 4 files of 15 MB).
 
 The web app reaches the API only through `web/src/api/client.ts`: a typed
 `openapi-fetch` client for the generated schema, and `unwrap`, which returns

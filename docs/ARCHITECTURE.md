@@ -149,7 +149,7 @@ per receipt later without a schema change.
 
 ### 5.1 Upload and extraction
 
-1. `POST /api/v1/receipts` accepts up to 20 files (JPEG, PNG or HEIC/HEIF,
+1. `POST /api/v1/receipts` accepts up to 4 files (JPEG, PNG or HEIC/HEIF,
    at most 15 MiB each). The handler collects the parts before submitting,
    so a request over the limit, or with an invalid original, is rejected
    before any receipt is committed. A file may be paired with an optional
