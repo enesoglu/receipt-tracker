@@ -571,24 +571,43 @@ func TestUploadReceipts_RefusesRequestWithoutFiles(t *testing.T) {
 	}
 }
 
-func TestUploadReceipts_RefusesMoreThanTwentyFiles(t *testing.T) {
-	s := newUploadServer(t)
-	parts := make([]part, 21)
-	for i := range parts {
-		parts[i] = part{"files", "photo.jpg", smallJPEG(t, byte(i))}
+func TestUploadReceipts_EnforcesFileLimit(t *testing.T) {
+	tests := []struct {
+		name         string
+		files        int
+		wantStatus   int
+		wantReceipts int
+	}{
+		{"four files accepted", 4, http.StatusOK, 4},
+		{"five files refused", 5, http.StatusBadRequest, 0},
 	}
-	body, contentType := multipartBody(t, parts...)
-	response := s.call(s.alice, body, contentType)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400; body: %s", response.Code, response.Body)
-	}
-	// The over-limit request must not have committed any receipt.
-	var count int
-	if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM receipts WHERE user_id = $1", s.alice).Scan(&count); err != nil {
-		t.Fatalf("count receipts: %v", err)
-	}
-	if count != 0 {
-		t.Fatalf("receipts created = %d, want 0", count)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newUploadServer(t)
+			parts := make([]part, tt.files)
+			for i := range parts {
+				parts[i] = part{"files", "photo.jpg", smallJPEG(t, byte(i))}
+			}
+			body, contentType := multipartBody(t, parts...)
+			response := s.call(s.alice, body, contentType)
+			if response.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body: %s", response.Code, tt.wantStatus, response.Body)
+			}
+			if tt.wantStatus == http.StatusOK {
+				if got := len(decodeUpload(t, response).Results); got != tt.files {
+					t.Fatalf("results = %d, want %d", got, tt.files)
+				}
+			} else if problem := decodeProblem(t, response); problem.Errors == nil || (*problem.Errors)[0].Field != "files" {
+				t.Errorf("problem = %+v, want an error on files", problem)
+			}
+			var count int
+			if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM receipts WHERE user_id = $1", s.alice).Scan(&count); err != nil {
+				t.Fatalf("count receipts: %v", err)
+			}
+			if count != tt.wantReceipts {
+				t.Fatalf("receipts created = %d, want %d", count, tt.wantReceipts)
+			}
+		})
 	}
 }
 

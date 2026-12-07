@@ -232,7 +232,7 @@ func TestBodyLimitFor_AllowsFilesOnlyOnTheUploadOperation(t *testing.T) {
 		method, path string
 		want         int64
 	}{
-		{http.MethodPost, "/api/v1/receipts", 20*15<<20 + 1<<20},
+		{http.MethodPost, "/api/v1/receipts", 4*15<<20 + 1<<20},
 		{http.MethodGet, "/api/v1/receipts", 1 << 20},
 		{http.MethodPost, "/api/v1/receipts/0193a1b2-0000-7000-8000-000000000100/line-items", 1 << 20},
 		{http.MethodPut, "/api/v1/settings", 1 << 20},

@@ -34,8 +34,8 @@ type Uploader interface {
 type uploadsHandlers struct{ uploads Uploader }
 
 // uploadTimeout replaces the server's read and write timeouts for one
-// upload: twenty photos of 15 MB take minutes on a phone connection, and
-// converting twenty HEIC photos one at a time takes about a minute. The
+// upload: four photos of 15 MB take minutes on a phone connection, and
+// converting four HEIC photos one at a time takes about a minute. The
 // optional `original` part needs no more time: it is valid beside exactly
 // one file, so it never multiplies the work of a full request.
 const uploadTimeout = 10 * time.Minute
@@ -79,7 +79,7 @@ func combinationProblem() *apperr.Error {
 // the limit, or an invalid original, is rejected before any receipt is
 // committed. A body that breaks after a complete part still commits that
 // part's receipt and is reported as a bad request with no per-file results.
-// The web client never sends more than twenty files.
+// The web client never sends more than four files.
 func (h uploadsHandlers) UploadReceipts(ctx context.Context, request UploadReceiptsRequestObject) (UploadReceiptsResponseObject, error) {
 	if h.uploads == nil {
 		return nil, serviceUnavailable()
@@ -209,7 +209,7 @@ parse:
 	// A request over the limit, or an invalid original, is rejected
 	// outright: none of the files collected so far become receipts.
 	if tooMany {
-		return nil, apperr.New(apperr.Invalid, "Upload at most 20 files at once.").WithField("files", "at most 20 files")
+		return nil, apperr.New(apperr.Invalid, "Upload at most 4 files at once.").WithField("files", "at most 4 files")
 	}
 	// An original that reached no file makes the request invalid: its bytes
 	// must not be dropped silently.
