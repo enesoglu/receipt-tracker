@@ -796,7 +796,7 @@ func TestOAuth_ConsentEscapesClientNameAndWarnsAboutLoopback(t *testing.T) {
 	p.Set("redirect_uri", "http://localhost:9876/cb")
 	w := f.request(t, "GET", "/oauth/authorize?"+p.Encode(), "", "", f.cookie)
 	status(t, w, 200)
-	if strings.Contains(w.Body.String(), "<script>") || !strings.Contains(w.Body.String(), "&lt;script&gt;") || !strings.Contains(w.Body.String(), "Warning:") {
+	if strings.Contains(w.Body.String(), "<script>") || !strings.Contains(w.Body.String(), "&lt;script&gt;") || !strings.Contains(w.Body.String(), "Warning:") || !strings.Contains(w.Body.String(), "for up to 30 days") {
 		t.Fatal("unsafe or incomplete consent display")
 	}
 	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
