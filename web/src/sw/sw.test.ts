@@ -11,9 +11,16 @@ import { drainUploads } from './sw';
 const photo = (name: string) =>
   new File([new Uint8Array([1, 2, 3])], name, { type: 'image/jpeg' });
 
+/** The user the seeded fixtures belong to. */
+const USER_A = 'user-a';
+
+/** The signed-in user the worker drains for. */
+const signedInAsA = () => Promise.resolve(USER_A);
+
 function seededItem(item: Partial<UploadItem>): UploadItem {
   return {
     id: item.id ?? crypto.randomUUID(),
+    userId: item.userId ?? USER_A,
     fileName: item.fileName ?? 'receipt.jpg',
     sizeBytes: item.sizeBytes ?? 3,
     blob: item.blob ?? photo(item.fileName ?? 'receipt.jpg'),
@@ -41,7 +48,7 @@ describe('drainUploads', () => {
     };
     const queue = new UploadQueue(store, sender);
 
-    await drainUploads(() => Promise.resolve(queue));
+    await drainUploads(() => Promise.resolve(queue), signedInAsA);
 
     expect(sends).toEqual(['a.jpg', 'b.jpg']);
     expect(await queue.list()).toMatchObject([
@@ -65,7 +72,7 @@ describe('drainUploads', () => {
     };
     const queue = new UploadQueue(store, sender);
 
-    await drainUploads(() => Promise.resolve(queue));
+    await drainUploads(() => Promise.resolve(queue), signedInAsA);
 
     // One attempt, then the drain stops: the worker never loops on 401.
     expect(attempts).toBe(1);
@@ -94,7 +101,7 @@ describe('drainUploads', () => {
     };
     const queue = new UploadQueue(store, sender);
 
-    await drainUploads(() => Promise.resolve(queue));
+    await drainUploads(() => Promise.resolve(queue), signedInAsA);
     expect(failures).toEqual(['a.jpg']);
     expect(await queue.list()).toMatchObject([
       { id: 'a', state: 'pending', error: 'The server could not be reached.' },
@@ -102,9 +109,39 @@ describe('drainUploads', () => {
 
     // The next sync finishes what the first could not.
     failing = false;
-    await drainUploads(() => Promise.resolve(queue));
+    await drainUploads(() => Promise.resolve(queue), signedInAsA);
     expect(await queue.list()).toMatchObject([
       { id: 'a', state: 'done', receiptId: 'rec-1' },
     ]);
+  });
+
+  it('sends nothing when no session answers /me', async () => {
+    const store = new MemoryUploadStore();
+    await store.put(seededItem({ id: 'a', fileName: 'a.jpg', createdAt: 1 }));
+    let attempts = 0;
+    const sender: UploadSender = async () => {
+      attempts += 1;
+      throw new ApiError({
+        type: 'about:blank',
+        title: 'Authentication is required.',
+        status: 401,
+      });
+    };
+    const queue = new UploadQueue(store, sender);
+    const noSession = () =>
+      Promise.reject(
+        new ApiError({
+          type: 'about:blank',
+          title: 'Authentication is required.',
+          status: 401,
+        }),
+      );
+
+    await drainUploads(() => Promise.resolve(queue), noSession);
+
+    // No owner means no send: the queued photo waits for a signed-in drain.
+    expect(attempts).toBe(0);
+    expect(await queue.list()).toEqual([]);
+    expect(await store.list()).toMatchObject([{ id: 'a', state: 'pending' }]);
   });
 });

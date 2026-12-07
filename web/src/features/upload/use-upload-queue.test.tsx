@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
+import type { User } from '../../api/auth';
 import { createAppQueryClient } from '../../api/query-client';
 import { queryKeys } from '../../api/query-keys';
 import { QueryProvider } from '../../api/QueryProvider';
@@ -16,14 +17,25 @@ import { useUploadQueue } from './use-upload-queue';
 const photo = (name: string) =>
   new File([new Uint8Array([1, 2, 3])], name, { type: 'image/jpeg' });
 
+/** The user the queue's fixtures belong to. */
+const SIGNED_IN_USER: User = {
+  id: 'user-a',
+  email: 'user-a@example.test',
+  name: 'User A',
+  isAdmin: false,
+};
+
 /** A sender that reports progress, then takes the file. */
 const reportingSender: UploadSender = async (_file, options) => {
   options.onProgress?.(2, 3);
   return { outcome: 'created', receiptId: 'rec-1', error: null };
 };
 
-function createWrapper() {
-  const client = createAppQueryClient({ staleTime: 0 });
+function createWrapper(user: User = SIGNED_IN_USER) {
+  // Cached the way AuthGate leaves it: the page only mounts once a
+  // user is known, and no test here wants a live /me request.
+  const client = createAppQueryClient({ staleTime: Infinity });
+  client.setQueryData(queryKeys.me, user);
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryProvider client={client}>{children}</QueryProvider>;
   }
@@ -33,6 +45,7 @@ function createWrapper() {
 function seededItem(item: Partial<UploadItem>): UploadItem {
   return {
     id: item.id ?? crypto.randomUUID(),
+    userId: item.userId ?? SIGNED_IN_USER.id,
     fileName: item.fileName ?? 'receipt.jpg',
     sizeBytes: item.sizeBytes ?? 3,
     blob: item.blob ?? photo(item.fileName ?? 'receipt.jpg'),
@@ -217,5 +230,38 @@ describe('useUploadQueue', () => {
     });
 
     expect(result.current.items.map((item) => item.id)).toEqual(['waiting']);
+  });
+
+  it('never lists or sends another user’s items', async () => {
+    const store = new MemoryUploadStore();
+    await store.put(
+      seededItem({
+        id: 'theirs',
+        userId: 'user-b',
+        fileName: 'theirs.jpg',
+        createdAt: 1,
+      }),
+    );
+    let sends = 0;
+    const sender: UploadSender = async () => {
+      sends += 1;
+      return { outcome: 'created', receiptId: 'rec-1', error: null };
+    };
+    const queue = new UploadQueue(store, sender);
+    const { Wrapper } = createWrapper();
+
+    const { result } = renderHook(
+      () => useUploadQueue(() => Promise.resolve(queue)),
+      { wrapper: Wrapper },
+    );
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    // Signed in as user-a: user-b's photo is neither shown nor sent.
+    expect(result.current.items).toEqual([]);
+    expect(sends).toBe(0);
+    expect(await store.list()).toMatchObject([
+      { id: 'theirs', userId: 'user-b', state: 'pending' },
+    ]);
   });
 });

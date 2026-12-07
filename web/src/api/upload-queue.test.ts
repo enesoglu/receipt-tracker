@@ -58,9 +58,13 @@ function scriptedSender(script: readonly ScriptStep[]): {
 const photo = (name: string) =>
   new File([new Uint8Array([1, 2, 3])], name, { type: 'image/jpeg' });
 
+/** The user the seeded fixtures belong to. */
+const USER_A = 'user-a';
+
 function seededItem(item: Partial<UploadItem>): UploadItem {
   return {
     id: item.id ?? crypto.randomUUID(),
+    userId: item.userId ?? USER_A,
     fileName: item.fileName ?? 'receipt.jpg',
     sizeBytes: item.sizeBytes ?? 3,
     blob: item.blob ?? photo(item.fileName ?? 'receipt.jpg'),
@@ -89,6 +93,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg')]);
 
@@ -110,6 +115,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-3' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
 
@@ -125,6 +131,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
     const capture = photo('capture.jpg');
     const scan = new File([new Uint8Array([9, 9, 9])], 'warped.jpg', {
       type: 'image/jpeg',
@@ -157,6 +164,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg')]);
 
@@ -185,6 +193,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
 
     await queue.resume();
 
@@ -205,6 +214,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'duplicate', receiptId: 'rec-existing' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg')]);
 
@@ -223,6 +233,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-2' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('large.jpg'), photo('fine.jpg')]);
 
@@ -240,6 +251,7 @@ describe('upload queue', () => {
   it('stops the whole drain when the session expired', async () => {
     const { sender, sent } = scriptedSender([{ kind: 'error', status: 401 }]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg'), photo('b.jpg')]);
 
@@ -256,6 +268,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-2' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg'), photo('b.jpg')]);
 
@@ -271,6 +284,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg')]);
 
@@ -301,6 +315,7 @@ describe('upload queue', () => {
       { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
     ]);
     const queue = new UploadQueue(refusing, sender);
+    queue.setOwner(USER_A);
 
     await queue.enqueue([photo('a.jpg')]);
 
@@ -321,6 +336,7 @@ describe('upload queue', () => {
     const queue = new UploadQueue(store, () =>
       Promise.reject(new Error('never called')),
     );
+    queue.setOwner(USER_A);
 
     await queue.clearSettled();
 
@@ -364,6 +380,7 @@ describe('upload queue', () => {
       { kind: 'error', status: 401 },
     ]);
     const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
 
     await queue.resume(now);
 
@@ -383,6 +400,91 @@ describe('upload queue', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('sends another user nothing and resumes their items when they return', async () => {
+    const store = new MemoryUploadStore();
+    const { sender, sent } = scriptedSender([
+      { kind: 'error', status: 0 },
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+    ]);
+    const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
+
+    // The send fails as a network hiccup: A's photo stays pending.
+    await queue.enqueue([photo('a.jpg')]);
+    expect(sent).toHaveLength(1);
+
+    queue.setOwner('user-b');
+    await queue.resume();
+
+    // B sees nothing, and A's photo waits untouched in the store.
+    expect(await queue.list()).toEqual([]);
+    const stored = await store.list();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ userId: USER_A, state: 'pending' });
+
+    queue.setOwner(USER_A);
+    await queue.resume();
+
+    expect(sent).toHaveLength(2);
+    expect(await queue.list()).toMatchObject([
+      { userId: USER_A, state: 'done', receiptId: 'rec-1' },
+    ]);
+  });
+
+  it('never lists or sends a legacy item, and prunes it after a week', async () => {
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const now = 1_000_000_000_000;
+    const store = new MemoryUploadStore();
+    // Items stored before the queue knew its owner have no userId.
+    await store.put({
+      ...seededItem({ id: 'young-legacy', createdAt: now - 1000 }),
+      userId: undefined,
+    });
+    await store.put({
+      ...seededItem({ id: 'old-legacy', createdAt: now - week - 1 }),
+      userId: undefined,
+    });
+    await store.put(seededItem({ id: 'mine', createdAt: now - 500 }));
+    const { sender, sent } = scriptedSender([
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+    ]);
+    const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
+
+    expect((await queue.list()).map((item) => item.id)).toEqual(['mine']);
+
+    await queue.resume(now);
+
+    // The owner's item is sent; the young legacy item is neither listed
+    // nor sent, and the week-old one is dropped.
+    expect(sent.map((call) => call.file.name)).toEqual(['receipt.jpg']);
+    const stored = await store.list();
+    expect(stored.map((item) => item.id)).toEqual(['young-legacy', 'mine']);
+  });
+
+  it('refuses to enqueue and sends nothing while nobody is signed in', async () => {
+    const store = new MemoryUploadStore();
+    await store.put(seededItem({ id: 'a', fileName: 'a.jpg' }));
+    const { sender, sent } = scriptedSender([
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+    ]);
+    const queue = new UploadQueue(store, sender);
+
+    await expect(queue.enqueue([photo('new.jpg')])).rejects.toThrow(
+      /signed-in user/,
+    );
+    await expect(
+      queue.enqueueScan(photo('p.jpg'), photo('s.jpg')),
+    ).rejects.toThrow(/signed-in user/);
+
+    await queue.resume();
+
+    expect(sent).toEqual([]);
+    expect(await queue.list()).toEqual([]);
+    // The signed-out user's item stays in the store, untouched.
+    expect(await store.list()).toMatchObject([{ id: 'a', state: 'pending' }]);
+  });
+
   it('tells its subscriber about changes and progress', async () => {
     const changed = vi.fn();
     const progress = vi.fn();
@@ -396,6 +498,7 @@ describe('upload queue', () => {
         return sender(file, options);
       },
     );
+    queue.setOwner(USER_A);
     queue.subscribe({ changed, progress });
 
     await queue.enqueue([photo('a.jpg')]);

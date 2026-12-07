@@ -18,8 +18,9 @@ import {
 } from 'vitest';
 import type { UploadItem } from '../../api/upload-queue';
 import { createAppQueryClient } from '../../api/query-client';
+import { queryKeys } from '../../api/query-keys';
 import { QueryProvider } from '../../api/QueryProvider';
-import { mockUsage, resetMockAuth } from '../../mocks/data';
+import { mockUsage, mockUser, resetMockAuth } from '../../mocks/data';
 import { server } from '../../mocks/server';
 import { UploadPage } from './UploadPage';
 
@@ -35,6 +36,7 @@ const fake = vi.hoisted(() => {
   class FakeUploadQueue {
     items: Array<{
       id: string;
+      userId?: string;
       fileName: string;
       sizeBytes: number;
       blob: File;
@@ -49,6 +51,9 @@ const fake = vi.hoisted(() => {
     enqueueScanCalls: Array<{ photo: File; scan: File }> = [];
     resumeCalls = 0;
     clearSettledCalls = 0;
+    /** The owners the hook handed over, in order. */
+    setOwnerCalls: Array<string | null> = [];
+    private owner: string | null = null;
     events: QueueEvents = {};
 
     subscribe(events: QueueEvents): () => void {
@@ -56,6 +61,11 @@ const fake = vi.hoisted(() => {
       return () => {
         this.events = {};
       };
+    }
+
+    setOwner(userId: string | null) {
+      this.owner = userId;
+      this.setOwnerCalls.push(userId);
     }
 
     async list() {
@@ -72,6 +82,7 @@ const fake = vi.hoisted(() => {
       for (const file of files) {
         this.items.push({
           id: `q-${this.items.length + 1}`,
+          userId: this.owner ?? mockUser.id,
           fileName: file.name,
           sizeBytes: file.size,
           blob: file,
@@ -89,6 +100,7 @@ const fake = vi.hoisted(() => {
       this.enqueueScanCalls.push({ photo, scan });
       this.items.push({
         id: `q-${this.items.length + 1}`,
+        userId: this.owner ?? mockUser.id,
         // The scan is the upload; the photo rides along as its original.
         fileName: scan.name,
         sizeBytes: scan.size,
@@ -128,6 +140,7 @@ const fake = vi.hoisted(() => {
       this.enqueueScanCalls = [];
       this.resumeCalls = 0;
       this.clearSettledCalls = 0;
+      this.setOwnerCalls = [];
       this.events = {};
     }
   }
@@ -207,6 +220,7 @@ function makeFile(name: string, type: string, sizeBytes = 2048): File {
 function makeItem(item: Partial<UploadItem>): UploadItem {
   return {
     id: item.id ?? 'q-seeded',
+    userId: item.userId ?? mockUser.id,
     fileName: item.fileName ?? 'receipt.jpg',
     sizeBytes: item.sizeBytes ?? 2048,
     blob: item.blob ?? makeFile(item.fileName ?? 'receipt.jpg', 'image/jpeg'),
@@ -229,6 +243,9 @@ function pipelineItem(
 
 function renderUploadPage() {
   const client = createAppQueryClient({ staleTime: 0 });
+  // AuthGate has /me answered before this screen can mount; seed it the
+  // same way so the queue knows its owner from the first render.
+  client.setQueryData(queryKeys.me, mockUser);
   return render(
     <MemoryRouter initialEntries={['/upload']}>
       <QueryProvider client={client}>
