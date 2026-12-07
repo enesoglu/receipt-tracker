@@ -824,3 +824,45 @@ func TestOAuth_AdmissionOutagePreservesGrantForRetry(t *testing.T) {
 	}
 	f.token(t, refreshRequest(client, tokens.RefreshToken))
 }
+
+type failingWriter struct{ header http.Header }
+
+func (w *failingWriter) Header() http.Header { return w.header }
+func (w *failingWriter) Write([]byte) (int, error) {
+	return 0, errors.New("synthetic write failure")
+}
+func (w *failingWriter) WriteHeader(int) {}
+
+func TestOAuth_OperationFailureLogsItsCause(t *testing.T) {
+	f := setup(t)
+	var logs bytes.Buffer
+	handler, err := oauthserver.NewHandler(f.oauth, f.sessions, nil, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := httptest.NewRequestWithContext(ctx, "POST", base+"/oauth/register", strings.NewReader(`{"redirect_uris":["`+callback+`"]}`))
+	r.RemoteAddr = "192.0.2.10:1234"
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	status(t, w, 500)
+	if !strings.Contains(logs.String(), "oauth operation failed") || !strings.Contains(logs.String(), "context canceled") {
+		t.Fatalf("log lacks the failure cause: %s", logs.String())
+	}
+}
+
+func TestOAuth_ResponseWriteFailureLogsItsCause(t *testing.T) {
+	f := setup(t)
+	var logs bytes.Buffer
+	handler, err := oauthserver.NewHandler(f.oauth, f.sessions, nil, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), "GET", base+"/.well-known/oauth-protected-resource", nil)
+	handler.ServeHTTP(&failingWriter{header: make(http.Header)}, r)
+	if !strings.Contains(logs.String(), "write oauth response") || !strings.Contains(logs.String(), "synthetic write failure") {
+		t.Fatalf("log lacks the write failure: %s", logs.String())
+	}
+}

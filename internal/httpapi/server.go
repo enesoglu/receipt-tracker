@@ -57,7 +57,9 @@ func New(address string, logger *slog.Logger, spa http.Handler, users *auth.Serv
 				}
 				return
 			}
-			problems.write(w, r, errors.New("session storage failed"))
+			// write logs the real cause once and still answers with the
+			// generic 500 that an unknown error maps to.
+			problems.write(w, r, err)
 		}
 	}
 	router := chi.NewRouter()

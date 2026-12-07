@@ -251,17 +251,25 @@ func (failingSessionStore) CommitCtx(context.Context, string, []byte, time.Time)
 func TestHandler_SessionStorageErrorOnCanceledRequestIsNot500(t *testing.T) {
 	sessions := scs.New()
 	sessions.Store = failingSessionStore{}
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	var logs strings.Builder
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	spa := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})
 	server := httpapi.New(":0", logger, spa, nil, sessions, nil, httpapi.Ingestion{}, nil, nil, nil, nil, nil)
 	_ = server
 
-	// Live request context: a genuine store error is reported as 500.
+	// Live request context: a genuine store error is reported as 500 and
+	// logged once with its cause, but the response stays generic.
 	liveRec := httptest.NewRecorder()
 	liveReq := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	sessions.ErrorFunc(liveRec, liveReq, errors.New("session store down"))
 	if liveRec.Code != http.StatusInternalServerError {
 		t.Fatalf("live context: status = %d, want 500; body: %s", liveRec.Code, liveRec.Body)
+	}
+	if strings.Contains(liveRec.Body.String(), "session store down") {
+		t.Fatalf("live context: response exposes the cause: %s", liveRec.Body)
+	}
+	if count := strings.Count(logs.String(), "session store down"); count != 1 {
+		t.Fatalf("live context: cause logged %d times, want 1; logs: %s", count, logs.String())
 	}
 
 	// Canceled request context: no 500 is written.

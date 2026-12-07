@@ -660,7 +660,8 @@ func (unavailableTokens) VerifyAccess(context.Context, string) (oauthserver.Prin
 }
 
 func TestMCP_UnexpectedAuthFailureIsGenericAndProtocolContractIsValid(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var logs strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
 	handler := mcpserver.New(unavailableTokens{}, nil, nil, nil, nil, "https://example.test", allowedBrowserOrigins, logger, mcpserver.Options{})
 	req := httptest.NewRequestWithContext(t.Context(), "POST", "https://example.test/mcp", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer synthetic")
@@ -668,6 +669,9 @@ func TestMCP_UnexpectedAuthFailureIsGenericAndProtocolContractIsValid(t *testing
 	handler.ServeHTTP(res, req)
 	if res.Code != 500 || strings.Contains(res.Body.String(), "private database") {
 		t.Fatal("unexpected authentication error exposed internal details")
+	}
+	if !strings.Contains(logs.String(), "mcp token verification failed") || !strings.Contains(logs.String(), "synthetic private database detail") {
+		t.Fatalf("log lacks the verification cause: %s", logs.String())
 	}
 	contract, err := openapi3.NewLoader().LoadFromFile("openapi.yaml")
 	if err != nil {
@@ -726,5 +730,33 @@ func TestMCP_BrowserOriginPolicy(t *testing.T) {
 				t.Fatalf("origin %q: status=%d want=%d body=%s", tc.origin, res.Code, tc.want, res.Body.String())
 			}
 		})
+	}
+}
+
+type failingReceipts struct{}
+
+func (failingReceipts) List(context.Context, uuid.UUID, receipts.Filter) (receipts.Page, error) {
+	return receipts.Page{}, errors.New("synthetic tool cause")
+}
+
+func (failingReceipts) Get(context.Context, uuid.UUID, uuid.UUID) (receipts.Detail, error) {
+	return receipts.Detail{}, errors.New("synthetic tool cause")
+}
+
+func (failingReceipts) ListCategories(context.Context, uuid.UUID, int, string) (receipts.NamedPage, error) {
+	return receipts.NamedPage{}, errors.New("synthetic tool cause")
+}
+
+func TestMCP_ToolFailureLogsItsCause(t *testing.T) {
+	f := setup(t, mcpserver.Options{})
+	tokens := f.tokens(t, f.user)
+	f.gate.set(mcpserver.New(f.oauth, failingReceipts{}, f.products, f.stores, f.reports, f.base, allowedBrowserOrigins, f.logger, f.options))
+	session := f.initialize(t, tokens.AccessToken)
+	result := f.call(t, tokens.AccessToken, session, "list_receipts", map[string]any{})
+	if !result.IsError || strings.Contains(text(result), "synthetic tool cause") {
+		t.Fatal("tool failure exposed the internal cause")
+	}
+	if !strings.Contains(f.logs.String(), "mcp tool failed") || !strings.Contains(f.logs.String(), "synthetic tool cause") {
+		t.Fatalf("log lacks the tool failure cause: %s", f.logs.String())
 	}
 }

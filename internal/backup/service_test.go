@@ -48,6 +48,12 @@ func TestDumpProcess(_ *testing.T) {
 	if mode == "fail" {
 		os.Exit(4)
 	}
+	if mode == "stderr" {
+		if _, err := io.WriteString(os.Stderr, strings.Repeat("x", 600)+" synthetic dump tail"); err != nil {
+			os.Exit(5)
+		}
+		os.Exit(4)
+	}
 	os.Exit(0)
 }
 
@@ -170,4 +176,41 @@ func ExampleNextRun() {
 	now := time.Date(2026, 11, 15, 23, 59, 59, 0, time.UTC)
 	fmt.Println(backup.NextRun(now, 2, 0).Format(time.RFC3339))
 	// Output: 2026-11-16T02:00:00Z
+}
+
+func TestRun_DumpFailureIncludesBoundedStderrTail(t *testing.T) {
+	t.Setenv("BACKUP_TEST_CHILD", "stderr")
+	destination, err := local.New(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := destination.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	//nolint:gosec // Synthetic subprocess test credentials.
+	service := backup.New(destination, &lock{}, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now, backup.Options{DatabaseURL: "postgres://synthetic:synthetic-password@localhost/database", DumpBinary: executable, DumpArgs: []string{"-test.run=^TestDumpProcess$", "--"}})
+	err = service.Run(t.Context())
+	if err == nil {
+		t.Fatal("dump failure was not reported")
+	}
+	message := err.Error()
+	const prefix, suffix = "pg_dump failed: ", "; incomplete backup removed"
+	start := strings.Index(message, prefix)
+	end := strings.Index(message, suffix)
+	if start < 0 || end < 0 || end < start {
+		t.Fatalf("error lacks the dump tail: %s", message)
+	}
+	tail := message[start+len(prefix) : end]
+	if len(tail) != 512 {
+		t.Fatalf("tail length = %d, want 512: %q", len(tail), tail)
+	}
+	if !strings.Contains(tail, "synthetic dump tail") {
+		t.Fatalf("tail lost the end of stderr: %q", tail)
+	}
 }
