@@ -29,6 +29,11 @@ type Options struct {
 // maxErrorLength bounds the stored error text of a job.
 const maxErrorLength = 1000
 
+// outcomeTimeout is the fresh deadline for recording a job's outcome. The job
+// context may have expired while its handler ran; an outcome must not inherit
+// that deadline or the caller's cancellation.
+const outcomeTimeout = 10 * time.Second
+
 // Worker processes jobs one at a time. Create it with [New], register a
 // handler per kind, then call [Worker.Run] from one goroutine.
 type Worker struct {
@@ -167,20 +172,25 @@ func (w *Worker) run(ctx context.Context, job Job) error {
 	}
 
 	err := w.handle(ctx, handler, job)
+	// The handler may have used the whole job timeout. Record its outcome
+	// under a fresh deadline that does not inherit that expiry or the
+	// caller's cancellation.
+	outcomeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outcomeTimeout)
+	defer cancel()
 	var postpone *postponeError
 	switch {
 	case err == nil:
-		return w.record(w.queries.CompleteJob(ctx, sqlc.CompleteJobParams{ID: job.ID, Now: w.now().UTC()}))
+		return w.record(w.queries.CompleteJob(outcomeCtx, sqlc.CompleteJobParams{ID: job.ID, Now: w.now().UTC()}))
 	case errors.As(err, &postpone):
 		jobLog.Info("job postponed", "run_after", postpone.at)
-		return w.record(w.queries.RescheduleJob(ctx, sqlc.RescheduleJobParams{ID: job.ID, RunAfter: postpone.at, Now: w.now().UTC()}))
+		return w.record(w.queries.RescheduleJob(outcomeCtx, sqlc.RescheduleJobParams{ID: job.ID, RunAfter: postpone.at, Now: w.now().UTC()}))
 	case IsPermanent(err) || job.Attempt >= MaxAttempts:
-		return w.giveUp(ctx, jobLog, handler, job, err.Error())
+		return w.giveUp(outcomeCtx, jobLog, handler, job, err.Error())
 	default:
 		now := w.now().UTC()
 		runAfter := now.Add(w.opts.Backoff(job.Attempt))
 		jobLog.Warn("job attempt failed", "error", err, "run_after", runAfter)
-		return w.record(w.queries.RetryJob(ctx, sqlc.RetryJobParams{ID: job.ID, RunAfter: runAfter, LastError: text(err.Error()), Now: now}))
+		return w.record(w.queries.RetryJob(outcomeCtx, sqlc.RetryJobParams{ID: job.ID, RunAfter: runAfter, LastError: text(err.Error()), Now: now}))
 	}
 }
 
@@ -195,6 +205,8 @@ func (w *Worker) handle(ctx context.Context, handler Handler, job Job) (err erro
 	return handler.Handle(ctx, job)
 }
 
+// giveUp records that the job will not run again. After a handler ran, ctx
+// is the outcome context, so GiveUp and the write survive a job timeout.
 func (w *Worker) giveUp(ctx context.Context, jobLog *slog.Logger, handler Handler, job Job, cause string) error {
 	if err := handler.GiveUp(ctx, job, cause); err != nil {
 		// Keep the job so that giving up is tried again; the next claim

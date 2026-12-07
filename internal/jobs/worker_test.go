@@ -44,11 +44,12 @@ func (c *clock) Advance(d time.Duration) {
 
 // recorder is a handler whose behaviour is chosen per call by the test.
 type recorder struct {
-	mu      sync.Mutex
-	handled []jobs.Job
-	gaveUp  []string
-	handle  func(context.Context, jobs.Job) error
-	giveUp  func(jobs.Job) error
+	mu           sync.Mutex
+	handled      []jobs.Job
+	gaveUp       []string
+	giveUpCtxErr error
+	handle       func(context.Context, jobs.Job) error
+	giveUp       func(jobs.Job) error
 }
 
 func (r *recorder) Handle(ctx context.Context, job jobs.Job) error {
@@ -62,9 +63,10 @@ func (r *recorder) Handle(ctx context.Context, job jobs.Job) error {
 	return handle(ctx, job)
 }
 
-func (r *recorder) GiveUp(_ context.Context, job jobs.Job, cause string) error {
+func (r *recorder) GiveUp(ctx context.Context, job jobs.Job, cause string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.giveUpCtxErr = ctx.Err()
 	if r.giveUp != nil {
 		if err := r.giveUp(job); err != nil {
 			return err
@@ -72,6 +74,12 @@ func (r *recorder) GiveUp(_ context.Context, job jobs.Job, cause string) error {
 	}
 	r.gaveUp = append(r.gaveUp, cause)
 	return nil
+}
+
+func (r *recorder) giveUpContextError() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.giveUpCtxErr
 }
 
 func (r *recorder) receipts(t *testing.T) []uuid.UUID {
@@ -156,6 +164,78 @@ func stateOf(job sqlc.Job) state {
 		s.LastError = *job.LastError
 	}
 	return s
+}
+
+// newTimeoutFixture gives a handler that waits for its job context to expire,
+// the way a provider call that uses the whole time limit does.
+func newTimeoutFixture(t *testing.T, jobTimeout time.Duration) (fixture, uuid.UUID) {
+	t.Helper()
+	pool := dbtest.New(t)
+	c := newClock()
+	handler := &recorder{handle: func(ctx context.Context, _ jobs.Job) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}}
+	worker := jobs.New(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), c.Now, jobs.Options{
+		PollInterval: 10 * time.Millisecond,
+		JobTimeout:   jobTimeout,
+		Backoff:      func(attempt int) time.Duration { return time.Duration(attempt) * time.Minute },
+	})
+	worker.Register(jobs.KindExtractReceipt, handler)
+	id, err := jobs.Enqueue(t.Context(), pool, jobs.KindExtractReceipt, jobs.ExtractReceipt{UserID: uuid.New(), ReceiptID: uuid.New()}, c.Now())
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	return fixture{pool: pool, clock: c, worker: worker, handler: handler}, id
+}
+
+func TestWorker_RecordsRetryAfterTheJobContextTimesOut(t *testing.T) {
+	f, id := newTimeoutFixture(t, 20*time.Millisecond)
+
+	processed, err := f.worker.ProcessNext(t.Context())
+	if err != nil {
+		t.Fatalf("process next: %v", err)
+	}
+	if !processed {
+		t.Fatal("the job was not processed")
+	}
+
+	want := state{
+		Status: "queued", Attempts: 1,
+		RunAfter:  f.clock.Now().Add(time.Minute),
+		LastError: "context deadline exceeded",
+	}
+	if diff := cmp.Diff(want, stateOf(f.job(t, id))); diff != "" {
+		t.Errorf("job mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestWorker_GivesUpWithLiveContextAfterJobTimeout(t *testing.T) {
+	f, id := newTimeoutFixture(t, 20*time.Millisecond)
+
+	for attempt := 1; attempt <= jobs.MaxAttempts; attempt++ {
+		processed, err := f.worker.ProcessNext(t.Context())
+		if err != nil {
+			t.Fatalf("attempt %d: process next: %v", attempt, err)
+		}
+		if !processed {
+			t.Fatalf("attempt %d: the job was not processed", attempt)
+		}
+		if attempt < jobs.MaxAttempts {
+			f.clock.Advance(time.Duration(attempt) * time.Minute)
+		}
+	}
+
+	got := stateOf(f.job(t, id))
+	if got.Status != "failed" || got.Attempts != jobs.MaxAttempts || got.LastError != "context deadline exceeded" {
+		t.Errorf("job = %+v, want failed with the deadline error", got)
+	}
+	if diff := cmp.Diff([]string{"context deadline exceeded"}, f.handler.gaveUp); diff != "" {
+		t.Errorf("give-up causes mismatch (-want +got):\n%s", diff)
+	}
+	if err := f.handler.giveUpContextError(); err != nil {
+		t.Errorf("GiveUp context was not live: %v", err)
+	}
 }
 
 func TestWorker_RunsRunnableJobsInEnqueueOrder(t *testing.T) {
