@@ -79,7 +79,7 @@ func run(logger *slog.Logger) error {
 	sessions, stopSessions := auth.NewSessions(pool, cfg.Environment == config.EnvProd)
 	defer stopSessions()
 	oauth := oauthserver.New(pool, users, cfg.BaseURL, time.Now)
-	oauthHandler, err := oauthserver.NewHandler(oauth, sessions, logger)
+	oauthHandler, err := oauthserver.NewHandler(oauth, sessions, cfg.TrustedProxies, logger)
 	if err != nil {
 		return fmt.Errorf("initialize OAuth handler: %w", err)
 	}

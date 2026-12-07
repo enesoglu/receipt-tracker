@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -176,11 +177,15 @@ type Config struct {
 	// MCPBrowserOrigins are the browser origins allowed to call /mcp. A
 	// browser request from any other origin is rejected.
 	MCPBrowserOrigins []string
-	Google            Google
-	Storage           Storage
-	Extraction        Extraction
-	LLM               LLM
-	Backup            Backup
+	// TrustedProxies are the peers whose X-Forwarded-For header is trusted.
+	// Only such a peer may name the real client address; any other peer is
+	// used as the client address itself. The default is loopback.
+	TrustedProxies []netip.Prefix
+	Google         Google
+	Storage        Storage
+	Extraction     Extraction
+	LLM            LLM
+	Backup         Backup
 }
 
 // Error reports everything that is wrong with the environment.
@@ -249,6 +254,7 @@ func New(ctx context.Context) (Config, error) {
 
 	cfg.DevLoginEmail = l.devLoginEmail("DEV_LOGIN_EMAIL", cfg.Environment, cfg.AllowedEmails)
 	cfg.MCPBrowserOrigins = l.browserOrigins("MCP_BROWSER_ORIGINS")
+	cfg.TrustedProxies = l.trustedProxies("TRUSTED_PROXIES")
 
 	// Google is needed for real sign-in and for Drive. A developer who
 	// signs in through the development sign-in and uses neither may leave
@@ -278,7 +284,7 @@ func variables() []string {
 		"LLM_PROTOCOL", "LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY",
 		"LLM_TIMEOUT", "BACKUP_DESTINATION", "BACKUP_LOCAL_DIR",
 		"BACKUP_SCHEDULE", "BACKUP_HEARTBEAT_URL", "DEV_LOGIN_EMAIL",
-		"MCP_BROWSER_ORIGINS",
+		"MCP_BROWSER_ORIGINS", "TRUSTED_PROXIES",
 	}
 }
 
@@ -433,6 +439,51 @@ func (l *loader) browserOrigins(name string) []string {
 		l.fail(name, "must name at least one origin")
 	}
 	return origins
+}
+
+// trustedProxies returns the peers allowed to supply the final
+// X-Forwarded-For address, defaulting to loopback. Each entry is an IP
+// address or a CIDR range; a bare address is a single-host range.
+func (l *loader) trustedProxies(name string) []netip.Prefix {
+	value := l.value(name)
+	if value == "" {
+		return defaultTrustedProxies()
+	}
+	var prefixes []netip.Prefix
+	for part := range strings.SplitSeq(value, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		prefix, ok := parseProxyPrefix(part)
+		if !ok {
+			l.fail(name, "must be a comma-separated list of IP addresses or CIDR ranges")
+			return nil
+		}
+		if !slices.Contains(prefixes, prefix) {
+			prefixes = append(prefixes, prefix)
+		}
+	}
+	if len(prefixes) == 0 {
+		l.fail(name, "must name at least one IP address or CIDR range")
+	}
+	return prefixes
+}
+
+func parseProxyPrefix(value string) (netip.Prefix, bool) {
+	if prefix, err := netip.ParsePrefix(value); err == nil {
+		return prefix.Masked(), true
+	}
+	addr, err := netip.ParseAddr(value)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	addr = addr.Unmap()
+	return netip.PrefixFrom(addr, addr.BitLen()), true
+}
+
+func defaultTrustedProxies() []netip.Prefix {
+	return []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 }
 
 func (l *loader) databaseURL(name string) string {

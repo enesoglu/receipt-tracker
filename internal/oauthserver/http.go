@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -23,12 +24,13 @@ import (
 // Handler serves OAuth discovery and browser consent without exposing the REST
 // API to bearer credentials. Only authorize loads an app session cookie.
 type Handler struct {
-	service  *Service
-	sessions *scs.SessionManager
-	logger   *slog.Logger
-	consent  *template.Template
-	mu       sync.Mutex
-	rates    map[string]registrationRate
+	service        *Service
+	sessions       *scs.SessionManager
+	logger         *slog.Logger
+	consent        *template.Template
+	trustedProxies []netip.Prefix
+	mu             sync.Mutex
+	rates          map[string]registrationRate
 }
 type registrationRate struct {
 	start time.Time
@@ -36,12 +38,12 @@ type registrationRate struct {
 }
 
 // NewHandler prepares server-rendered consent and a bounded registration limiter.
-func NewHandler(service *Service, sessions *scs.SessionManager, logger *slog.Logger) (*Handler, error) {
+func NewHandler(service *Service, sessions *scs.SessionManager, trustedProxies []netip.Prefix, logger *slog.Logger) (*Handler, error) {
 	consent, err := template.New("consent").Parse(consentPage)
 	if err != nil {
 		return nil, err
 	}
-	return &Handler{service: service, sessions: sessions, logger: logger, consent: consent, rates: make(map[string]registrationRate)}, nil
+	return &Handler{service: service, sessions: sessions, logger: logger, consent: consent, trustedProxies: trustedProxies, rates: make(map[string]registrationRate)}, nil
 }
 
 // ServeHTTP routes only the protocol's explicitly supported methods and paths.
@@ -113,26 +115,39 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	h.json(w, r, status, map[string]string{"error": code})
 }
 
-func registrationHost(r *http.Request) string {
+// registrationHost returns the address that owns a registration budget. A
+// trusted peer may name the real client in the last X-Forwarded-For entry;
+// any other peer — including one that forged the header — is the client.
+func (h *Handler) registrationHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	// Caddy appends the actual peer to X-Forwarded-For. Trust only the last
-	// address, and only from the loopback reverse proxy; never an Internet peer.
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		forwarded := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		if last := net.ParseIP(strings.TrimSpace(forwarded[len(forwarded)-1])); last != nil {
-			host = last.String()
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	peer = peer.Unmap()
+	trusted := false
+	for _, prefix := range h.trustedProxies {
+		if prefix.Contains(peer) {
+			trusted = true
+			break
 		}
 	}
-	return host
+	if trusted {
+		forwarded := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if last, err := netip.ParseAddr(strings.TrimSpace(forwarded[len(forwarded)-1])); err == nil {
+			return last.Unmap().String()
+		}
+	}
+	return peer.String()
 }
 
 // registrationAllowed reserves one rate-limit slot atomically. A caller whose
 // request is rejected must release it with refundRegistration.
 func (h *Handler) registrationAllowed(r *http.Request) bool {
-	host := registrationHost(r)
+	host := h.registrationHost(r)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.service.now().UTC()
@@ -161,7 +176,7 @@ func (h *Handler) registrationAllowed(r *http.Request) bool {
 func (h *Handler) refundRegistration(r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	host := registrationHost(r)
+	host := h.registrationHost(r)
 	rate, found := h.rates[host]
 	if !found {
 		return

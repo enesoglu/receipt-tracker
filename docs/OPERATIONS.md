@@ -137,7 +137,10 @@ after reboot.
    those credentials, hostname `db`, port 5432 and that database name.
 2. In `app.env`, set `APP_ENV=prod`, `APP_BASE_URL=https://receipt.enesoglu.com`,
    encryption key, allowed/admin accounts, Google client and extractor.
-   Do not set `DEV_LOGIN_EMAIL`. For Drive backups use
+   Set `TRUSTED_PROXIES` to the Docker bridge gateway address or subnet the
+   app container sees (`docker network inspect receipt-tracker_default`), so
+   the registration limit can tell visitors apart. Do not set
+   `DEV_LOGIN_EMAIL`. For Drive backups use
    `BACKUP_DESTINATION=drive` and `BACKUP_SCHEDULE=02:00` (UTC), independently
    of the image backend. Preserve `DRIVE_ROOT_FOLDER_ID` when configured.
 3. Copy `deploy/compose.prod.yaml` from the selected repository revision to
@@ -481,10 +484,12 @@ restarting rejects that user's tokens on every request, just like sessions.
 
 Registration is limited to ten attempts per hour per IP, with a bounded
 in-memory limiter and a database-wide cap of 1,000 clients. Never-used clients
-expire in 24 hours and are removed at the next registration. Behind Caddy,
-only loopback proxy peers may supply the final `X-Forwarded-For` address.
-Keep the app port private as described in Deployment. Used registrations stay
-available so existing connections continue to work.
+expire in 24 hours and are removed at the next registration. Only a direct peer
+inside `TRUSTED_PROXIES` may supply the final `X-Forwarded-For` address, which
+defaults to loopback; in production behind Docker set it to the bridge gateway
+or subnet the app container sees (see Deployment). Keep the app port private as
+described in Deployment. Used registrations stay available so existing
+connections continue to work.
 
 To list or revoke connections, run the local CLI with the application's
 environment and database. Obtain the user UUID from `/api/v1/me` while signed

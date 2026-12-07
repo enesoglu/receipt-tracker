@@ -595,7 +595,9 @@ Environment variables only; `.env.example` lists them. `APP_ENV` (`dev`,
 `BACKUP_SCHEDULE`, `BACKUP_HEARTBEAT_URL` (optional), `DEV_LOGIN_EMAIL` (accepted only
 when `APP_ENV=dev`; the server refuses to start otherwise), `MCP_BROWSER_ORIGINS`
 (comma-separated browser origins allowed to call `/mcp`; default
-`https://claude.ai,https://gemini.google.com`).
+`https://claude.ai,https://gemini.google.com`), `TRUSTED_PROXIES` (comma-separated
+IP addresses or CIDR ranges allowed to supply the final `X-Forwarded-For`
+address; default loopback).
 
 `MCP_BROWSER_ORIGINS` is the strict allowlist checked against a browser's
 `Origin` header on `/mcp`: a request from any other browser origin is rejected
@@ -605,8 +607,14 @@ path, a query or a fragment; a malformed entry is reported at startup. Setting
 the variable replaces the defaults, so a new browser-based MCP client must be
 added to the list explicitly.
 
+`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header is believed when the
+registration limit keys a request by address. Only a direct peer inside one of
+the configured ranges may name the client in the last header entry; from every
+other peer the header is ignored. A bare address is a single-host range, and
+an unparsable entry is reported at startup.
+
 Only `APP_LISTEN_ADDR`, `DRIVE_ROOT_FOLDER`, `AZURE_DI_MONTHLY_PAGES`,
-`MCP_BROWSER_ORIGINS`, `LLM_PROTOCOL` and `LLM_TIMEOUT` have
+`MCP_BROWSER_ORIGINS`, `TRUSTED_PROXIES`, `LLM_PROTOCOL` and `LLM_TIMEOUT` have
 defaults; every other variable not marked optional is required in `dev` and
 `prod`, backend-specific variables only when that backend is selected, and the
 Google client may be omitted only in `dev` with `DEV_LOGIN_EMAIL` and no Drive

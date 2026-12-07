@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/enesoglu/receipt-tracker/internal/config"
 )
@@ -131,6 +133,7 @@ func TestNew_LoadsProductionConfiguration(t *testing.T) {
 		AllowedEmails:     []string{"ada@example.com", "grace@example.com"},
 		AdminEmail:        "ada@example.com",
 		MCPBrowserOrigins: []string{"https://claude.ai", "https://gemini.google.com"},
+		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")},
 		Google:            config.Google{ClientID: "synthetic-client-id.apps.example", ClientSecret: syntheticClientValue},
 		Storage:           config.Storage{Backend: config.StorageDrive, DriveRootFolder: "receipt-tracker"},
 		Extraction: config.Extraction{
@@ -148,7 +151,7 @@ func TestNew_LoadsProductionConfiguration(t *testing.T) {
 	}
 	// The key has no exported fields; compare everything else, then the key.
 	want.EncryptionKey = got.EncryptionKey
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.EquateComparable(netip.Prefix{})); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
 	}
 	if !bytes.Equal(got.EncryptionKey.Bytes(), syntheticKey()) {
@@ -175,12 +178,13 @@ func TestNew_LoadsDevelopmentConfigurationWithDefaults(t *testing.T) {
 		AdminEmail:        "ada@example.com",
 		DevLoginEmail:     "ada@example.com",
 		MCPBrowserOrigins: []string{"https://claude.ai", "https://gemini.google.com"},
+		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")},
 		Storage:           config.Storage{Backend: config.StorageLocal, LocalDir: "data/images", DriveRootFolder: "receipt-tracker"},
 		Extraction:        config.Extraction{Extractor: config.ExtractorFake, MonthlyPages: 500},
 		LLM:               config.LLM{Protocol: config.LLMOpenAI, Timeout: 300 * time.Second},
 		Backup:            config.Backup{Destination: config.BackupNone},
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.EquateComparable(netip.Prefix{})); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
 	}
 	if got.Google.Configured() {
@@ -477,6 +481,16 @@ func TestNew_ReportsProblems(t *testing.T) {
 			want: []string{"MCP_BROWSER_ORIGINS must name at least one origin"},
 		},
 		{
+			name: "trusted proxy that is not an address",
+			env:  with(productionEnv(), map[string]string{"TRUSTED_PROXIES": "172.18.0.1,proxy.internal"}),
+			want: []string{"TRUSTED_PROXIES must be a comma-separated list of IP addresses or CIDR ranges"},
+		},
+		{
+			name: "trusted proxies with no valid entry",
+			env:  with(productionEnv(), map[string]string{"TRUSTED_PROXIES": ",,,"}),
+			want: []string{"TRUSTED_PROXIES must name at least one IP address or CIDR range"},
+		},
+		{
 			name: "several problems in documentation order",
 			env: with(productionEnv(), map[string]string{
 				"BACKUP_SCHEDULE": "", "APP_ENV": "", "EXTRACTOR": "tesseract", "ADMIN_EMAIL": "",
@@ -535,6 +549,40 @@ func TestNew_LoadsConfiguredBrowserOrigins(t *testing.T) {
 	if diff := cmp.Diff(want, got.MCPBrowserOrigins); diff != "" {
 		t.Errorf("browser origins mismatch (-want +got):\n%s", diff)
 	}
+}
+
+func TestNew_TrustsLoopbackProxiesByDefault(t *testing.T) {
+	setEnv(t, productionEnv())
+	got, err := config.New(context.Background())
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	want := []string{"127.0.0.0/8", "::1/128"}
+	if diff := cmp.Diff(want, prefixStrings(got.TrustedProxies)); diff != "" {
+		t.Errorf("trusted proxies mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestNew_LoadsConfiguredTrustedProxies(t *testing.T) {
+	setEnv(t, with(productionEnv(), map[string]string{
+		"TRUSTED_PROXIES": " 172.18.0.0/16 , 192.0.2.7 , 172.18.0.0/16 ",
+	}))
+	got, err := config.New(context.Background())
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	want := []string{"172.18.0.0/16", "192.0.2.7/32"}
+	if diff := cmp.Diff(want, prefixStrings(got.TrustedProxies)); diff != "" {
+		t.Errorf("trusted proxies mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func prefixStrings(prefixes []netip.Prefix) []string {
+	values := make([]string, 0, len(prefixes))
+	for _, prefix := range prefixes {
+		values = append(values, prefix.String())
+	}
+	return values
 }
 
 func TestNew_LoadsOptionalLLM(t *testing.T) {
@@ -633,8 +681,8 @@ func TestVariables_MatchTheExampleFile(t *testing.T) {
 			t.Errorf("%s is read by the loader but missing from .env.example", name)
 		}
 	}
-	if len(listed) != 28 {
-		t.Errorf(".env.example lists %d variables, want the 28 of ARCHITECTURE §6", len(listed))
+	if len(listed) != 29 {
+		t.Errorf(".env.example lists %d variables, want the 29 of ARCHITECTURE §6", len(listed))
 	}
 }
 
