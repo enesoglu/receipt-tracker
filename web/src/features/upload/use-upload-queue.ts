@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useMe } from '../../api/auth';
 import { queryKeys } from '../../api/query-keys';
 import {
   getUploadQueue,
@@ -15,7 +16,7 @@ export interface UploadProgress {
 }
 
 export interface UseUploadQueueResult {
-  /** Every item in the queue, oldest first, settled ones included. */
+  /** The signed-in user's items, oldest first, settled ones included. */
   items: UploadItem[];
   /** Upload progress by item id; in memory only, never persisted. */
   progress: ReadonlyMap<string, UploadProgress>;
@@ -43,13 +44,17 @@ function oldestFirst(items: readonly UploadItem[]): UploadItem[] {
  * React binding for the durable upload queue: it opens (and resumes) the
  * queue on mount, mirrors the queue into state on every change, and
  * invalidates the receipt caches once the queue lands new receipts. The
- * queue itself lives in `api/` so the service worker can share it without
- * React.
+ * queue only ever shows and sends the signed-in user's items, so the
+ * user id from `useMe` — already cached by AuthGate — is handed to the
+ * queue as its owner before anything is resumed. The queue itself lives
+ * in `api/` so the service worker can share it without React.
  */
 export function useUploadQueue(
   getQueue: () => Promise<UploadQueue> = getUploadQueue,
 ): UseUploadQueueResult {
   const queryClient = useQueryClient();
+  /** The user whose items the queue may show and send; null when signed out. */
+  const userId = useMe().data?.id ?? null;
   const [items, setItems] = useState<UploadItem[]>([]);
   const [progress, setProgress] = useState<ReadonlyMap<string, UploadProgress>>(
     new Map(),
@@ -61,6 +66,9 @@ export function useUploadQueue(
   useEffect(() => {
     getQueueRef.current = getQueue;
   }, [getQueue]);
+  // The id the queue was last told to own; the open effect below reads
+  // it, the change effect below that keeps it current.
+  const userIdRef = useRef<string | null>(userId);
 
   // Receipt ids already known to be done when the queue was last observed;
   // a receipt that lands between two observations refreshes the caches.
@@ -101,6 +109,9 @@ export function useUploadQueue(
     void getQueueRef.current().then((queue) => {
       if (!active) return;
       queueRef.current = queue;
+      // The queue may only send the signed-in user's items, so it must
+      // know who that is before it resumes anything.
+      queue.setOwner(userIdRef.current);
       unsubscribe = queue.subscribe({
         changed: () => void refresh(queue),
         progress: (id, uploaded, total) => {
@@ -141,6 +152,18 @@ export function useUploadQueue(
       queueRef.current = null;
     };
   }, [refresh]);
+
+  // A sign-in or a user switch changes whose items the queue may send:
+  // re-own it and resume under the new id. The open above already set
+  // the id it started with, so this never fires for that one.
+  useEffect(() => {
+    if (userIdRef.current === userId) return;
+    userIdRef.current = userId;
+    void getQueueRef.current().then((queue) => {
+      queue.setOwner(userId);
+      void queue.resume();
+    });
+  }, [userId]);
 
   const enqueue = useCallback(async (files: readonly File[]) => {
     const queue = queueRef.current ?? (await getQueueRef.current());

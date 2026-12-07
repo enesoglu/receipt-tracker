@@ -23,6 +23,12 @@ export type UploadItemState =
 /** One queued file. `receiptId` is set once the server has the file. */
 export interface UploadItem {
   id: string;
+  /**
+   * The signed-in user who queued this file. Absent only on items
+   * stored before the queue knew its owner: such an item belongs to
+   * nobody we can name, so it is never listed or sent.
+   */
+  userId?: string;
   fileName: string;
   sizeBytes: number;
   /**
@@ -141,13 +147,20 @@ const PRUNE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * UploadQueue drains FIFO: one file per request, pending items first,
- * until nothing is left or an attempt fails. The server dedupes by
- * content hash, so a resumed or doubly-sent file never creates a second
- * receipt; the duplicate outcome completes the item with the existing
- * receipt id.
+ * until nothing is left or an attempt fails. Every item remembers the
+ * user who queued it, and the queue only ever lists, sends or clears
+ * the current owner's items, so one browser never hands a user's photos
+ * to another account. The server dedupes by content hash, so a resumed
+ * or doubly-sent file never creates a second receipt; the duplicate
+ * outcome completes the item with the existing receipt id.
  */
 export class UploadQueue {
   private draining = false;
+  /**
+   * The user whose items this queue works on, or null when nobody is
+   * signed in: then nothing is listed, sent or enqueued.
+   */
+  private owner: string | null = null;
   /** Items the store refused (a full disk): kept in memory, still sent. */
   private readonly unstored = new Map<string, UploadItem>();
 
@@ -166,18 +179,37 @@ export class UploadQueue {
     };
   }
 
-  /** All items, stored and unstored. */
-  async list(): Promise<UploadItem[]> {
-    const stored = await this.store.list();
-    return [...stored, ...this.unstored.values()].map((item) => ({ ...item }));
+  /**
+   * Sets the user whose items the queue lists, sends and clears.
+   * Another user's items stay in the store, untouched, until that user
+   * signs in again.
+   */
+  setOwner(userId: string | null): void {
+    this.owner = userId;
   }
 
-  /** Stores the files as pending items and starts draining. */
+  /** True only for items the current owner queued; legacy items match nobody. */
+  private owns(item: UploadItem): boolean {
+    return item.userId === this.owner;
+  }
+
+  /** The current owner's items, stored and unstored; none while nobody is signed in. */
+  async list(): Promise<UploadItem[]> {
+    const stored = await this.store.list();
+    return [...stored, ...this.unstored.values()]
+      .filter((item) => this.owns(item))
+      .map((item) => ({ ...item }));
+  }
+
+  /** Stores the files as pending items of the current owner and starts draining. */
   async enqueue(files: readonly File[]): Promise<void> {
+    const owner = this.requireOwner();
     const now = Date.now();
     // The index keeps a batch's order deterministic even when one
     // millisecond covers every file.
-    const items = files.map((file, index) => this.newItem(file, now + index));
+    const items = files.map((file, index) =>
+      this.newItem(file, now + index, owner),
+    );
     for (const item of items) {
       await this.put(item);
     }
@@ -196,9 +228,11 @@ export class UploadQueue {
     scan: File,
     when: Date = new Date(),
   ): Promise<void> {
+    const owner = this.requireOwner();
     const fileName = scanFileName(when);
     const item: UploadItem = {
       id: crypto.randomUUID(),
+      userId: owner,
       fileName,
       sizeBytes: scan.size,
       blob: photo,
@@ -215,9 +249,21 @@ export class UploadQueue {
     await this.drain();
   }
 
-  private newItem(file: File, createdAt: number): UploadItem {
+  /**
+   * Every new item is queued for the current owner: without one there is
+   * no account to upload into, so enqueueing is refused.
+   */
+  private requireOwner(): string {
+    if (this.owner === null) {
+      throw new Error('Photos can only be queued for a signed-in user.');
+    }
+    return this.owner;
+  }
+
+  private newItem(file: File, createdAt: number, userId: string): UploadItem {
     return {
       id: crypto.randomUUID(),
+      userId,
       fileName: file.name,
       sizeBytes: file.size,
       blob: file,
@@ -230,16 +276,27 @@ export class UploadQueue {
   }
 
   /**
-   * Prepares the queue after an app open: an attempt that was interrupted
-   * is tried again, items blocked on a sign-in that may have returned are
-   * given a fresh chance, settled items older than a week are pruned, and
-   * whatever is pending is sent.
+   * Prepares the queue after an app open: an attempt of the current
+   * owner that was interrupted is tried again, items blocked on a
+   * sign-in that may have returned are given a fresh chance, settled
+   * items older than a week are pruned, and whatever is pending is
+   * sent. Another user's items wait in the store for their return.
    */
   async resume(now = Date.now()): Promise<void> {
     for (const item of await this.store.list()) {
-      if (item.state === 'uploading' || item.state === 'needs_signin') {
-        await this.put({ ...item, state: 'pending', error: null });
-      } else if (isSettled(item) && now - item.createdAt > PRUNE_AFTER_MS) {
+      if (this.owns(item)) {
+        if (item.state === 'uploading' || item.state === 'needs_signin') {
+          await this.put({ ...item, state: 'pending', error: null });
+        } else if (isSettled(item) && now - item.createdAt > PRUNE_AFTER_MS) {
+          await this.store.remove(item.id);
+        }
+      } else if (
+        item.userId === undefined &&
+        now - item.createdAt > PRUNE_AFTER_MS
+      ) {
+        // An item queued before the queue knew its owner belongs to
+        // nobody we can name, so it is never listed or sent; after a
+        // week it is dropped, whatever its state.
         await this.store.remove(item.id);
       }
     }
@@ -247,7 +304,7 @@ export class UploadQueue {
     await this.drain();
   }
 
-  /** Removes settled items; pending work is never dropped. */
+  /** Removes the current owner's settled items; pending work is never dropped. */
   async clearSettled(): Promise<void> {
     for (const item of await this.list()) {
       if (isSettled(item)) {
@@ -264,6 +321,9 @@ export class UploadQueue {
     this.draining = true;
     try {
       for (;;) {
+        // Every turn re-reads the owner through list(): a sign-out or a
+        // user switch mid-drain turns the next item foreign, and the
+        // drain stops instead of sending it.
         const item = firstPending(await this.list());
         if (!item) return;
         await this.put({ ...item, state: 'uploading', error: null });

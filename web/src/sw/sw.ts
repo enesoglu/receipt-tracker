@@ -1,3 +1,4 @@
+import { api, unwrap } from '../api/client';
 import {
   getBackgroundUploadQueue,
   type UploadQueue,
@@ -30,16 +31,30 @@ interface UploadSyncEvent {
 declare const self: UploadWorkerGlobal;
 
 /**
- * Drains the durable queue with the fetch sender. The worker and the
- * page may race the same item; the server's content-hash dedupe makes the
- * loser a duplicate with the same receipt id. An expired session answers
- * 401: the item is marked needs_signin and the drain stops — it never
- * loops.
+ * Who the server says is signed in, through the generated client — the
+ * same GET /me the page's auth gate relies on. Rejects on a 401 or any
+ * other failure.
+ */
+async function currentUserId(): Promise<string> {
+  const user = await unwrap(api.GET('/me'));
+  return user.id;
+}
+
+/**
+ * Drains the durable queue with the fetch sender, for the user the
+ * server says is signed in: without a nameable user — a 401 from /me or
+ * any other failure — there is no owner, and with no owner nothing is
+ * sent. The worker and the page may race the same item; the server's
+ * content-hash dedupe makes the loser a duplicate with the same receipt
+ * id. An expired session answers 401: the item is marked needs_signin
+ * and the drain stops — it never loops.
  */
 export async function drainUploads(
   getQueue: () => Promise<UploadQueue> = getBackgroundUploadQueue,
+  getUserId: () => Promise<string> = currentUserId,
 ): Promise<void> {
   const queue = await getQueue();
+  queue.setOwner(await getUserId().catch(() => null));
   await queue.resume();
 }
 
