@@ -106,8 +106,11 @@ func (s *Service) Run(ctx context.Context) (result error) {
 		return err
 	}
 	command.Env = environment
-	// Neither stderr nor exec errors are forwarded: both may contain credentials.
-	command.Stderr = io.Discard
+	// Keep only a short stderr tail for the failure message. The database URL
+	// reaches pg_dump through its environment, never its arguments, so stderr
+	// cannot contain the password; a start failure stays generic.
+	tail := &stderrTail{}
+	command.Stderr = tail
 	pipe, writer := io.Pipe()
 	command.Stdout = writer
 	if err := command.Start(); err != nil {
@@ -140,7 +143,11 @@ func (s *Service) Run(ctx context.Context) (result error) {
 			cleanupErr = nil
 		}
 		if dumpErr != nil {
-			return errors.Join(errors.New("pg_dump failed; incomplete backup removed"), cleanupErr)
+			message := "pg_dump failed"
+			if detail := tail.String(); detail != "" {
+				message += ": " + detail
+			}
+			return errors.Join(errors.New(message+"; incomplete backup removed"), cleanupErr)
 		}
 		return errors.Join(fmt.Errorf("store backup: %w", putErr), cleanupErr)
 	}
@@ -227,6 +234,30 @@ func databaseEnv(databaseURL string) ([]string, error) {
 	}
 	return environment, nil
 }
+
+// stderrTail keeps the last bytes a failed dump wrote to stderr, bounded so a
+// noisy failure cannot flood the log. pg_dump receives the database URL only
+// through its environment, so this text cannot contain the password.
+type stderrTail struct {
+	tail []byte
+}
+
+const maxStderrTail = 512
+
+func (t *stderrTail) Write(p []byte) (int, error) {
+	written := len(p)
+	if len(p) >= maxStderrTail {
+		t.tail = append(t.tail[:0], p[len(p)-maxStderrTail:]...)
+		return written, nil
+	}
+	t.tail = append(t.tail, p...)
+	if len(t.tail) > maxStderrTail {
+		t.tail = append(t.tail[:0], t.tail[len(t.tail)-maxStderrTail:]...)
+	}
+	return written, nil
+}
+
+func (t *stderrTail) String() string { return strings.TrimSpace(string(t.tail)) }
 
 type countReader struct {
 	source io.Reader

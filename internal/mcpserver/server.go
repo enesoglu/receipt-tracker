@@ -93,7 +93,7 @@ func New(tokens Tokens, receiptService Receipts, productService Products, storeS
 			if errors.As(err, &protocol) {
 				return nil, auth.ErrInvalidToken
 			}
-			h.logger.ErrorContext(ctx, "mcp token verification failed")
+			h.logger.ErrorContext(ctx, "mcp token verification failed", "error", err)
 			return nil, errors.New("token verification unavailable")
 		}
 		scopes := strings.Fields(principal.Scope)
@@ -189,7 +189,7 @@ func register[I any](h *Handler, s *mcp.Server, name, description string, input 
 			case errors.Is(err, apperr.Invalid):
 				return toolError(400, "invalid arguments; check ids, dates, filters and cursor"), nil, nil
 			default:
-				h.logger.ErrorContext(ctx, "mcp tool failed", "tool", name)
+				h.logger.ErrorContext(ctx, "mcp tool failed", "tool", name, "error", err)
 				return toolError(500, "could not read data"), nil, nil
 			}
 		}
