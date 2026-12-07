@@ -98,7 +98,7 @@ func setup(t *testing.T, options mcpserver.Options) *fixture {
 	f.stores = stores.New(f.pool, time.Now)
 	f.reports = reports.New(f.pool)
 	f.reset()
-	oauth, err := oauthserver.NewHandler(f.oauth, f.sessions, f.logger)
+	oauth, err := oauthserver.NewHandler(f.oauth, f.sessions, nil, f.logger)
 	if err != nil {
 		t.Fatal(err)
 	}

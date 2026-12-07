@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -65,7 +66,7 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(stop)
 	f.oauth = oauthserver.New(f.pool, f.users, base, clock)
 	logger := slog.New(slog.NewJSONHandler(&f.logs, nil))
-	h, err := oauthserver.NewHandler(f.oauth, f.sessions, logger)
+	h, err := oauthserver.NewHandler(f.oauth, f.sessions, nil, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,6 +387,73 @@ func TestOAuth_InvalidRegistrationsDoNotConsumeRateLimit(t *testing.T) {
 	f.register(t)
 }
 
+func registrationHandler(t *testing.T, f *fixture, trusted []netip.Prefix) http.Handler {
+	t.Helper()
+	h, err := oauthserver.NewHandler(f.oauth, f.sessions, trusted, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func registerFrom(t *testing.T, handler http.Handler, peer, forwarded string) int {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), "POST", base+"/oauth/register", strings.NewReader(`{"redirect_uris":["`+callback+`"]}`))
+	r.RemoteAddr = peer
+	r.Header.Set("Content-Type", "application/json")
+	if forwarded != "" {
+		r.Header.Set("X-Forwarded-For", forwarded)
+	}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	return w.Code
+}
+
+func TestOAuth_RegistrationLimitSplitsForwardedClientsBehindTrustedProxy(t *testing.T) {
+	f := setup(t)
+	handler := registrationHandler(t, f, []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")})
+	for range 10 {
+		if code := registerFrom(t, handler, "172.16.0.2:4444", "203.0.113.1"); code != 201 {
+			t.Fatalf("registration status = %d, want 201", code)
+		}
+	}
+	if code := registerFrom(t, handler, "172.16.0.2:4444", "203.0.113.1"); code != 429 {
+		t.Fatalf("exhausted forwarded client status = %d, want 429", code)
+	}
+	if code := registerFrom(t, handler, "172.16.0.2:4444", "203.0.113.2"); code != 201 {
+		t.Fatalf("second forwarded client status = %d, want 201", code)
+	}
+}
+
+func TestOAuth_RegistrationLimitIgnoresHeaderFromUntrustedPeer(t *testing.T) {
+	f := setup(t)
+	handler := registrationHandler(t, f, []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")})
+	for range 10 {
+		if code := registerFrom(t, handler, "192.0.2.10:4444", "203.0.113.1"); code != 201 {
+			t.Fatalf("registration status = %d, want 201", code)
+		}
+	}
+	if code := registerFrom(t, handler, "192.0.2.10:4444", "203.0.113.2"); code != 429 {
+		t.Fatalf("forged header changed the budget, status = %d, want 429", code)
+	}
+}
+
+func TestOAuth_RegistrationLimitTrustsLoopbackProxyByDefault(t *testing.T) {
+	f := setup(t)
+	handler := registrationHandler(t, f, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")})
+	for range 10 {
+		if code := registerFrom(t, handler, "[::1]:4444", "198.51.100.7"); code != 201 {
+			t.Fatalf("registration status = %d, want 201", code)
+		}
+	}
+	if code := registerFrom(t, handler, "[::1]:4444", "198.51.100.7"); code != 429 {
+		t.Fatalf("exhausted forwarded client status = %d, want 429", code)
+	}
+	if code := registerFrom(t, handler, "[::1]:4444", "198.51.100.8"); code != 201 {
+		t.Fatalf("second forwarded client status = %d, want 201", code)
+	}
+}
+
 func TestOAuth_LoopbackMatchingKeepsPathHostAndExchangePortBound(t *testing.T) {
 	f := setup(t)
 	for _, host := range []string{"localhost", "127.0.0.1", "::1"} {
@@ -623,7 +691,7 @@ func TestOAuth_GoogleSignInReturnsToOriginalConsent(t *testing.T) {
 	users := auth.New(f.pool, config.Config{Environment: config.EnvDev, AllowedEmails: []string{"alice@example.test"}}, provider, func() time.Time { return f.now })
 	oauth := oauthserver.New(f.pool, users, base, func() time.Time { return f.now })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h, err := oauthserver.NewHandler(oauth, f.sessions, logger)
+	h, err := oauthserver.NewHandler(oauth, f.sessions, nil, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
