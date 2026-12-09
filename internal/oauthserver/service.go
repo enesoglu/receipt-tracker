@@ -368,7 +368,11 @@ func (s *Service) transaction(ctx context.Context, fn func(*sqlc.Queries) error)
 	if err := fn(sqlc.New(tx)); err != nil {
 		return err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	// A commit that has started runs to completion even if the request's
+	// deadline passes meanwhile. Abandoning it can leave a change that landed
+	// in Postgres reported as a failure: a client told its refresh failed
+	// retries with a token already consumed, and that reads as replay.
+	if err := tx.Commit(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("commit oauth transaction: %w", err)
 	}
 	return nil
