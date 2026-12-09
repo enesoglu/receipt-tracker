@@ -111,15 +111,25 @@ func run(logger *slog.Logger) error {
 	if destination != nil {
 		backups = backup.New(destination, backup.NewPostgresLock(pool, logger), logger, time.Now, backup.Options{DatabaseURL: cfg.DatabaseURL.Reveal(), HeartbeatURL: cfg.Backup.HeartbeatURL.Reveal()})
 	}
-	// The backfill passes need what is built below — identity needs the
-	// receipt service's parsers, stores needs the store service — so both
-	// are dispatched after those constructions, not here.
-	if len(os.Args) > 1 && os.Args[1] != "backfill-identity" && os.Args[1] != "backfill-stores" {
-		if os.Args[1] == "oauth" {
+	storeService := stores.New(pool, time.Now)
+	// One-off commands run beside the live server, so they return before
+	// any job handler is registered or goroutine is started: a second
+	// worker would requeue the server's running job and claim jobs itself.
+	// The identity backfill needs the receipt service's parsers, so it is
+	// dispatched after that construction, still before the worker starts.
+	if len(os.Args) > 1 && os.Args[1] != "backfill-identity" {
+		switch os.Args[1] {
+		case "oauth":
 			return oauth.CLI(ctx, os.Args[2:], os.Stdout)
-		}
-		if os.Args[1] == "backup" {
+		case "backup":
 			return backup.CLI(ctx, os.Args[2:], backups, destination, backup.NewRestorer(destination, backup.NewPostgresTarget(), cfg.DatabaseURL.Reveal()), os.Stdout)
+		case "backfill-stores":
+			summary, err := storeService.Backfill(ctx, chains.All())
+			if err != nil {
+				return fmt.Errorf("backfill stores: %w", err)
+			}
+			logger.Info("stores backfill complete", "scanned", summary.Scanned, "moved", summary.Moved, "skipped", summary.Skipped)
+			return nil
 		}
 		return driveStorage.Probe(ctx, os.Args[1:], os.Stdout)
 	}
@@ -190,15 +200,6 @@ func run(logger *slog.Logger) error {
 	}()
 	uploads := ingest.New(pool, images, string(cfg.Storage.Backend), ingest.NewHEICConverter(logger), worker, logger, time.Now)
 	productService := products.New(pool, time.Now)
-	storeService := stores.New(pool, time.Now)
-	if len(os.Args) > 1 && os.Args[1] == "backfill-stores" {
-		summary, err := storeService.Backfill(ctx, chains.All())
-		if err != nil {
-			return fmt.Errorf("backfill stores: %w", err)
-		}
-		logger.Info("stores backfill complete", "scanned", summary.Scanned, "moved", summary.Moved, "skipped", summary.Skipped)
-		return nil
-	}
 	reportService := reports.New(pool)
 	mcp := mcpserver.New(oauth, receiptService, productService, storeService, reportService, cfg.BaseURL, cfg.MCPBrowserOrigins, logger, mcpserver.Options{})
 	serveErr := httpapi.New(cfg.ListenAddr, logger, spa, users, sessions, driveStorage, httpapi.Ingestion{Uploads: uploads, Usage: usage}, reportService, productService, storeService, oauthHandler, mcp, receiptService).Run(ctx)
