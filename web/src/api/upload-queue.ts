@@ -336,6 +336,16 @@ export class UploadQueue {
             onProgress: (uploaded, total) =>
               this.events.progress?.(item.id, uploaded, total),
           });
+          if (outcome.error?.code === 'storage_unavailable') {
+            // The server could not store the file right now: like a
+            // server hiccup, keep it pending for the next retry.
+            await this.put({
+              ...item,
+              state: 'pending',
+              error: outcome.error.message,
+            });
+            return;
+          }
           await this.put(this.settled(item, outcome));
         } catch (error) {
           const problem = formatApiError(
