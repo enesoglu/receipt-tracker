@@ -49,7 +49,7 @@ UPDATE receipts SET status = CASE WHEN EXISTS (
 WHERE user_id = @user_id AND id = @receipt_id;
 
 -- name: PageReceiptIDs :many
-SELECT r.id FROM receipts r
+SELECT r.id, r.purchased_on, r.created_at FROM receipts r
 LEFT JOIN stores s ON s.user_id = @user_id AND s.id = r.store_id
 WHERE r.user_id = @user_id
  AND (cardinality(@ids::uuid[]) = 0 OR r.id = ANY(@ids::uuid[]))

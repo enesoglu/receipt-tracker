@@ -737,7 +737,7 @@ func (q *Queries) LockReviewReceipt(ctx context.Context, arg LockReviewReceiptPa
 }
 
 const pageReceiptIDs = `-- name: PageReceiptIDs :many
-SELECT r.id FROM receipts r
+SELECT r.id, r.purchased_on, r.created_at FROM receipts r
 LEFT JOIN stores s ON s.user_id = $1 AND s.id = r.store_id
 WHERE r.user_id = $1
  AND (cardinality($2::uuid[]) = 0 OR r.id = ANY($2::uuid[]))
@@ -792,7 +792,13 @@ type PageReceiptIDsParams struct {
 	PageLimit      int32
 }
 
-func (q *Queries) PageReceiptIDs(ctx context.Context, arg PageReceiptIDsParams) ([]uuid.UUID, error) {
+type PageReceiptIDsRow struct {
+	ID          uuid.UUID
+	PurchasedOn *time.Time
+	CreatedAt   time.Time
+}
+
+func (q *Queries) PageReceiptIDs(ctx context.Context, arg PageReceiptIDsParams) ([]PageReceiptIDsRow, error) {
 	rows, err := q.db.Query(ctx, pageReceiptIDs,
 		arg.UserID,
 		arg.Ids,
@@ -813,13 +819,13 @@ func (q *Queries) PageReceiptIDs(ctx context.Context, arg PageReceiptIDsParams) 
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []PageReceiptIDsRow{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i PageReceiptIDsRow
+		if err := rows.Scan(&i.ID, &i.PurchasedOn, &i.CreatedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
