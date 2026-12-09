@@ -55,7 +55,7 @@ func mountAPI(router chi.Router, problems problemWriter, authentication authHand
 		productsHandlers:    productsHandlers{products: productService},
 		uploadsHandlers:     uploadsHandlers{uploads: ingestion.Uploads}, usageHandlers: usageHandlers{usage: ingestion.Usage},
 	}
-	strict := NewStrictHandlerWithOptions(all, []StrictMiddlewareFunc{uploadDeadlines}, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(all, []StrictMiddlewareFunc{transferDeadlines}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problems.write(w, r, apperr.Wrap(apperr.Invalid, detailBodyShape, err))
 		},
