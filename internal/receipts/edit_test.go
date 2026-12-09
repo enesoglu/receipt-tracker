@@ -9,11 +9,13 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/dbtest"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/jobs"
 )
 
 // validReceiptInput is the shape every other field already agrees on; the
@@ -413,5 +415,102 @@ func TestUpdate_DropsConfidenceOnlyForChangedFields(t *testing.T) {
 				t.Fatalf("open low_confidence fields (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// extractJobs returns the receipt ids of every queued extract_receipt job.
+func extractJobs(t *testing.T, pool *pgxpool.Pool) []uuid.UUID {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), "SELECT payload FROM jobs WHERE kind = $1 ORDER BY created_at", jobs.KindExtractReceipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var payload jobs.ExtractReceipt
+		if err := rows.Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, payload.ReceiptID)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func TestReprocess_RequeuesFailedReceiptWithoutExtraction(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	userID, id := newReviewTestReceipt(t, q, now)
+	reason := "Reading the receipt kept failing. Reprocess it later."
+	if err := q.FailExtraction(t.Context(), sqlc.FailExtractionParams{FailureReason: &reason, Now: now, UserID: userID, ReceiptID: id}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := New(pool, func() time.Time { return now }).Reprocess(t.Context(), userID, id)
+	if err != nil {
+		t.Fatalf("Reprocess: %v", err)
+	}
+	if got.Receipt.Status != "queued" || got.Receipt.FailureReason != nil {
+		t.Errorf("receipt status=%q reason=%v, want queued without a reason", got.Receipt.Status, got.Receipt.FailureReason)
+	}
+	if diff := cmp.Diff([]uuid.UUID{id}, extractJobs(t, pool)); diff != "" {
+		t.Errorf("extract jobs (-want +got):\n%s", diff)
+	}
+	var audits int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_events WHERE user_id = $1 AND entity_id = $2 AND action = 'reprocessed'", userID, id).Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if audits != 1 {
+		t.Errorf("reprocess audit entries = %d, want 1", audits)
+	}
+}
+
+func TestReprocess_KeepsConflictForOtherReceiptsWithoutExtraction(t *testing.T) {
+	for _, status := range []string{"queued", "processing", "waiting_quota", "needs_review", "ready"} {
+		t.Run(status, func(t *testing.T) {
+			pool := dbtest.New(t)
+			q := sqlc.New(pool)
+			now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+			userID, id := newReviewTestReceipt(t, q, now)
+			if err := q.SetExtractionStatus(t.Context(), sqlc.SetExtractionStatusParams{Status: status, Now: now, UserID: userID, ReceiptID: id}); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err := New(pool, func() time.Time { return now }).Reprocess(t.Context(), userID, id)
+			if !errors.Is(err, apperr.Conflict) {
+				t.Fatalf("Reprocess error = %v, want conflict", err)
+			}
+			if got := extractJobs(t, pool); len(got) != 0 {
+				t.Errorf("extract jobs = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestReprocess_FailedReceiptOfAnotherUserIsNotFound(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	owner, id := newReviewTestReceipt(t, q, now)
+	other, _ := newReviewTestReceipt(t, q, now)
+	reason := "Reading the receipt kept failing. Reprocess it later."
+	if err := q.FailExtraction(t.Context(), sqlc.FailExtractionParams{FailureReason: &reason, Now: now, UserID: owner, ReceiptID: id}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := New(pool, func() time.Time { return now }).Reprocess(t.Context(), other, id)
+	if !errors.Is(err, apperr.NotFound) {
+		t.Fatalf("Reprocess error = %v, want not found", err)
+	}
+	receipt, err := q.GetReviewReceipt(t.Context(), sqlc.GetReviewReceiptParams{UserID: owner, ReceiptID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Status != "failed" || len(extractJobs(t, pool)) != 0 {
+		t.Errorf("foreign reprocess changed the receipt: status=%q jobs=%v", receipt.Status, extractJobs(t, pool))
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/jobs"
 	"github.com/enesoglu/receipt-tracker/internal/matching"
 )
 
@@ -303,11 +305,17 @@ func sameAmount(a, b decimal.NullDecimal) bool {
 	return !a.Valid || a.Decimal.Equal(b.Decimal)
 }
 
-// Reprocess maps the latest stored extraction without access to an extractor's network method.
+// Reprocess maps the latest stored extraction without access to an
+// extractor's network method. A failed receipt with no stored extraction
+// is queued for extraction again instead, because nothing else can ever
+// read it: uploading the same image again is refused as a duplicate.
 func (s *Service) Reprocess(ctx context.Context, userID, receiptID uuid.UUID) (Detail, error) {
-	return s.edit(ctx, userID, receiptID, "receipt", receiptID, "reprocessed", func(q *unit, _ Detail) error {
+	return s.edit(ctx, userID, receiptID, "receipt", receiptID, "reprocessed", func(q *unit, before Detail) error {
 		stored, err := q.GetLatestExtraction(ctx, sqlc.GetLatestExtractionParams{UserID: userID, ReceiptID: receiptID})
 		if errors.Is(err, pgx.ErrNoRows) {
+			if before.Receipt.Status == "failed" {
+				return s.requeue(ctx, q, userID, receiptID)
+			}
 			return apperr.New(apperr.Conflict, "no stored extraction is available")
 		}
 		if err != nil {
@@ -323,6 +331,19 @@ func (s *Service) Reprocess(ctx context.Context, userID, receiptID uuid.UUID) (D
 		}
 		return s.applyResult(ctx, q, userID, receiptID, result)
 	})
+}
+
+// requeue returns a failed receipt to the extraction queue, clearing its
+// failure reason, and enqueues its extraction job in the same transaction.
+func (s *Service) requeue(ctx context.Context, q *unit, userID, receiptID uuid.UUID) error {
+	now := s.now().UTC()
+	if err := q.SetExtractionStatus(ctx, sqlc.SetExtractionStatusParams{Status: "queued", Now: now, UserID: userID, ReceiptID: receiptID}); err != nil {
+		return fmt.Errorf("requeue receipt: %w", err)
+	}
+	if _, err := jobs.Enqueue(ctx, q.tx, jobs.KindExtractReceipt, jobs.ExtractReceipt{UserID: userID, ReceiptID: receiptID}, now); err != nil {
+		return fmt.Errorf("requeue receipt: %w", err)
+	}
+	return nil
 }
 
 // CreateLine appends and matches a user-entered line, then re-evaluates review rules.

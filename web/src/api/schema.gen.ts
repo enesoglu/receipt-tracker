@@ -184,8 +184,11 @@ export interface paths {
      * @description Builds the receipt fields and line items again from the stored
      *     extraction result and runs product matching and the review rules again.
      *     The extraction provider is not called, so this costs no allowance.
-     *     Earlier edits to the receipt are replaced. Answers `409` when no
-     *     extraction result is stored yet.
+     *     Earlier edits to the receipt are replaced. A `failed` receipt with no
+     *     stored extraction result is queued for extraction again instead: its
+     *     failure reason is cleared and the worker calls the provider, which
+     *     uses allowance like a new upload. Answers `409` for any other receipt
+     *     with no stored extraction result.
      */
     post: operations['reprocessReceipt'];
     delete?: never;

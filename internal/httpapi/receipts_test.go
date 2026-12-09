@@ -911,3 +911,46 @@ func TestReceipts_HugeDerivedFlagAmountsStayInContract(t *testing.T) {
 		t.Fatalf("review flags violate contract: %v\n%s", err, response.Body.String())
 	}
 }
+
+func TestReceipts_ReprocessRequeuesFailedReceipt(t *testing.T) {
+	s := newReceiptServer(t)
+	id := uuid.New()
+	if err := s.q.CreateQueuedReceipt(t.Context(), sqlc.CreateQueuedReceiptParams{ID: id, UserID: s.alice, Title: "Unreadable", Currency: "TRY", Source: "web", Now: s.now}); err != nil {
+		t.Fatal(err)
+	}
+	reason := "Reading the receipt kept failing. Reprocess it later."
+	if err := s.q.FailExtraction(t.Context(), sqlc.FailExtractionParams{FailureReason: &reason, Now: s.now, UserID: s.alice, ReceiptID: id}); err != nil {
+		t.Fatal(err)
+	}
+	path := "/receipts/" + id.String() + "/reprocess"
+	extractJobs := func() int {
+		t.Helper()
+		var count int
+		if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM jobs WHERE kind = $1 AND payload->>'receipt_id' = $2", jobs.KindExtractReceipt, id.String()).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+
+	if r := s.call(s.bob, "POST", path, ""); r.Code != 404 {
+		t.Fatalf("foreign reprocess=%d: %s", r.Code, r.Body.String())
+	}
+	if got := extractJobs(); got != 0 {
+		t.Fatalf("foreign reprocess enqueued %d jobs", got)
+	}
+
+	got := decodeReceipt(t, s.call(s.alice, "POST", path, ""), 200)
+	if got.Status != "queued" || got.FailureReason != nil {
+		t.Fatalf("reprocessed receipt status=%q reason=%v, want queued without a reason", got.Status, got.FailureReason)
+	}
+	if got := extractJobs(); got != 1 {
+		t.Fatalf("extract jobs=%d, want 1", got)
+	}
+	if s.parser.calls != 0 {
+		t.Fatalf("parser calls=%d, want none without a stored extraction", s.parser.calls)
+	}
+	// Queued again, the receipt waits for extraction like any new upload.
+	if r := s.call(s.alice, "POST", path, ""); r.Code != 409 {
+		t.Fatalf("second reprocess=%d: %s", r.Code, r.Body.String())
+	}
+}
