@@ -12,7 +12,11 @@ import {
 
 type ScriptStep =
   | { kind: 'ok'; outcome: 'created' | 'duplicate'; receiptId: string }
-  | { kind: 'rejected'; message: string }
+  | {
+      kind: 'rejected';
+      message: string;
+      code?: 'too_large' | 'storage_unavailable';
+    }
   | { kind: 'error'; status: number };
 
 /** One recorded sender call: the file, and the original beside it. */
@@ -43,7 +47,7 @@ function scriptedSender(script: readonly ScriptStep[]): {
       return {
         outcome: 'rejected',
         receiptId: null,
-        error: { code: 'too_large', message: step.message },
+        error: { code: step.code ?? 'too_large', message: step.message },
       };
     }
     throw new ApiError({
@@ -245,6 +249,48 @@ describe('upload queue', () => {
         error: 'The file is larger than 15 MB.',
       },
       { fileName: 'fine.jpg', state: 'done', receiptId: 'rec-2' },
+    ]);
+  });
+
+  it('keeps a file pending when storage is unavailable and sends it again later', async () => {
+    const { sender, sent } = scriptedSender([
+      {
+        kind: 'rejected',
+        code: 'storage_unavailable',
+        message: 'Image storage is unavailable; try again later.',
+      },
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-2' },
+    ]);
+    const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
+
+    await queue.enqueue([photo('a.jpg'), photo('b.jpg')]);
+
+    let items = await queue.list();
+    expect(items).toMatchObject([
+      {
+        fileName: 'a.jpg',
+        state: 'pending',
+        error: 'Image storage is unavailable; try again later.',
+      },
+      { fileName: 'b.jpg', state: 'pending', error: null },
+    ]);
+    // The drain stopped: the second file was never attempted.
+    expect(sent).toHaveLength(1);
+
+    // The retry that a later open, an online event or a sync would run.
+    await queue.drain();
+
+    items = await queue.list();
+    expect(items).toMatchObject([
+      { fileName: 'a.jpg', state: 'done', receiptId: 'rec-1', error: null },
+      { fileName: 'b.jpg', state: 'done', receiptId: 'rec-2' },
+    ]);
+    expect(sent.map((call) => call.file.name)).toEqual([
+      'a.jpg',
+      'a.jpg',
+      'b.jpg',
     ]);
   });
 
