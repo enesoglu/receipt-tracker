@@ -48,9 +48,13 @@ func storageError(err error) error {
 	return apperr.Wrap(apperr.Unavailable, "image storage is unavailable", err)
 }
 
-// Delete removes stored display and original objects, the job, and receipt-owned rows.
+// Delete removes the receipt's jobs and rows, then its stored display and
+// original objects. The rows are committed first: a storage failure
+// afterwards leaves an unreferenced object, which is logged, never a
+// receipt whose images are already gone.
 func (s *Service) Delete(ctx context.Context, userID, receiptID uuid.UUID) error {
-	return s.transaction(ctx, func(q *unit) error {
+	var images []sqlc.ReceiptImage
+	err := s.transaction(ctx, func(q *unit) error {
 		if _, err := q.LockReviewReceipt(ctx, sqlc.LockReviewReceiptParams{UserID: userID, ReceiptID: receiptID}); err != nil {
 			return err
 		}
@@ -58,20 +62,12 @@ func (s *Service) Delete(ctx context.Context, userID, receiptID uuid.UUID) error
 		if err != nil {
 			return err
 		}
+		// Without a store the objects could never be removed later, so
+		// the receipt stays until storage is configured.
 		if len(before.Images) > 0 && s.images == nil {
 			return apperr.New(apperr.Unavailable, "image storage is unavailable")
 		}
-		for _, image := range before.Images {
-			refs := []string{image.StorageRef}
-			if image.OriginalRef != nil {
-				refs = append(refs, *image.OriginalRef)
-			}
-			for _, ref := range refs {
-				if err := s.images.Delete(ctx, ref); err != nil && !errors.Is(err, apperr.NotFound) {
-					return storageError(err)
-				}
-			}
-		}
+		images = before.Images
 		if err := q.DeleteReceiptJobs(ctx, sqlc.DeleteReceiptJobsParams{UserID: userID.String(), ReceiptID: receiptID.String()}); err != nil {
 			return err
 		}
@@ -80,4 +76,23 @@ func (s *Service) Delete(ctx context.Context, userID, receiptID uuid.UUID) error
 		}
 		return s.audit(ctx, q, userID, "receipt", receiptID, "deleted", before, nil)
 	})
+	if err != nil {
+		return err
+	}
+	// The receipt is gone for the user already; a client that hangs up now
+	// must not stop the cleanup halfway.
+	cleanup := context.WithoutCancel(ctx)
+	for _, image := range images {
+		refs := []string{image.StorageRef}
+		if image.OriginalRef != nil {
+			refs = append(refs, *image.OriginalRef)
+		}
+		for i, ref := range refs {
+			if err := s.images.Delete(cleanup, ref); err != nil && !errors.Is(err, apperr.NotFound) {
+				// The error text names the object, so only ids are logged.
+				s.logger.Warn("delete receipt image failed", "user_id", userID, "receipt_id", receiptID, "image_id", image.ID, "original", i > 0)
+			}
+		}
+	}
+	return nil
 }

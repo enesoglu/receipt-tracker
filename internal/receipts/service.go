@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,14 +32,18 @@ type Service struct {
 	images   storage.Store
 	parsers  map[string]ResultParser
 	enroller Enroller
+	logger   *slog.Logger
 }
 
 // New returns a receipt service with an injected UTC clock.
 func New(db database, now func() time.Time, options ...Options) *Service {
-	s := &Service{db: db, now: now, parsers: make(map[string]ResultParser)}
+	s := &Service{db: db, now: now, parsers: make(map[string]ResultParser), logger: slog.New(slog.DiscardHandler)}
 	if len(options) > 0 {
 		s.images = options[0].Images
 		s.enroller = options[0].Enroller
+		if options[0].Logger != nil {
+			s.logger = options[0].Logger
+		}
 		for provider, parser := range options[0].Parsers {
 			s.parsers[provider] = parser
 		}
@@ -72,6 +77,9 @@ type Options struct {
 	// Enroller, when set, lets applyResult enroll receipts for line
 	// suggestions. nil leaves the feature off for this deployment.
 	Enroller Enroller
+	// Logger records failures that do not fail the request, such as a
+	// stored image left behind by a delete. nil discards them.
+	Logger *slog.Logger
 }
 
 func classify(err error) error {

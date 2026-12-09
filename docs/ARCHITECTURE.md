@@ -404,6 +404,11 @@ profile's admin flag cannot preserve the former administrator's privileges.
 
 `storage.Store` has `Put`, `Open` and `Delete`. Images are always served
 through the API after an ownership check; storage links are never exposed.
+Deleting a receipt commits the removal of its rows and jobs first and only
+then deletes its stored objects, best effort: a storage failure is logged
+with the user and receipt ids and leaves an unreferenced object behind,
+never a receipt whose images are already gone. The delete is refused
+(`503`) only when the receipt has images and no store is configured.
 The Drive adapter uses a separate OAuth consent ("Connect Google Drive",
 admin only) with the `drive.file` scope and offline access. The refresh token
 is encrypted with AES-256-GCM using `APP_ENCRYPTION_KEY`. Disconnecting in
