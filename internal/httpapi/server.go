@@ -32,11 +32,7 @@ type Server struct {
 // New builds the router: health checks, the REST API under /api/v1, the
 // prefixes reserved for sign-in, OAuth and MCP, and the single-page app for
 // everything else.
-func New(address string, logger *slog.Logger, spa http.Handler, users *auth.Service, sessions *scs.SessionManager, storage *drive.Service, ingestion Ingestion, reportService *reports.Service, productService *products.Service, storeService *stores.Service, oauth *oauthserver.Handler, mcp http.Handler, receiptServices ...*receipts.Service) *Server {
-	var receiptService *receipts.Service
-	if len(receiptServices) > 0 {
-		receiptService = receiptServices[0]
-	}
+func New(address string, logger *slog.Logger, spa http.Handler, users *auth.Service, sessions *scs.SessionManager, storage *drive.Service, ingestion Ingestion, reportService *reports.Service, productService *products.Service, storeService *stores.Service, oauth *oauthserver.Handler, mcp http.Handler, receiptService *receipts.Service) *Server {
 	problems := problemWriter{logger: logger}
 	authentication := authHandlers{users: users, sessions: sessions}
 	if oauth != nil {
