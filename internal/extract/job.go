@@ -18,9 +18,9 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/storage"
 )
 
-// ResultHandler turns an extraction result into receipt data. The handler
-// shipped here, [StoreResult], stores the fields as extracted; the matching
-// and review package replaces it.
+// ResultHandler turns an extraction result into receipt data. The server
+// wires the receipts service, which saves the fields and lines, matches
+// them and sets the receipt's next status.
 type ResultHandler interface {
 	ApplyResult(ctx context.Context, userID, receiptID uuid.UUID, result Result) error
 }
@@ -28,12 +28,6 @@ type ResultHandler interface {
 // Quota is the monthly page allowance the job checks before it submits.
 type Quota interface {
 	Exhausted(ctx context.Context) (bool, time.Time, error)
-}
-
-// database is what the job and the result handler need from the pool.
-type database interface {
-	sqlc.DBTX
-	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // maxImageBytes bounds an image read from storage; uploads are at most
@@ -48,7 +42,6 @@ const (
 
 // Job handles jobs of kind [jobs.KindExtractReceipt].
 type Job struct {
-	db        database
 	queries   *sqlc.Queries
 	store     storage.Store
 	extractor Extractor
@@ -59,8 +52,8 @@ type Job struct {
 }
 
 // NewJob returns the extraction job handler.
-func NewJob(db database, store storage.Store, extractor Extractor, quota Quota, results ResultHandler, logger *slog.Logger, now func() time.Time) *Job {
-	return &Job{db: db, queries: sqlc.New(db), store: store, extractor: extractor, quota: quota, results: results, logger: logger, now: now}
+func NewJob(db sqlc.DBTX, store storage.Store, extractor Extractor, quota Quota, results ResultHandler, logger *slog.Logger, now func() time.Time) *Job {
+	return &Job{queries: sqlc.New(db), store: store, extractor: extractor, quota: quota, results: results, logger: logger, now: now}
 }
 
 // Handle implements [jobs.Handler]. In order: a used-up allowance moves the
