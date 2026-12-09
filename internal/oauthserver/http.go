@@ -244,6 +244,11 @@ func form(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
 	return r.PostForm, true
 }
 
+// tokenTimeout bounds one token exchange. It leaves room for a slow commit:
+// a request that runs out of time before its commit rolls back and stays
+// retryable, and a commit that has started is never cut short.
+const tokenTimeout = 5 * time.Second
+
 func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 	values, ok := form(w, r)
 	if !ok || r.Header.Get("Authorization") != "" || values.Get("client_secret") != "" {
@@ -251,7 +256,7 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clientID, _ := uuid.Parse(values.Get("client_id"))
-	ctx, cancel := context.WithTimeout(r.Context(), 900*time.Millisecond)
+	ctx, cancel := context.WithTimeout(r.Context(), tokenTimeout)
 	defer cancel()
 	result, err := h.service.Exchange(ctx, Exchange{GrantType: values.Get("grant_type"), ClientID: clientID, Resource: values.Get("resource"), Code: values.Get("code"), RedirectURI: values.Get("redirect_uri"), Verifier: values.Get("code_verifier"), RefreshToken: values.Get("refresh_token"), Scope: values.Get("scope")})
 	if err != nil {
