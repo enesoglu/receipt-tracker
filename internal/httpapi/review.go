@@ -7,7 +7,10 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/receipts"
 )
 
-type reviewHandlers struct{ receipts *receipts.Service }
+type reviewHandlers struct {
+	receipts *receipts.Service
+	amounts  amountParser
+}
 
 // ListReviewFlags returns open flags oldest receipt first.
 func (h reviewHandlers) ListReviewFlags(ctx context.Context, request ListReviewFlagsRequestObject) (ListReviewFlagsResponseObject, error) {
@@ -48,7 +51,7 @@ func (h reviewHandlers) ResolveReviewFlag(ctx context.Context, request ResolveRe
 	if request.Body == nil {
 		return nil, apperr.New(apperr.Invalid, "resolution body is required")
 	}
-	input, err := resolutionRequest(*request.Body)
+	input, err := resolutionRequest(h.amounts, *request.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +63,7 @@ func (h reviewHandlers) ResolveReviewFlag(ctx context.Context, request ResolveRe
 	return ResolveReviewFlag200JSONResponse(response), err
 }
 
-func resolutionRequest(body ReviewResolution) (receipts.Resolution, error) {
+func resolutionRequest(amounts amountParser, body ReviewResolution) (receipts.Resolution, error) {
 	action, err := body.Discriminator()
 	if err != nil {
 		return receipts.Resolution{}, apperr.Wrap(apperr.Invalid, "invalid resolution action", err)
@@ -76,12 +79,12 @@ func resolutionRequest(body ReviewResolution) (receipts.Resolution, error) {
 		if correction.PurchasedOn != nil {
 			r.Correction.PurchasedOn = &correction.PurchasedOn.Time
 		}
-		r.Correction.Total, err = parseAmount(correction.Total, 2, "total", false)
+		r.Correction.Total, err = amounts.parse(correction.Total, 2, "total", false)
 		if err != nil {
 			return r, err
 		}
 		if correction.LineItem != nil {
-			line, err := lineRequest(*correction.LineItem)
+			line, err := lineRequest(amounts, *correction.LineItem)
 			if err != nil {
 				return r, err
 			}

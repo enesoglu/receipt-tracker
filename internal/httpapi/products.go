@@ -13,7 +13,10 @@ import (
 // productsHandlers serves the operations of the products tag: the product catalogue and price history.
 // It holds what those operations need and nothing else, so each tag is
 // built and changed in its own file.
-type productsHandlers struct{ products *products.Service }
+type productsHandlers struct {
+	products *products.Service
+	amounts  amountParser
+}
 
 func (h productsHandlers) identity(ctx context.Context) (uuid.UUID, error) {
 	if h.products == nil {
@@ -89,7 +92,7 @@ func (h productsHandlers) UpdateProduct(ctx context.Context, request UpdateProdu
 		return nil, apperr.New(apperr.Invalid, "product body is required")
 	}
 	body := *request.Body
-	size, err := parseAmount(body.SizeValue, 3, "sizeValue", false)
+	size, err := h.amounts.parse(body.SizeValue, 3, "sizeValue", false)
 	if err != nil {
 		return nil, err
 	}

@@ -17,7 +17,10 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/receipts"
 )
 
-type receiptsHandlers struct{ receipts *receipts.Service }
+type receiptsHandlers struct {
+	receipts *receipts.Service
+	amounts  amountParser
+}
 
 func (h receiptsHandlers) identity(ctx context.Context) (uuid.UUID, error) {
 	return receiptUser(ctx, h.receipts)
@@ -142,7 +145,7 @@ func (h receiptsHandlers) UpdateReceipt(ctx context.Context, request UpdateRecei
 	if request.Body == nil {
 		return nil, apperr.New(apperr.Invalid, "receipt body is required")
 	}
-	input, err := receiptRequest(*request.Body)
+	input, err := receiptRequest(h.amounts, *request.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +208,7 @@ func (h receiptsHandlers) CreateLineItem(ctx context.Context, request CreateLine
 	if request.Body == nil {
 		return nil, apperr.New(apperr.Invalid, "line item body is required")
 	}
-	input, err := lineRequest(*request.Body)
+	input, err := lineRequest(h.amounts, *request.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +229,7 @@ func (h receiptsHandlers) UpdateLineItem(ctx context.Context, request UpdateLine
 	if request.Body == nil {
 		return nil, apperr.New(apperr.Invalid, "line item body is required")
 	}
-	input, err := lineRequest(*request.Body)
+	input, err := lineRequest(h.amounts, *request.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -407,21 +410,21 @@ func receiptResponse(d receipts.Detail) (Receipt, error) {
 	return response, nil
 }
 
-func receiptRequest(body ReceiptUpdate) (receipts.ReceiptInput, error) {
+func receiptRequest(amounts amountParser, body ReceiptUpdate) (receipts.ReceiptInput, error) {
 	input := receipts.ReceiptInput{Title: body.Title, StoreName: body.StoreName, PurchasedTime: body.PurchasedTime, Currency: body.Currency}
 	if body.PurchasedOn != nil {
 		input.PurchasedOn = &body.PurchasedOn.Time
 	}
 	var err error
-	input.Subtotal, err = parseAmount(body.Subtotal, 2, "subtotal", false)
+	input.Subtotal, err = amounts.parse(body.Subtotal, 2, "subtotal", false)
 	if err != nil {
 		return input, err
 	}
-	input.TaxTotal, err = parseAmount(body.TaxTotal, 2, "taxTotal", false)
+	input.TaxTotal, err = amounts.parse(body.TaxTotal, 2, "taxTotal", false)
 	if err != nil {
 		return input, err
 	}
-	input.Total, err = parseAmount(body.Total, 2, "total", false)
+	input.Total, err = amounts.parse(body.Total, 2, "total", false)
 	if err != nil {
 		return input, err
 	}
@@ -516,17 +519,17 @@ func taxNumberRequest(value *string) (*string, error) {
 	return &trimmed, nil
 }
 
-func lineRequest(body LineItemInput) (receipts.LineInput, error) {
+func lineRequest(amounts amountParser, body LineItemInput) (receipts.LineInput, error) {
 	input := receipts.LineInput{Name: body.Name, QuantityUnit: body.QuantityUnit, ProductCode: body.ProductCode}
-	total, err := parseAmount(&body.LineTotal, 2, "lineTotal", true)
+	total, err := amounts.parse(&body.LineTotal, 2, "lineTotal", true)
 	if err != nil {
 		return input, err
 	}
 	input.LineTotal = total.Decimal
-	input.Quantity, err = parseAmount(body.Quantity, 3, "quantity", false)
+	input.Quantity, err = amounts.parse(body.Quantity, 3, "quantity", false)
 	if err != nil {
 		return input, err
 	}
-	input.UnitPrice, err = parseAmount(body.UnitPrice, 2, "unitPrice", false)
+	input.UnitPrice, err = amounts.parse(body.UnitPrice, 2, "unitPrice", false)
 	return input, err
 }

@@ -37,12 +37,22 @@ func amountError(field string, places int32) error {
 	return apperr.New(apperr.Invalid, "invalid amount").WithField(field, amountMessage(places))
 }
 
-// parseAmount normalises one decimal input field: surrounding spaces are
+// amountParser reads decimal input fields. It holds the shapes compiled
+// once, since every decimal field of every request is matched against
+// them; handlers that take decimals get one from mountAPI.
+type amountParser struct{ money, quantity *regexp.Regexp }
+
+// newAmountParser compiles the money and quantity shapes.
+func newAmountParser() amountParser {
+	return amountParser{money: regexp.MustCompile(moneyPattern), quantity: regexp.MustCompile(quantityPattern)}
+}
+
+// parse normalises one decimal input field: surrounding spaces are
 // trimmed, a decimal comma becomes a dot, and the value must stay within
 // the integer and decimal bounds of its kind. A nil or blank value is null
 // when the field is not required; a required one is rejected. Every
 // rejection names the field and states the accepted form.
-func parseAmount(value *string, places int32, field string, required bool) (decimal.NullDecimal, error) {
+func (p amountParser) parse(value *string, places int32, field string, required bool) (decimal.NullDecimal, error) {
 	if value == nil || strings.TrimSpace(*value) == "" {
 		if required {
 			return decimal.NullDecimal{}, amountError(field, places)
@@ -53,12 +63,12 @@ func parseAmount(value *string, places int32, field string, required bool) (deci
 	if strings.Contains(text, ".") && strings.Contains(text, ",") {
 		return decimal.NullDecimal{}, amountError(field, places)
 	}
-	pattern := moneyPattern
+	pattern := p.money
 	if places == 3 {
-		pattern = quantityPattern
+		pattern = p.quantity
 	}
 	normalised := strings.ReplaceAll(text, ",", ".")
-	if !regexp.MustCompile(pattern).MatchString(normalised) {
+	if !pattern.MatchString(normalised) {
 		return decimal.NullDecimal{}, amountError(field, places)
 	}
 	number, err := decimal.NewFromString(normalised)

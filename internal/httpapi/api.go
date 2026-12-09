@@ -42,17 +42,18 @@ func serviceUnavailable() error {
 // fail end in the problem writer: a parameter that cannot be bound, a body
 // that cannot be decoded, and an error from the handler.
 func mountAPI(router chi.Router, problems problemWriter, authentication authHandlers, storage storageHandlers, ingestion Ingestion, reportService *reports.Service, productService *products.Service, storeService *stores.Service, receiptService *receipts.Service) {
+	amounts := newAmountParser()
 	all := handlers{
 		authHandlers: authentication, storageHandlers: storage,
 		pipelineHandlers:    pipelineHandlers{receipts: receiptService},
-		receiptsHandlers:    receiptsHandlers{receipts: receiptService},
-		reviewHandlers:      reviewHandlers{receipts: receiptService},
+		receiptsHandlers:    receiptsHandlers{receipts: receiptService, amounts: amounts},
+		reviewHandlers:      reviewHandlers{receipts: receiptService, amounts: amounts},
 		suggestionsHandlers: suggestionsHandlers{receipts: receiptService},
 		storesHandlers:      storesHandlers{stores: storeService},
 		categoriesHandlers:  categoriesHandlers{receipts: receiptService},
 		settingsHandlers:    settingsHandlers{receipts: receiptService},
 		reportsHandlers:     reportsHandlers{reports: reportService},
-		productsHandlers:    productsHandlers{products: productService},
+		productsHandlers:    productsHandlers{products: productService, amounts: amounts},
 		uploadsHandlers:     uploadsHandlers{uploads: ingestion.Uploads}, usageHandlers: usageHandlers{usage: ingestion.Usage},
 	}
 	strict := NewStrictHandlerWithOptions(all, []StrictMiddlewareFunc{transferDeadlines}, StrictHTTPServerOptions{
