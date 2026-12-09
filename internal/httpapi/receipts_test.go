@@ -424,12 +424,6 @@ func TestReceipts_PrivateImagesAndDeletion(t *testing.T) {
 	if r := s.call(s.alice, "GET", imagePath, ""); r.Code != 503 {
 		t.Fatalf("storage read=%d", r.Code)
 	}
-	if r := s.call(s.alice, "DELETE", base, ""); r.Code != 503 {
-		t.Fatalf("storage delete=%d", r.Code)
-	}
-	if _, err := s.service.Get(t.Context(), s.alice, id); err != nil {
-		t.Fatal("failed delete removed receipt")
-	}
 	s.images.failure = nil
 	if r := s.call(s.alice, "DELETE", base, ""); r.Code != 204 {
 		t.Fatalf("delete=%d %s", r.Code, r.Body.String())
@@ -952,5 +946,23 @@ func TestReceipts_ReprocessRequeuesFailedReceipt(t *testing.T) {
 	// Queued again, the receipt waits for extraction like any new upload.
 	if r := s.call(s.alice, "POST", path, ""); r.Code != 409 {
 		t.Fatalf("second reprocess=%d: %s", r.Code, r.Body.String())
+	}
+}
+
+func TestReceipts_DeleteSucceedsWhenStorageDeleteFails(t *testing.T) {
+	s := newReceiptServer(t)
+	id := s.seed(s.alice, cleanReceipt())
+	s.image(id, true)
+	base := "/receipts/" + id.String()
+	s.images.failure = errors.New("synthetic storage outage")
+
+	if r := s.call(s.alice, "DELETE", base, ""); r.Code != 204 {
+		t.Fatalf("delete=%d %s", r.Code, r.Body.String())
+	}
+	if r := s.call(s.alice, "GET", base, ""); r.Code != 404 {
+		t.Fatalf("deleted receipt=%d %s", r.Code, r.Body.String())
+	}
+	if len(s.images.data) != 2 {
+		t.Fatalf("stored objects=%d, want both left behind by the outage", len(s.images.data))
 	}
 }

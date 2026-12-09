@@ -144,6 +144,7 @@ func run(logger *slog.Logger) error {
 		}
 	}
 	receiptOptions := receipts.Options{Images: images, Parsers: map[string]receipts.ResultParser{extract.ProviderAzure: &azure.Client{}, extract.ProviderFake: fake.New(nil)}}
+	receiptOptions.Logger = logger
 	if cfg.LLM.Configured() {
 		// The suggestion endpoint is optional: without it the feature is
 		// off for everyone, no enroller is wired and no job runs.
