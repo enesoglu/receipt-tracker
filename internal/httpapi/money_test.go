@@ -17,6 +17,7 @@ const (
 )
 
 func TestParseAmount_AcceptsEveryFlexibleForm(t *testing.T) {
+	amounts := newAmountParser()
 	tests := []struct {
 		name     string
 		value    *string
@@ -75,7 +76,7 @@ func TestParseAmount_AcceptsEveryFlexibleForm(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+" "+tt.field, func(t *testing.T) {
-			got, err := parseAmount(tt.value, tt.places, tt.field, tt.required)
+			got, err := amounts.parse(tt.value, tt.places, tt.field, tt.required)
 			if tt.problem == "" {
 				if err != nil {
 					t.Fatalf("parse %v: %v", tt.value, err)
@@ -104,6 +105,7 @@ func TestParseAmount_AcceptsEveryFlexibleForm(t *testing.T) {
 }
 
 func TestParseAmount_BlankIsRequiredOnlyWhenTheFieldIsRequired(t *testing.T) {
+	amounts := newAmountParser()
 	for _, tt := range []struct {
 		name     string
 		value    *string
@@ -118,7 +120,7 @@ func TestParseAmount_BlankIsRequiredOnlyWhenTheFieldIsRequired(t *testing.T) {
 		{name: "spaces required is rejected", value: text("  "), required: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseAmount(tt.value, 2, "lineTotal", tt.required)
+			got, err := amounts.parse(tt.value, 2, "lineTotal", tt.required)
 			if tt.wantNull {
 				if err != nil || got.Valid {
 					t.Fatalf("got (%v, %v), want a null value", got, err)
