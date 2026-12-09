@@ -20,7 +20,8 @@ are in [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
   scan warns before it is queued; the warning never blocks the upload.
 - Extract receipt fields with Azure Document Intelligence, then review flagged
   values and edit receipts or line items. Saved raw results can be
-  reprocessed. Follow each receipt through queued, extracting and matching
+  reprocessed, and a receipt whose extraction failed can be queued again.
+  Follow each receipt through queued, extracting and matching
   stages, on the upload screen and in a global processing indicator.
   For known chains, an e-archive panel shows the portal link and the invoice
   values ready to copy; every lookup and captcha is completed by the user.
