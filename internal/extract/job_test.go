@@ -115,17 +115,26 @@ func (f *fakeAzure) received() []submission {
 	return append([]submission(nil), f.submissions...)
 }
 
-// flakyResults fails the first n calls, then stores the result.
-type flakyResults struct {
-	next  extract.ResultHandler
-	fails int
-	calls int
+// applied is one result the job handed to the result handler.
+type applied struct {
+	userID    uuid.UUID
+	receiptID uuid.UUID
+	result    extract.Result
+}
+
+// recordingResults is the job's result handler: it fails the first n
+// calls, then records what it was given. Saving a result is the receipts
+// package's job and is tested there.
+type recordingResults struct {
+	fails   int
+	calls   int
+	applied []applied
 	// probe, when set, runs before each apply and records what the receipt
 	// looks like to a reader at that moment.
 	probe func()
 }
 
-func (r *flakyResults) ApplyResult(ctx context.Context, userID, receiptID uuid.UUID, result extract.Result) error {
+func (r *recordingResults) ApplyResult(_ context.Context, userID, receiptID uuid.UUID, result extract.Result) error {
 	if r.probe != nil {
 		r.probe()
 	}
@@ -133,7 +142,17 @@ func (r *flakyResults) ApplyResult(ctx context.Context, userID, receiptID uuid.U
 	if r.calls <= r.fails {
 		return errors.New("database unavailable")
 	}
-	return r.next.ApplyResult(ctx, userID, receiptID, result)
+	r.applied = append(r.applied, applied{userID: userID, receiptID: receiptID, result: result})
+	return nil
+}
+
+// receipts lists the receipts a result was applied to, in order.
+func (r *recordingResults) receipts() []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(r.applied))
+	for _, a := range r.applied {
+		ids = append(ids, a.receiptID)
+	}
+	return ids
 }
 
 type pipeline struct {
@@ -144,7 +163,7 @@ type pipeline struct {
 	ingest  *ingest.Service
 	worker  *jobs.Worker
 	usage   *extract.Usage
-	results *flakyResults
+	results *recordingResults
 	alice   uuid.UUID
 	bob     uuid.UUID
 }
@@ -169,7 +188,7 @@ func newPipeline(t *testing.T, monthlyPages int) *pipeline {
 	if err != nil {
 		t.Fatalf("new azure client: %v", err)
 	}
-	results := &flakyResults{next: extract.NewStoreResult(pool, c.Now)}
+	results := &recordingResults{}
 	worker := jobs.New(pool, logger, c.Now, jobs.Options{Backoff: func(int) time.Duration { return time.Minute }})
 	worker.Register(jobs.KindExtractReceipt, extract.NewJob(pool, store, client, usage, results, logger, c.Now))
 	newUser := func(email string) uuid.UUID {
@@ -219,24 +238,18 @@ func (p *pipeline) runAll(t *testing.T) {
 type receiptState struct {
 	Status        string
 	FailureReason string
-	Total         string
-	Lines         int
 }
 
 func (p *pipeline) receipt(t *testing.T, id uuid.UUID) receiptState {
 	t.Helper()
 	var s receiptState
-	var reason, total *string
-	err := p.pool.QueryRow(t.Context(), `SELECT status, failure_reason, total::text,
-		(SELECT count(*) FROM line_items l WHERE l.receipt_id = r.id) FROM receipts r WHERE id = $1`, id).Scan(&s.Status, &reason, &total, &s.Lines)
+	var reason *string
+	err := p.pool.QueryRow(t.Context(), `SELECT status, failure_reason FROM receipts WHERE id = $1`, id).Scan(&s.Status, &reason)
 	if err != nil {
 		t.Fatalf("load receipt: %v", err)
 	}
 	if reason != nil {
 		s.FailureReason = *reason
-	}
-	if total != nil {
-		s.Total = *total
 	}
 	return s
 }
@@ -291,10 +304,13 @@ func TestPipeline_TenUploadsExtractedInUploadOrderOneSecondApart(t *testing.T) {
 			}
 		}
 	}
-	for i, id := range ids {
-		want := receiptState{Status: "needs_review", Total: "70.00", Lines: 4}
-		if diff := cmp.Diff(want, p.receipt(t, id)); diff != "" {
-			t.Errorf("receipt %d mismatch (-want +got):\n%s", i, diff)
+	if diff := cmp.Diff(ids, p.results.receipts()); diff != "" {
+		t.Errorf("results applied to receipts mismatch (-want +got):\n%s", diff)
+	}
+	for i, a := range p.results.applied {
+		if a.userID != p.alice || a.result.Total.Value.StringFixed(2) != "70.00" || len(a.result.Lines) != 4 {
+			t.Errorf("result %d = user %v, total %v, %d lines; want Alice's receipt read with total 70.00 and 4 lines",
+				i, a.userID, a.result.Total.Value, len(a.result.Lines))
 		}
 	}
 	if got := p.count(t, "SELECT count(*) FROM extractions WHERE provider = 'azure' AND model = 'prebuilt-receipt'"); got != 10 {
@@ -309,45 +325,33 @@ func TestPipeline_TenUploadsExtractedInUploadOrderOneSecondApart(t *testing.T) {
 	}
 }
 
-func TestPipeline_StoresExtractedFieldsAndLines(t *testing.T) {
+func TestPipeline_AppliesTheExtractedResultToTheReceipt(t *testing.T) {
 	p := newPipeline(t, 500)
 	id := p.upload(t, p.alice, photo(t, 1))[0]
 	p.runAll(t)
 
-	var storeName, currency, purchasedTime string
-	var subtotal, tax string
-	if err := p.pool.QueryRow(t.Context(), `SELECT s.name, r.currency, r.purchased_time::text, r.subtotal::text, r.tax_total::text
-		FROM receipts r JOIN stores s ON s.id = r.store_id AND s.user_id = r.user_id WHERE r.id = $1 AND r.purchased_on IS NULL`, id).Scan(
-		&storeName, &currency, &purchasedTime, &subtotal, &tax); err != nil {
-		t.Fatalf("load receipt: %v", err)
+	if len(p.results.applied) != 1 {
+		t.Fatalf("%d results applied, want 1", len(p.results.applied))
 	}
-	if diff := cmp.Diff([]string{"SYNTHETIC MARKET", "TRY", "18:42:07", "63.74", "6.26"}, []string{storeName, currency, purchasedTime, subtotal, tax}); diff != "" {
+	a := p.results.applied[0]
+	if a.userID != p.alice || a.receiptID != id {
+		t.Errorf("result applied to user %v receipt %v, want Alice's receipt %v", a.userID, a.receiptID, id)
+	}
+	r := a.result
+	fields := []string{r.StoreName.Value, r.Currency.Value, r.Time.Value.String(), r.Subtotal.Value.StringFixed(2), r.Tax.Value.StringFixed(2)}
+	if diff := cmp.Diff([]string{"SYNTHETIC MARKET", "TRY", "18h42m7s", "63.74", "6.26"}, fields); diff != "" {
 		t.Errorf("receipt fields mismatch (-want +got):\n%s", diff)
 	}
-	rows, err := p.pool.Query(t.Context(), `SELECT position, raw_name, name, coalesce(quantity::text, ''), coalesce(quantity_unit, ''),
-		coalesce(unit_price::text, ''), coalesce(line_total::text, ''), coalesce(product_code, ''), match_status
-		FROM line_items WHERE receipt_id = $1 ORDER BY position`, id)
-	if err != nil {
-		t.Fatalf("load lines: %v", err)
+	var lines [][]string
+	for _, line := range r.Lines {
+		lines = append(lines, []string{line.Name.Value, line.Total.Value.StringFixed(2)})
 	}
-	defer rows.Close()
-	var got [][]string
-	for rows.Next() {
-		var position int
-		line := make([]string, 8)
-		if err := rows.Scan(&position, &line[0], &line[1], &line[2], &line[3], &line[4], &line[5], &line[6], &line[7]); err != nil {
-			t.Fatalf("scan line: %v", err)
-		}
-		got = append(got, line)
+	want := [][]string{{"SUT 1LT", "65.00"}, {"EKMEK%01", "15.00"}, {"INDIRIM", "-10.00"}, {"", "0.00"}}
+	if diff := cmp.Diff(want, lines); diff != "" {
+		t.Errorf("lines mismatch (-want +got):\n%s", diff)
 	}
-	want := [][]string{
-		{"SUT 1LT", "SUT 1LT", "2.000", "AD", "32.50", "65.00", "8690000000012", "unmatched"},
-		{"EKMEK%01", "EKMEK", "", "", "", "15.00", "", "unmatched"},
-		{"INDIRIM", "INDIRIM", "", "", "", "-10.00", "", "unmatched"},
-		{"", "Unreadable item", "", "", "", "", "", "unmatched"},
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("line items mismatch (-want +got):\n%s", diff)
+	if got := p.receipt(t, id).Status; got != "processing" {
+		t.Errorf("receipt status = %q, want processing: the result handler decides what follows", got)
 	}
 }
 
@@ -437,8 +441,8 @@ func TestPipeline_QuotaExhaustedWaitsForNextMonth(t *testing.T) {
 	// In December the allowance is new and the receipt is read.
 	p.clock.Advance(want.Sub(p.clock.Now()))
 	p.runAll(t)
-	if got := p.receipt(t, id).Status; got != "needs_review" {
-		t.Errorf("receipt status in December = %q, want needs_review", got)
+	if diff := cmp.Diff([]uuid.UUID{id}, p.results.receipts()); diff != "" {
+		t.Errorf("results applied in December mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -503,8 +507,8 @@ func TestPipeline_CrashMidJobIsRecoveredAndRetried(t *testing.T) {
 	}
 	p.runAll(t)
 
-	if got := p.receipt(t, id).Status; got != "needs_review" {
-		t.Errorf("receipt status = %q, want needs_review", got)
+	if diff := cmp.Diff([]uuid.UUID{id}, p.results.receipts()); diff != "" {
+		t.Errorf("results applied mismatch (-want +got):\n%s", diff)
 	}
 	if n := p.count(t, "SELECT count(*) FROM jobs WHERE status = 'succeeded' AND attempts = 2"); n != 1 {
 		t.Errorf("%d jobs succeeded on their second attempt, want 1", n)
@@ -520,8 +524,8 @@ func TestPipeline_RetryAfterHandlerFailureReusesSavedResult(t *testing.T) {
 	p.clock.Advance(time.Hour)
 	p.runAll(t)
 
-	if got := p.receipt(t, id).Status; got != "needs_review" {
-		t.Errorf("receipt status = %q, want needs_review", got)
+	if diff := cmp.Diff([]uuid.UUID{id}, p.results.receipts()); diff != "" {
+		t.Errorf("results applied mismatch (-want +got):\n%s", diff)
 	}
 	if got := len(p.azure.received()); got != 1 {
 		t.Errorf("Azure received %d submissions, want 1: the retry must reuse the saved result", got)
@@ -566,8 +570,8 @@ func TestPipeline_ReusedResultIsAppliedWhileProcessing(t *testing.T) {
 	if got := len(p.azure.received()); got != 1 {
 		t.Errorf("Azure received %d submissions, want 1: the retry must reuse the saved result", got)
 	}
-	if got := p.receipt(t, id).Status; got != "needs_review" {
-		t.Errorf("receipt status = %q, want needs_review", got)
+	if diff := cmp.Diff([]uuid.UUID{id}, p.results.receipts()); diff != "" {
+		t.Errorf("results applied mismatch (-want +got):\n%s", diff)
 	}
 }
 
