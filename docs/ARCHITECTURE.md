@@ -130,7 +130,7 @@ The [isolation audit](ISOLATION-AUDIT.md) records these boundaries and their tes
 | `match_rejections` | `product_id`, `normalized_name`, `store_id`: "the user said these are different" |
 | `review_flags` | `receipt_id`, `line_item_id` (nullable), `kind`, `detail` (jsonb), `resolved_at`, `resolution` |
 | `line_suggestions` | `receipt_id`, `line_item_id` (one row per user and line), `raw_name` snapshot, `suggested_name`, `suggested_category_id`, `status` (`pending`, `accepted`, `ignored`), `model`, `prompt_version`, `decided_at`; the LLM output of §5.8, decided by the user |
-| `jobs` | `kind` (`extract_receipt`, `suggest_lines`), `payload`, `status`, `attempts`, `run_after`, `last_error`; processed in `created_at` order |
+| `jobs` | `kind` (`extract_receipt`, `suggest_lines`), `payload`, `status`, `attempts`, `run_after`, `last_error`; extraction jobs first, then `created_at` order |
 | `provider_usage` | `provider`, `period` (`YYYY-MM`), `pages`; monthly quota counter |
 | `storage_connections` | `backend`, `connected_by`, `encrypted_refresh_token`, `root_folder_ref`; one active row per instance |
 | `oauth_clients`, `oauth_codes`, `oauth_tokens` | MCP authorization server state; tokens stored hashed |
@@ -185,7 +185,8 @@ per receipt later without a schema change.
    a single path. Keeping both costs roughly half as much again per HEIC
    receipt in Drive; that is the price of never discarding what the user
    uploaded. One conversion runs at a time to bound memory.
-3. The single worker takes jobs oldest first. Before calling Azure it checks
+3. The single worker takes extraction jobs oldest first, ahead of any
+   suggestion job (§5.8). Before calling Azure it checks
    the monthly counter; if the allowance is used up the receipt becomes
    `waiting_quota` and the job is rescheduled for the first day of next month.
 4. Azure limits on the free tier (verified): 1 analyze request/s, 1 poll
@@ -566,7 +567,11 @@ unset). The job sends the store name when present, the user's real
 category names and the numbered raw line texts — nothing else — and stores
 one `pending` `line_suggestions` row per line, recording the model and the
 prompt version. It never writes products, aliases or line items, and it
-never blocks the pipeline: a busy model postpones the job; a refused,
+never holds up extraction: the worker claims every runnable
+`extract_receipt` job before any `suggest_lines` job, so uploads wait at
+most for the one suggestion already running (up to `LLM_TIMEOUT`), and the
+client gives up connecting after 10 seconds, so a
+dead relay fails fast. A busy model postpones the job; a refused,
 timing-out or 5xx endpoint retries with backoff and then re-arms one
 successor every two hours while eligible lines still lack suggestions; any
 other 4xx and unusable output give up for that receipt. Request and

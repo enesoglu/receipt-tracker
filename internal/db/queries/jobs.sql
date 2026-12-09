@@ -4,15 +4,18 @@ VALUES (@kind, @payload, @run_after, clock_timestamp(), clock_timestamp())
 RETURNING id;
 
 -- ClaimJob takes the oldest runnable job and marks it running in one
--- statement. SKIP LOCKED lets a second claimer pass over a row that is being
--- claimed instead of waiting for it. The attempt is counted when the job is
--- claimed, so a crash during the run still uses one attempt.
+-- statement. Suggestion jobs come after every runnable extraction: they
+-- share the single worker and can each hold it for the LLM timeout, which
+-- must not keep new uploads waiting. SKIP LOCKED lets a second claimer pass
+-- over a row that is being claimed instead of waiting for it. The attempt is
+-- counted when the job is claimed, so a crash during the run still uses one
+-- attempt.
 -- name: ClaimJob :one
 UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = @now
 WHERE id = (
     SELECT j.id FROM jobs j
     WHERE j.status = 'queued' AND j.run_after <= @now
-    ORDER BY j.created_at, j.id
+    ORDER BY (j.kind = 'suggest_lines'), j.created_at, j.id
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
