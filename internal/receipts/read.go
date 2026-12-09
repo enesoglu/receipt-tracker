@@ -2,11 +2,13 @@ package receipts
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
@@ -158,24 +160,39 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, e
 		p.AfterCreated = cursor.Created
 		p.AfterID = cursor.ID
 	}
-	ids, err := sqlc.New(s.db).PageReceiptIDs(ctx, p)
+	rows, err := sqlc.New(s.db).PageReceiptIDs(ctx, p)
 	if err != nil {
 		return Page{}, err
 	}
+	q := sqlc.New(s.db)
+	return collectPage(rows, limit, scope, func(id uuid.UUID) (Summary, error) {
+		return loadSummary(ctx, q, userID, id)
+	})
+}
+
+// collectPage loads the summaries of one page of rows, which holds up to
+// limit rows plus one that only tells whether another page follows. A
+// receipt deleted after the page query is skipped, not an error. The next
+// cursor is built from the key of the page's last row, loaded or not, so it
+// stays correct when the deleted receipts are the last ones of the page.
+func collectPage(rows []sqlc.PageReceiptIDsRow, limit int32, scope string, load func(uuid.UUID) (Summary, error)) (Page, error) {
 	page := Page{Items: []Summary{}}
-	hasMore := len(ids) > int(limit)
+	hasMore := len(rows) > int(limit)
 	if hasMore {
-		ids = ids[:limit]
+		rows = rows[:limit]
 	}
-	for _, id := range ids {
-		item, err := loadSummary(ctx, sqlc.New(s.db), userID, id)
+	for _, row := range rows {
+		item, err := load(row.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
 		if err != nil {
 			return Page{}, classify(err)
 		}
 		page.Items = append(page.Items, item)
 	}
 	if hasMore {
-		last := page.Items[len(page.Items)-1].Receipt
+		last := rows[len(rows)-1]
 		cursor := encodeCursor(pageCursor{Version: 1, Scope: scope, Date: last.PurchasedOn, Created: last.CreatedAt, ID: last.ID})
 		page.NextCursor = &cursor
 	}
