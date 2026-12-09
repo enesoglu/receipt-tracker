@@ -525,6 +525,34 @@ func TestClaimJob_SkipsJobLockedByAnotherClaimer(t *testing.T) {
 	}
 }
 
+func TestClaimJob_TakesExtractionBeforeOlderSuggestion(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	now := f.clock.Now()
+	suggest, err := jobs.Enqueue(ctx, f.pool, jobs.KindSuggestLines, jobs.SuggestLines{UserID: uuid.New(), ReceiptID: uuid.New()}, now)
+	if err != nil {
+		t.Fatalf("enqueue suggestion: %v", err)
+	}
+	extract, _ := f.enqueue(t, now)
+	notDue, _ := f.enqueue(t, now.Add(time.Hour))
+
+	queries := sqlc.New(f.pool)
+	var got []uuid.UUID
+	for range 2 {
+		job, err := queries.ClaimJob(ctx, now)
+		if err != nil {
+			t.Fatalf("claim: %v", err)
+		}
+		got = append(got, job.ID)
+	}
+	if diff := cmp.Diff([]uuid.UUID{extract, suggest}, got); diff != "" {
+		t.Errorf("claim order mismatch (-want +got):\n%s", diff)
+	}
+	if status := f.job(t, notDue).Status; status != "queued" {
+		t.Errorf("extraction due later has status %q, want queued", status)
+	}
+}
+
 func TestWorker_ShutdownFinishesCurrentJob(t *testing.T) {
 	f := newFixture(t)
 	started := make(chan struct{})

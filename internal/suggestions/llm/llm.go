@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,6 +35,11 @@ const maxResponseBytes = 1 << 20
 // defaultTimeout bounds one request when no other timeout is set. A
 // local model can be slow to answer and even to load.
 const defaultTimeout = 5 * time.Minute
+
+// connectTimeout bounds opening a connection, separately from the whole
+// request: a model may take minutes to answer, but a relay that is down
+// should fail in seconds rather than hold the shared job worker.
+const connectTimeout = 10 * time.Second
 
 // Protocol selects the wire protocol of the endpoint.
 type Protocol string
@@ -62,8 +68,8 @@ type Options struct {
 	APIKey string
 	// Timeout bounds one request. Default 5 minutes.
 	Timeout time.Duration
-	// HTTP is the transport. Default: a client with the timeout. A set
-	// client is used as-is.
+	// HTTP is the transport. Default: a client with the timeout whose
+	// connections give up after 10 seconds. A set client is used as-is.
 	HTTP *http.Client
 }
 
@@ -105,7 +111,7 @@ func New(opts Options) (*Client, error) {
 		opts.Timeout = defaultTimeout
 	}
 	if opts.HTTP == nil {
-		opts.HTTP = &http.Client{Timeout: opts.Timeout}
+		opts.HTTP = &http.Client{Timeout: opts.Timeout, Transport: newTransport()}
 	}
 	var shape wire
 	if opts.Protocol == Ollama {
@@ -114,6 +120,18 @@ func New(opts Options) (*Client, error) {
 		shape = openaiWire{}
 	}
 	return &Client{opts: opts, base: strings.TrimRight(opts.BaseURL, "/"), wire: shape}, nil
+}
+
+// newTransport is the default transport with a shorter connect timeout.
+func newTransport() *http.Transport {
+	dialer := &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
+	transport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext}
+	}
+	transport = transport.Clone()
+	transport.DialContext = dialer.DialContext
+	return transport
 }
 
 // Complete implements [suggestions.Completer]: it posts the conversation
