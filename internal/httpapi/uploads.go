@@ -8,7 +8,6 @@ import (
 	"iter"
 	"mime/multipart"
 	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -32,13 +31,6 @@ type Uploader interface {
 // It holds what those operations need and nothing else, so each tag is
 // built and changed in its own file.
 type uploadsHandlers struct{ uploads Uploader }
-
-// uploadTimeout replaces the server's read and write timeouts for one
-// upload: four photos of 15 MB take minutes on a phone connection, and
-// converting four HEIC photos one at a time takes about a minute. The
-// optional `original` part needs no more time: it is valid beside exactly
-// one file, so it never multiplies the work of a full request.
-const uploadTimeout = 10 * time.Minute
 
 // uploadPart is one collected part of an upload request. An original part
 // points at the untouched photo that pairs with its file.
@@ -253,21 +245,4 @@ parse:
 		response.Results = append(response.Results, item)
 	}
 	return response, nil
-}
-
-// uploadDeadlines extends the connection deadlines of the upload operation
-// beyond the server's defaults, which suit small JSON requests.
-func uploadDeadlines(next StrictHandlerFunc, operationID string) StrictHandlerFunc {
-	if operationID != "UploadReceipts" {
-		return next
-	}
-	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		controller := http.NewResponseController(w)
-		deadline := time.Now().Add(uploadTimeout)
-		// A writer that cannot change deadlines, as in tests, keeps the
-		// defaults.
-		_ = controller.SetReadDeadline(deadline)
-		_ = controller.SetWriteDeadline(deadline)
-		return next(ctx, w, r, request)
-	}
 }
