@@ -1,6 +1,6 @@
 version: '3'
 env:
-  GOTOOLCHAIN: go1.26.11
+  GOTOOLCHAIN: go1.26.12
   TEST_DATABASE_URL: '{{default "postgres://receipt:receipt@localhost:15432/receipt_tracker_test?sslmode=disable" .TEST_DATABASE_URL}}'
 tasks:
   test:
