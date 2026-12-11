@@ -1,9 +1,13 @@
 name: CI
 
+# Branch protection is strict, so a pull request's head already holds the
+# exact tree that lands on main; a second run after the merge proves nothing
+# new. The weekly run exercises every job, including the path-filtered ones.
 on:
   pull_request:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,6 +17,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-24.04
+    outputs:
+      backup: ${{ steps.filter.outputs.backup }}
+      windows: ${{ steps.filter.outputs.windows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "backup=true" >> "$GITHUB_OUTPUT"
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          printf '%s\n' "$files"
+          matches() {
+            if printf '%s\n' "$files" | grep -qE "$1"; then echo true; else echo false; fi
+          }
+          # The dump-and-restore round trip depends on the backup code, the
+          # schema it dumps and the client tools in the backup test image.
+          echo "backup=$(matches '^(internal/backup/|internal/db/migrations/|deploy/|Taskfile\.yml$|go\.(mod|sum)$|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          # The Windows job skips the database, so it only adds coverage for
+          # the cross-platform tooling.
+          echo "windows=$(matches '^(web/scripts/|web/package(-lock)?\.json$|Taskfile\.yml$|\.golangci\.yml$|go\.mod$|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
   checks:
     name: Go and web checks (Ubuntu)
     runs-on: ubuntu-24.04
@@ -62,6 +99,8 @@ jobs:
       - run: task e2e
   backup:
     name: Database backup and restore
+    needs: changes
+    if: needs.changes.outputs.backup == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +115,8 @@ jobs:
         run: docker compose -f deploy/compose.backup-test.yaml down --volumes
   windows:
     name: Go and web checks (PowerShell)
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,7 +223,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [checks, e2e, backup, windows, docker, commits]
+    needs: [changes, checks, e2e, backup, windows, docker, commits]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every applicable check
