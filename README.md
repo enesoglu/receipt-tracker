@@ -269,12 +269,25 @@ page and both health endpoints. Development Postgres is pinned to `postgres:18.4
 
 ## Checks and contribution workflow
 
-`task check` must pass before pushing. CI runs checks on Ubuntu 24.04 and
-Windows PowerShell (tooling only, without the database tests), validates the development Compose file, checks PR titles
-and branch names, and builds/smoke-tests the runtime image. The `commits` job
-checks each PR commit's subject, trailer, linear history, and independent
-`task check` result in an isolated snapshot. Only the two owner-approved
-pre-tooling bootstrap commits are exempt from executable checks.
+`task check` must pass before pushing. CI runs on pull requests, weekly and
+on demand. It runs `task check` on Ubuntu 24.04, the end-to-end contract
+tests, validates the development Compose file, and builds and smoke-tests the
+runtime image with a shared layer cache. The Windows PowerShell job (tooling
+only, without the database tests) and the backup round trip run only when
+their files change, and always in the weekly run. The `commits` job checks
+each PR commit's subject, trailer and linear history, and runs `task check`
+in an isolated snapshot of every commit except the head, which the Ubuntu job
+already covers, and except commits that touch only files `task check` never
+reads. Only the two owner-approved pre-tooling bootstrap commits are exempt
+from executable checks. A separate **PR policy** workflow checks PR titles and
+branch names, so editing a title does not restart CI.
+
+The **Security** workflow runs govulncheck and `npm audit` for production web
+dependencies when a manifest or the Dockerfile changes and weekly, when it
+also scans the latest published image with Trivy. Dependabot proposes grouped
+monthly updates for Go, npm, actions and base images; its pull requests skip
+the trailer and naming checks and are reviewed by the owner. Workflow actions
+are pinned to commit SHAs.
 
 Go formatting uses gofumpt and goimports. Application Go checks target
 `cmd/` and `internal/` so Go examples shipped in frontend dependencies are
@@ -286,8 +299,10 @@ security fix required by the lint toolchain.
 
 Pull requests are rebase-merged after every check is green. Configure branch
 protection on `main` to require the final check named **ci**, require pull
-requests, and enforce linear history. The image-publishing workflow pushes SHA/latest tags on main and version tags
-on `v*`; deployment remains manual. See [Operations](docs/OPERATIONS.md) for
+requests, and enforce linear history; also require **PR title and branch
+name** from the PR policy workflow. The image-publishing workflow pushes
+SHA/latest tags on main and version tags on `v*`, each with a provenance
+attestation and an SBOM; deployment remains manual. See [Operations](docs/OPERATIONS.md) for
 production Compose and recovery.
 
 ## Sign-in and sessions
