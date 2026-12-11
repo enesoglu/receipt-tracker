@@ -1,0 +1,67 @@
+name: Security
+
+# Advisories appear after code is merged, so the scans also run weekly
+# against main and the published image, not only when dependencies change.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - web/package.json
+      - web/package-lock.json
+      - deploy/Dockerfile
+      - .github/workflows/security.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go vulnerabilities (govulncheck)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.11"
+      # The server embeds the built web app. govulncheck only needs the
+      # package to type-check, so a placeholder stands in for the build.
+      - name: Provide placeholder web assets
+        run: printf '<!doctype html>\n' > internal/web/dist/index.html
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+  web:
+    name: Production web dependencies (npm audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+      - run: npm --prefix web audit --omit=dev
+  image:
+    name: Published image (Trivy)
+    # The image under test is the one main published; a pull request has
+    # not produced one yet.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Scan ghcr.io/enesoglu/receipt-tracker:latest
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ghcr.io/enesoglu/receipt-tracker:latest
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
