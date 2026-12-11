@@ -8,6 +8,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const types = '(?:feat|fix|chore|docs|refactor|test|ci)';
 const subjectPattern = new RegExp(`^${types}\\([a-z][a-z0-9-]*\\): [a-z].+$`);
 const branchPattern = new RegExp(`^${types}/[a-z0-9]+(?:-[a-z0-9]+)*$`);
+// Paths that no part of `task check` reads. A commit that touches only these
+// cannot change its result, so its snapshot is not rebuilt.
+const checkInertPattern =
+  /^(?:\.github\/|\.agents\/|\.claude\/|[^/]+\.md$|LICENSE$|THIRD_PARTY_LICENSES$)/;
 function git(args) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   if (result.status !== 0)
@@ -47,7 +51,11 @@ if (mode === 'pr') {
     throw new Error(`Invalid branch name: ${event.pull_request.head.ref}`);
   console.log('PR title and branch name passed.');
 } else if (mode === 'check') {
-  const [base, head = 'HEAD', metadataOnly] = args;
+  const [base, head = 'HEAD', ...flags] = args;
+  const metadataOnly = flags.includes('--metadata-only');
+  // CI runs `task check` on the pull request head in another job, so the
+  // last commit's snapshot would repeat that work.
+  const headCheckedElsewhere = flags.includes('--head-checked-elsewhere');
   if (!base) throw new Error('Base revision required');
   const commits = git(['rev-list', '--reverse', `${base}..${head}`])
     .split('\n')
@@ -73,7 +81,28 @@ if (mode === 'pr') {
     )
       throw new Error(`${sha}: missing agent Co-Authored-By trailer`);
     console.log(`${sha}: commit metadata passed`);
-    if (metadataOnly === '--metadata-only') continue;
+    if (metadataOnly) continue;
+    if (headCheckedElsewhere && sha === commits.at(-1)) {
+      console.log(`${sha}: head commit, task check runs in the checks job`);
+      continue;
+    }
+    const changed = git([
+      'diff-tree',
+      '--no-commit-id',
+      '--name-only',
+      '-r',
+      '--root',
+      sha,
+    ])
+      .split('\n')
+      .filter(Boolean);
+    if (
+      changed.length &&
+      changed.every((path) => checkInertPattern.test(path))
+    ) {
+      console.log(`${sha}: touches only files task check does not read`);
+      continue;
+    }
     const files = git(['ls-tree', '-r', '--name-only', sha]).split('\n');
     if (!files.includes('go.mod')) {
       // Owner approved only these two pre-tooling bootstrap commits.

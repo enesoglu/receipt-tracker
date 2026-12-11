@@ -219,7 +219,7 @@ jobs:
       - name: Install Task
         run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
       - name: Validate metadata and task check in isolated commit snapshots
-        run: node web/scripts/commits.mjs check "$BASE_SHA" "$HEAD_SHA"
+        run: node web/scripts/commits.mjs check "$BASE_SHA" "$HEAD_SHA" --head-checked-elsewhere
   ci:
     name: ci
     if: always()
