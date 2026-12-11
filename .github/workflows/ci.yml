@@ -201,7 +201,9 @@ jobs:
           docker exec receipt-smoke-db psql -U receipt -d receipt -Atc 'SELECT count(*) FROM receipts' | grep -x 0
   commits:
     name: Validate every commit independently
-    if: github.event_name == 'pull_request'
+    # Dependabot cannot write the agent trailer this check requires; the
+    # owner reviews its pull requests. Its changes still pass every other job.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     services:
       postgres:
