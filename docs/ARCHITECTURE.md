@@ -637,7 +637,7 @@ use.
 
 ## 7. Deployment
 
-Caddy runs directly on the VPS host, terminates TLS for `receipt.enesoglu.com` and
+Caddy runs directly on the VPS host, terminates TLS for `receipt.example.com` and
 proxies to `127.0.0.1:8087`. The app listens on 8087 in production and is
 published as `127.0.0.1:8087:8087`, loopback only; nothing but Caddy binds 80
 or 443 on this shared host. Postgres is not published. Secrets live in
