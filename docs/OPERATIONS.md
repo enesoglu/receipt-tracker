@@ -24,7 +24,7 @@ Use the existing Google OAuth web client, with Drive API enabled and these
 redirect URIs registered for the origins you use:
 
 - `http://localhost:8080/api/v1/storage/drive/callback`
-- `https://receipt.enesoglu.com/api/v1/storage/drive/callback`
+- `https://receipt.example.com/api/v1/storage/drive/callback`
 
 Set `STORAGE_BACKEND=drive` and provide `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` and `APP_ENCRYPTION_KEY`. The default root folder is
@@ -129,13 +129,16 @@ v2.11.4. Deploy manually with `sudo docker compose`; CI publishes images and
 does not access the VPS. Check `timedatectl status` before deployment and
 after reboot.
 
+`receipt.example.com` stands for your own domain throughout this guide and in
+`deploy/Caddyfile.snippet`; replace it with the host name you serve.
+
 1. Restore or create `/etc/receipt-tracker/` (0700), with `app.env` and
    `db.env` (0600, root-owned). The host's existing encrypted configuration
    backup covers this directory. `.env.example` lists application variable
    names; never commit real values. In `db.env`, set `POSTGRES_USER`,
    `POSTGRES_PASSWORD` and `POSTGRES_DB`. Application `DATABASE_URL` uses
    those credentials, hostname `db`, port 5432 and that database name.
-2. In `app.env`, set `APP_ENV=prod`, `APP_BASE_URL=https://receipt.enesoglu.com`,
+2. In `app.env`, set `APP_ENV=prod`, `APP_BASE_URL=https://receipt.example.com`,
    encryption key, allowed/admin accounts, Google client and extractor.
    Set `TRUSTED_PROXIES` to the Docker bridge gateway address or subnet the
    app container sees (`docker network inspect receipt-tracker_default`), so
@@ -179,7 +182,7 @@ after reboot.
 
    If a root-run validation previously created the site log, give it to user
    `caddy`. JSON access logs go to
-   `/var/log/caddy/receipt.enesoglu.com.log`, roll at 10 MiB, and retain five
+   `/var/log/caddy/receipt.example.com.log`, roll at 10 MiB, and retain five
    rolled files. The filter deletes OAuth `code` and `state` query parameters.
    Changing rotation settings for an existing file requires a Caddy restart;
    coordinate that with the other sites. `/mcp` response buffering is disabled.
@@ -249,7 +252,7 @@ is blocked.
 cd /opt/receipt-tracker
 sudo docker compose -f compose.yaml logs --tail 100 app
 sudo docker compose -f compose.yaml logs --tail 100 db
-sudo tail -n 100 /var/log/caddy/receipt.enesoglu.com.log
+sudo tail -n 100 /var/log/caddy/receipt.example.com.log
 sudo journalctl -u caddy --since today
 sudo docker stats --no-stream
 ```
@@ -273,7 +276,7 @@ sudo docker compose -f compose.yaml config --quiet
 sudo docker compose -f compose.yaml pull app
 sudo docker compose -f compose.yaml up -d --wait app
 curl --fail http://127.0.0.1:8087/livez
-curl --fail https://receipt.enesoglu.com/healthz
+curl --fail https://receipt.example.com/healthz
 ```
 
 The first update that carries the receipt identity columns (invoice number,
