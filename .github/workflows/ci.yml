@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -147,16 +146,6 @@ jobs:
           curl --fail http://127.0.0.1:8080/ | grep 'Receipt tracker'
           # The server applied the schema before it started serving.
           docker exec receipt-smoke-db psql -U receipt -d receipt -Atc 'SELECT count(*) FROM receipts' | grep -x 0
-  policy:
-    name: PR title and branch name
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.22.3"
-      - run: node web/scripts/commits.mjs pr
   commits:
     name: Validate every commit independently
     if: github.event_name == 'pull_request'
@@ -193,7 +182,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [checks, e2e, backup, windows, docker, policy, commits]
+    needs: [checks, e2e, backup, windows, docker, commits]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every applicable check
