@@ -60,6 +60,7 @@ Built application with synthetic data:
 - [Hardening review](docs/HARDENING.md) and [isolation audit](docs/ISOLATION-AUDIT.md).
 - [Resource measurements and final memory limits](docs/RESOURCES.md).
 - [Changelog](CHANGELOG.md) and [configuration names](.env.example).
+- [Security policy](SECURITY.md): how to report a vulnerability privately.
 
 ## Prerequisites
 
