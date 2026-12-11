@@ -64,7 +64,7 @@ Built application with synthetic data:
 
 ## Prerequisites
 
-- Go 1.26.11 (the Go toolchain directive also selects it automatically).
+- Go 1.26.12 (the Go toolchain directive also selects it automatically).
 - Node 24.22.3, including npm. Other Node major versions are rejected.
 - Docker with Linux containers and Compose; start the Docker engine first.
 - Task 3.54.0. Install it with
@@ -261,7 +261,7 @@ comes from the environment, and `DATABASE_URL` must be reachable from inside
 the container. Without configuration the container exits with the list of
 missing variables.
 
-The image uses Node 24.22.3 and Go 1.26.11 build stages, then Alpine 3.23.4
+The image uses Node 24.22.3 and Go 1.26.12 build stages, then Alpine 3.23.4
 with `postgresql18-client`. It runs as the unprivileged `app` user. CI checks
 that the image is below 60 MB, refuses to start without configuration, and,
 next to a PostgreSQL container, applies the migrations and serves the embedded
