@@ -1,12 +1,19 @@
 # Grouped monthly version updates keep the review load to a few pull
 # requests a month. Security updates are separate and arrive as soon as an
 # advisory is published.
+#
+# Major versions are left to the owner: Node, Go and PostgreSQL are pinned
+# deliberately (a PostgreSQL major cannot open the existing data directory),
+# and major library releases need migration work, not a version bump.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
@@ -17,6 +24,9 @@ updates:
     directory: /web
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
@@ -27,6 +37,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: ci
       include: scope
@@ -37,6 +50,14 @@ updates:
     directory: /deploy
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+      # The Go and Node versions are pinned together in go.mod, Taskfile.yml,
+      # the workflows and the README; a Dockerfile-only bump splits them. The
+      # weekly govulncheck run flags a Go release that needs adopting.
+      - dependency-name: golang
+      - dependency-name: node
     commit-message:
       prefix: chore
       include: scope
@@ -44,6 +65,9 @@ updates:
     directory: /deploy
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
