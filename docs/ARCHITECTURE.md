@@ -88,7 +88,7 @@ internal/
 web/                        React app (src/api, src/components/ui, src/features/*, src/sw, src/styles/tokens.css)
 deploy/                     Dockerfile, compose files, Caddy snippet
 docs/                       ARCHITECTURE.md, OPERATIONS.md
-.agents/skills/             agent skills (canonical); .claude/skills/ holds pointers
+.agents/skills/             agent skills, read through AGENTS.md
 ```
 
 Packages are organised by domain. Dependencies point inward: `httpapi` and
