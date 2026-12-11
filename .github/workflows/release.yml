@@ -40,5 +40,9 @@ jobs:
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
+          # Record how the image was built and what it contains, so a
+          # deployer can verify its origin and audit its packages.
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
