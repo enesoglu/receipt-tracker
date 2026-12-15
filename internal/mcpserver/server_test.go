@@ -403,11 +403,18 @@ func TestMCP_EveryToolIsolatesUsers(t *testing.T) {
 func TestMCP_BearerOnlyMetadataChallengeAndNoRESTAuthority(t *testing.T) {
 	f := setup(t, mcpserver.Options{})
 	tokens := f.tokens(t, f.user)
-	expected := "Bearer resource_metadata=\"" + f.base + "/.well-known/oauth-protected-resource/mcp\""
-	for _, raw := range []string{"", "invalid", tokens.RefreshToken} {
-		res := f.request(t, "POST", "/mcp", "{}", "application/json", raw, "", nil)
-		if res.Header.Get("WWW-Authenticate") != expected {
-			t.Fatal("incorrect discovery challenge")
+	metadata := "resource_metadata=\"" + f.base + "/.well-known/oauth-protected-resource/mcp\""
+	for _, tc := range []struct {
+		raw      string
+		expected string
+	}{
+		{raw: "", expected: "Bearer " + metadata},
+		{raw: "invalid", expected: "Bearer error=\"invalid_token\", " + metadata},
+		{raw: tokens.RefreshToken, expected: "Bearer error=\"invalid_token\", " + metadata},
+	} {
+		res := f.request(t, "POST", "/mcp", "{}", "application/json", tc.raw, "", nil)
+		if got := res.Header.Get("WWW-Authenticate"); got != tc.expected {
+			t.Fatalf("incorrect discovery challenge: got %q want %q", got, tc.expected)
 		}
 		read(t, res, 401)
 	}
