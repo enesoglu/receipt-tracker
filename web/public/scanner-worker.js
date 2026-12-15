@@ -2,14 +2,30 @@
 // (/scanner-worker.js) so its response carries its own CSP that admits
 // 'unsafe-eval' for the pinned OpenCV UMD, which calls new Function
 // during initialisation. Nothing here is bundled into the app's chunks.
+function sameOriginScriptPath(raw) {
+  if (
+    typeof raw !== 'string' ||
+    !raw.startsWith('/') ||
+    raw.startsWith('//') ||
+    raw.includes('\\')
+  ) {
+    throw new Error('Invalid scanner script URL.');
+  }
+  const url = new URL(raw, self.location.origin);
+  if (url.origin !== self.location.origin) {
+    throw new Error('Invalid scanner script URL.');
+  }
+  return url.pathname + url.search;
+}
+
 self.onmessage = function (event) {
   const message = event.data;
   if (!message || typeof message !== 'object') return;
 
   if (message.type === 'init') {
     try {
-      importScripts(message.jscanifyUrl);
-      importScripts(message.opencvUrl);
+      importScripts(sameOriginScriptPath(message.jscanifyUrl));
+      importScripts(sameOriginScriptPath(message.opencvUrl));
       const started = Date.now();
       const interval = setInterval(function () {
         const cv = self.cv;
