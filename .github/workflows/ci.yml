@@ -173,7 +173,7 @@ jobs:
           docker network create receipt-smoke
           docker run -d --name receipt-smoke-db --network receipt-smoke \
             -e POSTGRES_USER=receipt -e POSTGRES_PASSWORD=receipt -e POSTGRES_DB=receipt \
-            postgres:18.4-alpine3.23
+            postgres:18.7-alpine3.23
           trap 'docker logs receipt-smoke; docker rm -f receipt-smoke receipt-smoke-db' EXIT
           # Wait over TCP: the server used while the database initialises
           # listens on the socket only, so a socket check answers too early.
@@ -207,7 +207,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:18.4-alpine3.23
+        image: postgres:18.7-alpine3.23
         env:
           POSTGRES_USER: receipt
           POSTGRES_PASSWORD: receipt

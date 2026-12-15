@@ -265,7 +265,7 @@ The image uses Node 24.22.3 and Go 1.26.12 build stages, then Alpine 3.23.4
 with `postgresql18-client`. It runs as the unprivileged `app` user. CI checks
 that the image is below 60 MB, refuses to start without configuration, and,
 next to a PostgreSQL container, applies the migrations and serves the embedded
-page and both health endpoints. Development Postgres is pinned to `postgres:18.4-alpine3.23`.
+page and both health endpoints. Development Postgres is pinned to `postgres:18.7-alpine3.23`.
 
 ## Checks and contribution workflow
 
