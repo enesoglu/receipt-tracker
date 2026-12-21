@@ -239,7 +239,7 @@ try {
     'POSTGRES_PASSWORD=receipt',
     '-e',
     'POSTGRES_DB=receipt',
-    'postgres:18.7-alpine3.23',
+    'postgres:18.7-alpine3.25',
     'postgres',
     '-c',
     'shared_buffers=64MB',
