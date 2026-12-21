@@ -15,7 +15,7 @@ COPY --from=web /src/web/dist internal/web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/server
 
 FROM alpine:3.25.0
-RUN apk add --no-cache ca-certificates postgresql18-client \
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates postgresql18-client \
     && addgroup -S app && adduser -S -G app app
 WORKDIR /app
 COPY --from=build /server ./server
