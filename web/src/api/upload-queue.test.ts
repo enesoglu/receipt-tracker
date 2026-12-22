@@ -391,8 +391,8 @@ describe('upload queue', () => {
     expect(items[0]?.id).toBe('pending-1');
   });
 
-  it('resume retries an interrupted upload and prunes week-old settled items', async () => {
-    const week = 7 * 24 * 60 * 60 * 1000;
+  it('resume retries an interrupted upload and prunes day-old uploaded items', async () => {
+    const day = 24 * 60 * 60 * 1000;
     const now = 1_000_000_000_000;
     const store = new MemoryUploadStore();
     await store.put(
@@ -410,7 +410,7 @@ describe('upload queue', () => {
         id: 'ancient',
         state: 'done',
         receiptId: 'rec-old',
-        createdAt: now - week - 1,
+        createdAt: now - day - 1,
       }),
     );
     await store.put(
@@ -418,7 +418,7 @@ describe('upload queue', () => {
         id: 'fresh',
         state: 'done',
         receiptId: 'rec-new',
-        createdAt: now - week + 1,
+        createdAt: now - day + 1,
       }),
     );
     const { sender, sent } = scriptedSender([
@@ -444,6 +444,52 @@ describe('upload queue', () => {
       state: 'done',
     });
     expect(sent).toHaveLength(2);
+  });
+
+  it('keeps a failed photo until the user clears it', async () => {
+    const now = 1_000_000_000_000;
+    const year = 365 * 24 * 60 * 60 * 1000;
+    const store = new MemoryUploadStore();
+    await store.put(
+      seededItem({ id: 'failed', state: 'failed', createdAt: now - year }),
+    );
+    const { sender, sent } = scriptedSender([
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+    ]);
+    const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
+
+    await queue.resume(now);
+
+    expect(await queue.list()).toMatchObject([
+      { id: 'failed', state: 'failed' },
+    ]);
+    expect(sent).toHaveLength(0);
+
+    await queue.clearSettled();
+
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('counts the day from the upload, not from when the photo was queued', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const store = new MemoryUploadStore();
+    // Queued three days ago, for example offline, and sent only now.
+    await store.put(
+      seededItem({ id: 'late', createdAt: Date.now() - 3 * day }),
+    );
+    const { sender } = scriptedSender([
+      { kind: 'ok', outcome: 'created', receiptId: 'rec-1' },
+    ]);
+    const queue = new UploadQueue(store, sender);
+    queue.setOwner(USER_A);
+    await queue.resume();
+
+    await queue.resume();
+    expect(await queue.list()).toMatchObject([{ id: 'late', state: 'done' }]);
+
+    await queue.resume(Date.now() + day + 1);
+    expect(await store.list()).toEqual([]);
   });
 
   it('sends another user nothing and resumes their items when they return', async () => {
