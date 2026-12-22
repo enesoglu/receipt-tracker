@@ -18,9 +18,14 @@ export function ReviewQueuePage() {
   const safeIndex = entries.length > 0 ? cursorIndex % entries.length : 0;
   const currentEntry = entries[safeIndex];
 
+  // Both directions wrap around. They start from the flag on screen: the
+  // stored cursor can lie past the end after flags were resolved.
   function handleNext() {
-    if (entries.length <= 1) return;
-    setCursorIndex((prev) => (prev + 1) % entries.length);
+    setCursorIndex((safeIndex + 1) % entries.length);
+  }
+
+  function handlePrevious() {
+    setCursorIndex((safeIndex - 1 + entries.length) % entries.length);
   }
 
   return (
@@ -71,7 +76,8 @@ export function ReviewQueuePage() {
           index={safeIndex}
           totalInPage={entries.length}
           totalOpen={totalOpen}
-          hasNext={entries.length > 1}
+          hasOthers={entries.length > 1}
+          onPrevious={handlePrevious}
           onNext={handleNext}
         />
       )}

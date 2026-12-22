@@ -535,11 +535,21 @@ describe('ReviewQueuePage', () => {
     fireEvent.keyDown(document.body, { key: 'n' });
     expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
 
-    // Typing "c" or "n" inside an input must NOT resolve or skip.
+    // Pressing "p" goes back, and both directions wrap around.
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
+    expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next flag (N)' }));
+    expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
+
+    // Typing "c", "n" or "p" inside an input must NOT resolve or skip.
     const storeInput = screen.getByLabelText(/Correct store/i);
     storeInput.focus();
     fireEvent.keyDown(storeInput, { key: 'c' });
     fireEvent.keyDown(storeInput, { key: 'n' });
+    fireEvent.keyDown(storeInput, { key: 'p' });
     expect(resolved).toHaveLength(0);
     expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
 
@@ -552,6 +562,9 @@ describe('ReviewQueuePage', () => {
     await waitFor(() =>
       expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
     );
+    expect(
+      screen.getByRole('button', { name: 'Previous flag (P)' }),
+    ).toBeDisabled();
   });
 
   it('links a line without remembering a misread name', async () => {
