@@ -115,7 +115,8 @@ interface FlagResolutionCardProps {
   index: number;
   totalInPage: number;
   totalOpen: number;
-  hasNext: boolean;
+  hasOthers: boolean;
+  onPrevious: () => void;
   onNext: () => void;
 }
 
@@ -124,7 +125,8 @@ export function FlagResolutionCard({
   index,
   totalInPage,
   totalOpen,
-  hasNext,
+  hasOthers,
+  onPrevious,
   onNext,
 }: FlagResolutionCardProps) {
   const { flag, receipt, lineItem } = entry;
@@ -261,9 +263,12 @@ export function FlagResolutionCard({
           event.preventDefault();
           confirmAction();
         }
-      } else if (key === 'n' && hasNext) {
+      } else if (key === 'n' && hasOthers) {
         event.preventDefault();
         onNext();
+      } else if (key === 'p' && hasOthers) {
+        event.preventDefault();
+        onPrevious();
       }
     }
 
@@ -648,14 +653,24 @@ export function FlagResolutionCard({
           </span>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!hasNext}
-          onClick={onNext}
-        >
-          Next flag (N)
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!hasOthers}
+            onClick={onPrevious}
+          >
+            Previous flag (P)
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!hasOthers}
+            onClick={onNext}
+          >
+            Next flag (N)
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
