@@ -151,6 +151,19 @@ func (h productsHandlers) SplitProduct(ctx context.Context, request SplitProduct
 	return SplitProduct201JSONResponse(productResponse(d)), nil
 }
 
+// DeleteProductAlias removes one name from a product.
+func (h productsHandlers) DeleteProductAlias(ctx context.Context, request DeleteProductAliasRequestObject) (DeleteProductAliasResponseObject, error) {
+	userID, err := h.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.products.RemoveAlias(ctx, userID, request.ProductId, request.AliasId)
+	if err != nil {
+		return nil, err
+	}
+	return DeleteProductAlias200JSONResponse(productResponse(d)), nil
+}
+
 // GetProductPriceHistory returns the purchases of a product and a summary per store.
 func (h productsHandlers) GetProductPriceHistory(ctx context.Context, request GetProductPriceHistoryRequestObject) (GetProductPriceHistoryResponseObject, error) {
 	userID, err := h.identity(ctx)

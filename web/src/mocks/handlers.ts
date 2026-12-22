@@ -38,6 +38,7 @@ import {
   registerMockUploads,
   resolveMockReviewFlag,
   setMockAuthMode,
+  deleteMockProductAlias,
   splitMockProduct,
   updateMockCategory,
   updateMockProduct,
@@ -391,6 +392,19 @@ export const handlers = [
       return HttpResponse.json(result.product, { status: 201 });
     },
   ),
+
+  http.delete('/api/v1/products/:productId/aliases/:aliasId', ({ params }) => {
+    const blocked = guardSignedIn();
+    if (blocked) return blocked;
+    const updated = deleteMockProductAlias(
+      String(params.productId),
+      String(params.aliasId),
+    );
+    if (!updated) {
+      return problemJson(404, mockProblemNotFound);
+    }
+    return HttpResponse.json(updated);
+  }),
 
   http.get(
     '/api/v1/products/:productId/price-history',

@@ -547,6 +547,60 @@ describe('ProductDetailPage', () => {
     ).toHaveAttribute('href', '/products/0193a1b2-0000-7000-8000-000000000499');
   });
 
+  it('removes a misread alias after confirmation and warns about the last one', async () => {
+    let failOnce = true;
+    server.use(
+      http.delete('/api/v1/products/:productId/aliases/:aliasId', () => {
+        if (!failOnce) return undefined;
+        failOnce = false;
+        return HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Service unavailable',
+            status: 503,
+            detail: 'Product service offline',
+          },
+          { status: 503 },
+        );
+      }),
+    );
+
+    renderProductDetail();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remove alias AYRN 1 L' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText('Purchases already linked stay linked.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/last alias/)).not.toBeInTheDocument();
+
+    const confirm = within(dialog).getByRole('button', {
+      name: 'Remove alias',
+    });
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Product service offline',
+      ),
+    );
+
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(screen.queryByLabelText('AYRN 1 L')).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Removed the alias AYRN 1 L.',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove alias AYRAN 1LT' }),
+    );
+    expect(
+      await screen.findByText(/This is the last alias/),
+    ).toBeInTheDocument();
+  });
+
   it('charts price history per currency and store using token strokes and receipt links', async () => {
     const capturedQueries: URLSearchParams[] = [];
 

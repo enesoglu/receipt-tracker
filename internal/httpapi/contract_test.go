@@ -88,7 +88,7 @@ func plannedOperations() map[string][]string {
 			"acceptReceiptSuggestion", "getReceiptSuggestions", "getSuggestionsStatus", "ignoreReceiptSuggestion",
 		},
 		"products": {
-			"getProduct", "getProductPriceHistory", "listProducts", "mergeProducts", "splitProduct", "updateProduct",
+			"deleteProductAlias", "getProduct", "getProductPriceHistory", "listProducts", "mergeProducts", "splitProduct", "updateProduct",
 		},
 		"stores":     {"createStore", "deleteStore", "getStore", "listStores", "mergeStores", "updateStore"},
 		"categories": {"createCategory", "deleteCategory", "listCategories", "updateCategory"},

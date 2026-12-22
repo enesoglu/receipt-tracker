@@ -100,6 +100,23 @@ export function useSplitProduct(productId: string) {
   });
 }
 
+/** Removes one alias, such as a wrong reading, from a product. */
+export function useDeleteProductAlias(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (aliasId: string) =>
+      unwrap(
+        api.DELETE('/products/{productId}/aliases/{aliasId}', {
+          params: { path: { productId, aliasId } },
+        }),
+      ),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.products.detail(productId), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+    },
+  });
+}
+
 /** Fetches the unit-price series for a product across stores. */
 export function useProductPriceHistory(
   productId: string | undefined,

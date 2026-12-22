@@ -207,6 +207,9 @@ func TestE2E_RealServerWorkflowAndContract(t *testing.T) {
 	if len(history.Points) == 0 {
 		t.Fatal("price history is empty after merge and split")
 	}
+	aliasPath := "/products/" + target + "/aliases/" + product.Aliases[1].Id.String()
+	s.json(bob, "DELETE", aliasPath, nil, 404, nil)
+	s.json(alice, "DELETE", aliasPath, nil, 200, nil)
 	var spending httpapi.MonthlySpending
 	reportPath := "/reports/monthly-spending?from=2026-11&to=2026-11"
 	s.json(alice, "GET", reportPath, nil, 200, &spending)

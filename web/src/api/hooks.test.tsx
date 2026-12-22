@@ -14,6 +14,7 @@ import {
   useProduct,
   useProductPriceHistory,
   useProducts,
+  useDeleteProductAlias,
   useSplitProduct,
   useUpdateProduct,
 } from './products';
@@ -268,6 +269,9 @@ describe('API query and mutation hooks', () => {
       productSplit: renderHook(() => useSplitProduct('prod-1'), {
         wrapper: Wrapper,
       }),
+      productAliasDelete: renderHook(() => useDeleteProductAlias('prod-1'), {
+        wrapper: Wrapper,
+      }),
       priceHistory: renderHook(
         () => useProductPriceHistory('prod-1', { from: '2026-01-01' }),
         { wrapper: Wrapper },
@@ -332,6 +336,7 @@ describe('API query and mutation hooks', () => {
         aliasIds: ['alias-1'],
         canonicalName: 'Ayran 500 ml',
       });
+      await hooks.productAliasDelete.result.current.mutateAsync('alias-1');
       await hooks.storeUpdate.result.current.mutateAsync({
         storeId: 'store-1',
         body: { name: 'Corner Market' },
