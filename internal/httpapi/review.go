@@ -96,6 +96,7 @@ func resolutionRequest(amounts amountParser, body ReviewResolution) (receipts.Re
 			return r, apperr.Wrap(apperr.Invalid, "invalid product choice", err)
 		}
 		r.ProductID = value.ProductId
+		r.SkipName = value.RememberName != nil && !*value.RememberName
 	case "different_product":
 		value, err := body.AsDifferentProductResolution()
 		if err != nil {

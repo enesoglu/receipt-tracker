@@ -36,8 +36,11 @@ type (
 	}
 	// Resolution is a validated action to close an owned review flag.
 	Resolution struct {
-		Action        string
-		ProductID     uuid.UUID
+		Action    string
+		ProductID uuid.UUID
+		// SkipName links the line without remembering its name for the
+		// product, for a name that was read wrongly.
+		SkipName      bool
 		CanonicalName *string
 		Correction    Correction
 	}
@@ -286,7 +289,11 @@ func (s *Service) resolveProduct(ctx context.Context, q *unit, userID uuid.UUID,
 		}
 		productID = product.ID
 	}
-	if err := s.remember(ctx, q, userID, before.Receipt.StoreID, productID, line); err != nil {
+	learn := s.remember
+	if r.SkipName {
+		learn = s.rememberCode
+	}
+	if err := learn(ctx, q, userID, before.Receipt.StoreID, productID, line); err != nil {
 		return err
 	}
 	method := "user"

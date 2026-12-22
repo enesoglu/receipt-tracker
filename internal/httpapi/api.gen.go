@@ -2029,12 +2029,18 @@ type ReviewResolution struct {
 type ReviewResolutionKind string
 
 // SameProductResolution The line is this product. The line's name and code are remembered for
-// the product, so the same line links by itself next time.
+// the product, so the same line links by itself next time. When the
+// name was read wrongly, send `rememberName: false`: the line is linked
+// and its code remembered, but the name is not.
 type SameProductResolution struct {
 	Action SameProductResolutionAction `json:"action"`
 
 	// ProductId One of the candidates, or any other product of the user.
 	ProductId openapi_types.UUID `json:"productId"`
+
+	// RememberName Whether the line's name becomes a name of the product. Left out,
+	// it does.
+	RememberName *bool `json:"rememberName,omitempty"`
 }
 
 // SameProductResolutionAction defines model for SameProductResolution.Action.

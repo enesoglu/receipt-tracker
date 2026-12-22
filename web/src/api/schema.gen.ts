@@ -1742,7 +1742,9 @@ export interface components {
     };
     /**
      * @description The line is this product. The line's name and code are remembered for
-     *     the product, so the same line links by itself next time.
+     *     the product, so the same line links by itself next time. When the
+     *     name was read wrongly, send `rememberName: false`: the line is linked
+     *     and its code remembered, but the name is not.
      */
     SameProductResolution: {
       /**
@@ -1755,6 +1757,11 @@ export interface components {
        * @description One of the candidates, or any other product of the user.
        */
       productId: string;
+      /**
+       * @description Whether the line's name becomes a name of the product. Left out,
+       *     it does.
+       */
+      rememberName?: boolean;
     };
     /**
      * @description The line is none of the suggested products. A new product is created

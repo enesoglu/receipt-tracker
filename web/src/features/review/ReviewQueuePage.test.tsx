@@ -456,6 +456,7 @@ describe('ReviewQueuePage', () => {
         body: {
           action: 'same_product',
           productId: '0193a1b2-0000-7000-8000-000000000409',
+          rememberName: true,
         },
       },
       {
@@ -550,6 +551,81 @@ describe('ReviewQueuePage', () => {
     );
     await waitFor(() =>
       expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
+    );
+  });
+
+  it('links a line without remembering a misread name', async () => {
+    const flagId = '0193a1b2-0000-7000-8000-000000000921';
+    let queue = [
+      makeEntry(
+        flagId,
+        {
+          id: flagId,
+          receiptId: BASE_RECEIPT_SUMMARY.id,
+          lineItemId: BASE_LINE_ITEM.id,
+          kind: 'uncertain_match',
+          detail: {
+            reason: 'similar_name',
+            candidates: [
+              {
+                productId: '0193a1b2-0000-7000-8000-000000000403',
+                canonicalName: 'Ekmek 350 g',
+                sizeValue: '350',
+                sizeUnit: 'g',
+                score: 0.78,
+              },
+            ],
+          },
+          resolvedAt: null,
+          resolution: null,
+          createdAt: '2026-11-02T16:05:31Z',
+        },
+        { ...BASE_LINE_ITEM, name: 'EKMFK', productCode: null },
+      ),
+    ];
+    let submitted: unknown;
+    server.use(
+      http.get('/api/v1/review-flags', () =>
+        HttpResponse.json({
+          items: queue,
+          nextCursor: null,
+          totalOpen: queue.length,
+        }),
+      ),
+      http.post('/api/v1/review-flags/:flagId/resolve', async ({ request }) => {
+        submitted = await request.json();
+        queue = [];
+        return HttpResponse.json({ ...mockReceipt, openFlagCount: 0 });
+      }),
+    );
+
+    renderReviewPage();
+
+    const remember = await screen.findByLabelText(
+      'Remember "EKMFK" as a name of this product',
+    );
+    expect(remember).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'remembers this store item name for future receipts',
+    );
+
+    fireEvent.click(remember);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Links "EKMFK" to existing product "Ekmek 350 g" for this receipt only.',
+    );
+
+    // A new product has no choice to make here.
+    fireEvent.click(screen.getByLabelText(/None of these/i));
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Ekmek 350 g/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply choice' }));
+
+    await waitFor(() =>
+      expect(submitted).toEqual({
+        action: 'same_product',
+        productId: '0193a1b2-0000-7000-8000-000000000403',
+        rememberName: false,
+      }),
     );
   });
 

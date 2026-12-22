@@ -487,3 +487,35 @@ func TestReview_MergedCandidateStaysChoosable(t *testing.T) {
 		})
 	}
 }
+
+func TestReview_SameProductCanLeaveTheNameOut(t *testing.T) {
+	for _, tc := range []struct {
+		name, option string
+		aliases      int
+	}{
+		{"left out", "", 1},
+		{"remembered", `,"rememberName":true`, 1},
+		{"skipped", `,"rememberName":false`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newReceiptServer(t)
+			_, flag, _ := prepareMatchFlag(t, s, "uncertain_match")
+			product, err := s.q.CreateReviewProduct(t.Context(), sqlc.CreateReviewProductParams{UserID: s.alice, CanonicalName: "Chosen product", Now: s.now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := fmt.Sprintf(`{"action":"same_product","productId":%q%s}`, product.ID.String(), tc.option)
+			response := decodeReceipt(t, s.call(s.alice, "POST", "/review-flags/"+flag.ID.String()+"/resolve", body), 200)
+			if line := response.LineItems[0]; line.Product == nil || line.Product.Id != product.ID || line.MatchStatus != "confirmed" {
+				t.Fatalf("line = %+v, want it linked to the chosen product", line)
+			}
+			var aliases, codes int
+			if err := s.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM product_aliases WHERE product_id = $1), (SELECT count(*) FROM product_codes WHERE product_id = $1)`, product.ID).Scan(&aliases, &codes); err != nil {
+				t.Fatal(err)
+			}
+			if aliases != tc.aliases || codes != 1 {
+				t.Errorf("aliases = %d, codes = %d; want %d and 1", aliases, codes, tc.aliases)
+			}
+		})
+	}
+}

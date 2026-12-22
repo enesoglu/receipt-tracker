@@ -283,6 +283,7 @@ func (s *Service) createProduct(ctx context.Context, q *unit, userID uuid.UUID, 
 	return q.CreateReviewProduct(ctx, p)
 }
 
+// remember teaches matching the name and the code of a line.
 func (s *Service) remember(ctx context.Context, q *unit, userID uuid.UUID, storeID uuid.NullUUID, productID uuid.UUID, l sqlc.LineItem) error {
 	key := matching.Normalize(l.Name).Key
 	if key != "" {
@@ -290,6 +291,11 @@ func (s *Service) remember(ctx context.Context, q *unit, userID uuid.UUID, store
 			return err
 		}
 	}
+	return s.rememberCode(ctx, q, userID, storeID, productID, l)
+}
+
+// rememberCode teaches matching only the code of a line.
+func (s *Service) rememberCode(ctx context.Context, q *unit, userID uuid.UUID, storeID uuid.NullUUID, productID uuid.UUID, l sqlc.LineItem) error {
 	if l.ProductCode == nil {
 		return nil
 	}
