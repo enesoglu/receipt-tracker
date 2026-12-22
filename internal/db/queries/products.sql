@@ -154,6 +154,11 @@ UPDATE product_aliases SET product_id = @target_id
 WHERE user_id = @user_id AND product_id = @source_id
   AND (cardinality(@alias_ids::uuid[]) = 0 OR id = ANY(@alias_ids::uuid[]));
 
+-- name: DeleteProductAlias :one
+DELETE FROM product_aliases
+WHERE user_id = @user_id AND product_id = @product_id AND id = @alias_id
+RETURNING *;
+
 -- name: CombineMergedCodes :exec
 UPDATE product_codes t
 SET seen_count = t.seen_count + s.seen_count

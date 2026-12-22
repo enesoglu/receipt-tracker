@@ -566,6 +566,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/products/{productId}/aliases/{aliasId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /**
+         * @description Id of a product.
+         * @example 0193a1b2-0000-7000-8000-000000000401
+         */
+        productId: components['parameters']['ProductId'];
+        /**
+         * @description Id of a name of the product.
+         * @example 0193a1b2-0000-7000-8000-000000000501
+         */
+        aliasId: components['parameters']['AliasId'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove a name from a product
+     * @description Forgets a name, such as a wrong reading, so that matching no longer
+     *     links it to the product. Purchases already linked stay linked, and
+     *     the name may be learned again from a later receipt. The last name can
+     *     be removed too; the product is then found only by its codes.
+     */
+    delete: operations['deleteProductAlias'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/products/{productId}/price-history': {
     parameters: {
       query?: never;
@@ -2300,6 +2334,11 @@ export interface components {
      */
     ProductId: string;
     /**
+     * @description Id of a name of the product.
+     * @example 0193a1b2-0000-7000-8000-000000000501
+     */
+    AliasId: string;
+    /**
      * @description Id of a store.
      * @example 0193a1b2-0000-7000-8000-000000000010
      */
@@ -3130,6 +3169,41 @@ export interface operations {
     responses: {
       /** @description The new product. */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Product'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthorized'];
+      404: components['responses']['NotFound'];
+      default: components['responses']['Error'];
+    };
+  };
+  deleteProductAlias: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /**
+         * @description Id of a product.
+         * @example 0193a1b2-0000-7000-8000-000000000401
+         */
+        productId: components['parameters']['ProductId'];
+        /**
+         * @description Id of a name of the product.
+         * @example 0193a1b2-0000-7000-8000-000000000501
+         */
+        aliasId: components['parameters']['AliasId'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The product after the change. */
+      200: {
         headers: {
           [name: string]: unknown;
         };

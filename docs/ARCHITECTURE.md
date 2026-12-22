@@ -364,7 +364,9 @@ can leave the alias out when the name was read wrongly. "Different" writes a `ma
 aliases, codes and line items from the source product to the target, points the
 open review flags that offered the source at the target, and deletes the
 source. **Split** moves chosen aliases, with their line items, to a new
-product and records rejections so they do not re-merge.
+product and records rejections so they do not re-merge. **Removing an alias**
+forgets a wrong reading: linked line items stay, no rejection is recorded, and
+even the last alias may go.
 
 ### 5.3 Review
 

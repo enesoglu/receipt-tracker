@@ -7,6 +7,7 @@ import {
   useMergeProducts,
   useProduct,
   useProducts,
+  useDeleteProductAlias,
   useSplitProduct,
 } from '../../api/products';
 import type { components } from '../../api/schema.gen';
@@ -82,6 +83,13 @@ export function ProductDetailPage() {
   const [splitName, setSplitName] = useState('');
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
   const [splitError, setSplitError] = useState<string | null>(null);
+
+  // Alias removal dialog state.
+  const removeAliasMutation = useDeleteProductAlias(productId ?? '');
+  const [aliasToRemove, setAliasToRemove] = useState<
+    components['schemas']['ProductAlias'] | null
+  >(null);
+  const [removeAliasError, setRemoveAliasError] = useState<string | null>(null);
 
   // Merge picker & dialog state.
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
@@ -233,6 +241,22 @@ export function ProductDetailPage() {
     }
   }
 
+  async function handleConfirmRemoveAlias() {
+    if (!aliasToRemove) return;
+    setRemoveAliasError(null);
+    try {
+      await removeAliasMutation.mutateAsync(aliasToRemove.id);
+      toggleAliasSelection(aliasToRemove.id, false);
+      setAliasToRemove(null);
+      setStatusMessage({
+        productId: product.id,
+        text: `Removed the alias ${aliasToRemove.rawName}.`,
+      });
+    } catch (error) {
+      setRemoveAliasError(getErrorMessage(error));
+    }
+  }
+
   function handleOpenSplitDialog() {
     setSplitError(null);
     setSplitDialogOpen(true);
@@ -358,7 +382,7 @@ export function ProductDetailPage() {
 
       <Card
         title="Aliases"
-        description="Receipt spellings matched to this product. Tick aliases to split them off into a new product."
+        description="Receipt spellings matched to this product. Tick aliases to split them off into a new product, or remove one that was read wrongly."
       >
         <div className="flex flex-col gap-5">
           {product.aliases.length === 0 ? (
@@ -393,6 +417,17 @@ export function ProductDetailPage() {
                         <span className="text-caption text-muted">
                           <DateText value={alias.lastSeenAt} />
                         </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Remove alias ${alias.rawName}`}
+                          onClick={() => {
+                            setRemoveAliasError(null);
+                            setAliasToRemove(alias);
+                          }}
+                        >
+                          Remove
+                        </Button>
                       </div>
                     </li>
                   );
@@ -537,6 +572,55 @@ export function ProductDetailPage() {
                 </p>
               </div>
             )
+          ) : null}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={aliasToRemove !== null}
+        onClose={() => {
+          if (!removeAliasMutation.isPending) {
+            setAliasToRemove(null);
+          }
+        }}
+        title="Remove alias"
+        description={`Receipts that print ${aliasToRemove?.rawName ?? 'this name'} will no longer link to ${product.canonicalName} by that name.`}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={removeAliasMutation.isPending}
+              onClick={() => {
+                setAliasToRemove(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={removeAliasMutation.isPending}
+              onClick={() => {
+                void handleConfirmRemoveAlias();
+              }}
+            >
+              Remove alias
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4 text-small">
+          {removeAliasError ? (
+            <ErrorState
+              title="Could not remove alias"
+              message={removeAliasError}
+            />
+          ) : null}
+          <p className="text-muted">Purchases already linked stay linked.</p>
+          {product.aliases.length === 1 ? (
+            <p className="text-warning">
+              This is the last alias. New receipts will find this product only
+              by its product codes.
+            </p>
           ) : null}
         </div>
       </Dialog>

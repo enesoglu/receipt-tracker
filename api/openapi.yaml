@@ -976,6 +976,37 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /products/{productId}/aliases/{aliasId}:
+    parameters:
+      - $ref: "#/components/parameters/ProductId"
+      - $ref: "#/components/parameters/AliasId"
+    delete:
+      operationId: deleteProductAlias
+      tags: [products]
+      summary: Remove a name from a product
+      description: |
+        Forgets a name, such as a wrong reading, so that matching no longer
+        links it to the product. Purchases already linked stay linked, and
+        the name may be learned again from a later receipt. The last name can
+        be removed too; the product is then found only by its codes.
+      responses:
+        "200":
+          description: The product after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                product:
+                  $ref: "#/components/examples/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /products/{productId}/price-history:
     parameters:
       - $ref: "#/components/parameters/ProductId"
@@ -1694,6 +1725,15 @@ components:
         type: string
         format: uuid
       example: 0193a1b2-0000-7000-8000-000000000401
+    AliasId:
+      name: aliasId
+      in: path
+      required: true
+      description: Id of a name of the product.
+      schema:
+        type: string
+        format: uuid
+      example: 0193a1b2-0000-7000-8000-000000000501
     StoreId:
       name: storeId
       in: path

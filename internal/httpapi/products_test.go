@@ -395,6 +395,25 @@ func TestProducts_IsolatesSplit(t *testing.T) {
 	}
 }
 
+func TestProducts_RemovesAnAliasForItsOwnerOnly(t *testing.T) {
+	s := newProductServer(t)
+	milk := s.seedMilk(s.alice)
+	alias := s.id(`INSERT INTO product_aliases (user_id, product_id, raw_name, normalized_name) VALUES ($1, $2, 'S0T', 's0t') RETURNING id`, s.alice, milk)
+	path := "/products/" + milk.String() + "/aliases/" + alias.String()
+	response := s.call(s.bob, http.MethodDelete, path, "")
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("foreign status = %d: %s", response.Code, response.Body.String())
+	}
+	decodeProblem(t, response)
+	if product := decodeAs[httpapi.Product](t, s.get(s.alice, "/products/"+milk.String()), http.StatusOK, "Product"); len(product.Aliases) != 2 {
+		t.Fatalf("aliases after the foreign call = %d, want 2", len(product.Aliases))
+	}
+	product := decodeAs[httpapi.Product](t, s.call(s.alice, http.MethodDelete, path, ""), http.StatusOK, "Product")
+	if len(product.Aliases) != 1 || product.Aliases[0].Id == alias {
+		t.Errorf("aliases = %+v", product.Aliases)
+	}
+}
+
 func TestProducts_UpdateSetsThePriceBasis(t *testing.T) {
 	s := newProductServer(t)
 	milk := s.seedMilk(s.alice)

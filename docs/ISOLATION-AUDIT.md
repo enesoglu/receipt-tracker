@@ -43,6 +43,7 @@ transport test; the E2E test validates its unconfigured and foreign-user errors.
 | getProductPriceHistory | TestProducts_IsolatesPriceHistory                              | 404                                         |
 | mergeProducts          | TestProducts_IsolatesMerge                                     | 404 for either foreign participant          |
 | splitProduct           | TestProducts_IsolatesSplit                                     | 404 for foreign product or alias            |
+| deleteProductAlias     | TestProducts_RemovesAnAliasForItsOwnerOnly                     | 404                                         |
 | listStores             | TestStores_ListRenameConflictAndIsolation                      | Own stores only                             |
 | updateStore            | TestStores_ListRenameConflictAndIsolation                      | 404                                         |
 | createStore            | TestStores_CreateDetailMergeDeleteAndIsolation                | Creates only for current user               |

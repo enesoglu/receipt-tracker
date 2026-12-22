@@ -1508,6 +1508,25 @@ export function splitMockProduct(
   return { ok: true, product: created };
 }
 
+/** Removes one alias from a mock product, or returns null when absent. */
+export function deleteMockProductAlias(
+  productId: string,
+  aliasId: string,
+): components['schemas']['Product'] | null {
+  const index = mockProductsState.findIndex(
+    (product) => product.id === productId,
+  );
+  const product = mockProductsState[index];
+  if (!product?.aliases.some((alias) => alias.id === aliasId)) return null;
+  const updated = {
+    ...product,
+    aliases: product.aliases.filter((alias) => alias.id !== aliasId),
+    updatedAt: new Date().toISOString(),
+  };
+  mockProductsState[index] = updated;
+  return updated;
+}
+
 /** Returns filtered price history points and store summaries for a mock product. */
 export function getMockProductPriceHistory(
   productId: string,

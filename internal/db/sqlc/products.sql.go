@@ -176,6 +176,35 @@ func (q *Queries) DeleteProduct(ctx context.Context, arg DeleteProductParams) er
 	return err
 }
 
+const deleteProductAlias = `-- name: DeleteProductAlias :one
+DELETE FROM product_aliases
+WHERE user_id = $1 AND product_id = $2 AND id = $3
+RETURNING id, user_id, product_id, raw_name, normalized_name, store_id, seen_count, last_seen_at, created_at
+`
+
+type DeleteProductAliasParams struct {
+	UserID    uuid.UUID
+	ProductID uuid.UUID
+	AliasID   uuid.UUID
+}
+
+func (q *Queries) DeleteProductAlias(ctx context.Context, arg DeleteProductAliasParams) (ProductAlias, error) {
+	row := q.db.QueryRow(ctx, deleteProductAlias, arg.UserID, arg.ProductID, arg.AliasID)
+	var i ProductAlias
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ProductID,
+		&i.RawName,
+		&i.NormalizedName,
+		&i.StoreID,
+		&i.SeenCount,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteSelfRejections = `-- name: DeleteSelfRejections :many
 DELETE FROM match_rejections r
 WHERE r.user_id = $1 AND r.product_id = $2

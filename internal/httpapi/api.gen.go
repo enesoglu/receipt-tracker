@@ -2403,6 +2403,9 @@ type User struct {
 	Name string `json:"name"`
 }
 
+// AliasId defines model for AliasId.
+type AliasId = openapi_types.UUID
+
 // CategoryId defines model for CategoryId.
 type CategoryId = openapi_types.UUID
 
@@ -3216,6 +3219,9 @@ type ServerInterface interface {
 	// UpdateProduct Update a product
 	// (PUT /products/{productId})
 	UpdateProduct(w http.ResponseWriter, r *http.Request, productId ProductId)
+	// DeleteProductAlias Remove a name from a product
+	// (DELETE /products/{productId}/aliases/{aliasId})
+	DeleteProductAlias(w http.ResponseWriter, r *http.Request, productId ProductId, aliasId AliasId)
 	// MergeProducts Merge another product into this one
 	// (POST /products/{productId}/merge)
 	MergeProducts(w http.ResponseWriter, r *http.Request, productId ProductId)
@@ -3381,6 +3387,12 @@ func (_ Unimplemented) GetProduct(w http.ResponseWriter, r *http.Request, produc
 // UpdateProduct Update a product
 // (PUT /products/{productId})
 func (_ Unimplemented) UpdateProduct(w http.ResponseWriter, r *http.Request, productId ProductId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteProductAlias Remove a name from a product
+// (DELETE /products/{productId}/aliases/{aliasId})
+func (_ Unimplemented) DeleteProductAlias(w http.ResponseWriter, r *http.Request, productId ProductId, aliasId AliasId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3885,6 +3897,41 @@ func (siw *ServerInterfaceWrapper) UpdateProduct(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateProduct(w, r, productId)
+	}))
+
+	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
+		handler = siw.HandlerMiddlewares[i](handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteProductAlias operation middleware
+func (siw *ServerInterfaceWrapper) DeleteProductAlias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId ProductId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", chi.URLParam(r, "productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "productId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "aliasId" -------------
+	var aliasId AliasId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "aliasId", chi.URLParam(r, "aliasId"), &aliasId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "aliasId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteProductAlias(w, r, productId, aliasId)
 	}))
 
 	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
@@ -5180,6 +5227,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/products/{productId}/split", wrapper.SplitProduct)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/products/{productId}/aliases/{aliasId}", wrapper.DeleteProductAlias)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/products/{productId}/price-history", wrapper.GetProductPriceHistory)
 	})
 	r.Group(func(r chi.Router) {
@@ -6011,6 +6061,94 @@ type UpdateProductdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateProductdefaultApplicationProblemPlusJSONResponse) VisitUpdateProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductAliasRequestObject struct {
+	ProductId ProductId `json:"productId"`
+	AliasId   AliasId   `json:"aliasId"`
+}
+
+type DeleteProductAliasResponseObject interface {
+	VisitDeleteProductAliasResponse(w http.ResponseWriter) error
+}
+
+type DeleteProductAlias200JSONResponse Product
+
+func (response DeleteProductAlias200JSONResponse) VisitDeleteProductAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductAlias400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProductAlias400ApplicationProblemPlusJSONResponse) VisitDeleteProductAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductAlias401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProductAlias401ApplicationProblemPlusJSONResponse) VisitDeleteProductAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductAlias404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProductAlias404ApplicationProblemPlusJSONResponse) VisitDeleteProductAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProductAliasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteProductAliasdefaultApplicationProblemPlusJSONResponse) VisitDeleteProductAliasResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8936,6 +9074,9 @@ type StrictServerInterface interface {
 	// UpdateProduct Update a product
 	// (PUT /products/{productId})
 	UpdateProduct(ctx context.Context, request UpdateProductRequestObject) (UpdateProductResponseObject, error)
+	// DeleteProductAlias Remove a name from a product
+	// (DELETE /products/{productId}/aliases/{aliasId})
+	DeleteProductAlias(ctx context.Context, request DeleteProductAliasRequestObject) (DeleteProductAliasResponseObject, error)
 	// MergeProducts Merge another product into this one
 	// (POST /products/{productId}/merge)
 	MergeProducts(ctx context.Context, request MergeProductsRequestObject) (MergeProductsResponseObject, error)
@@ -9347,6 +9488,33 @@ func (sh *strictHandler) UpdateProduct(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateProductResponseObject); ok {
 		if err := validResponse.VisitUpdateProductResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteProductAlias operation middleware
+func (sh *strictHandler) DeleteProductAlias(w http.ResponseWriter, r *http.Request, productId ProductId, aliasId AliasId) {
+	var request DeleteProductAliasRequestObject
+
+	request.ProductId = productId
+	request.AliasId = aliasId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteProductAlias(ctx, request.(DeleteProductAliasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteProductAlias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteProductAliasResponseObject); ok {
+		if err := validResponse.VisitDeleteProductAliasResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
