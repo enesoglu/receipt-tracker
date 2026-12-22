@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdtempSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +62,10 @@ if (mode === 'pr') {
   // CI runs `task check` on the pull request head in another job, so the
   // last commit's snapshot would repeat that work.
   const headCheckedElsewhere = flags.includes('--head-checked-elsewhere');
+  // Names the commits that need their own `task check` in the job output
+  // instead of running it here, so that CI can give each its own runner.
+  const planOnly = flags.includes('--plan');
+  const planned = [];
   if (!base) throw new Error('Base revision required');
   const commits = git(['rev-list', '--reverse', `${base}..${head}`])
     .split('\n')
@@ -103,6 +113,11 @@ if (mode === 'pr') {
       console.log(`${sha}: touches only files task check does not read`);
       continue;
     }
+    if (planOnly) {
+      planned.push(sha);
+      console.log(`${sha}: needs its own task check`);
+      continue;
+    }
     const files = git(['ls-tree', '-r', '--name-only', sha]).split('\n');
     if (!files.includes('go.mod')) {
       // Owner approved only these two pre-tooling bootstrap commits.
@@ -147,4 +162,9 @@ if (mode === 'pr') {
       removeCheckout(checkout);
     }
   }
+  if (planOnly && process.env.GITHUB_OUTPUT)
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `commits=${JSON.stringify(planned)}\n`,
+    );
 } else throw new Error('Expected pr or check mode');
