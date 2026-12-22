@@ -361,8 +361,9 @@ another dimension, or a pack count, still blocks it. Thresholds live in one file
 
 **Learning.** "Same product" adds the alias (and code) to the product. "Different"
 writes a `match_rejections` row and creates a new product. **Merge** moves
-aliases, codes and line items from the source product to the target and deletes
-the source. **Split** moves chosen aliases, with their line items, to a new
+aliases, codes and line items from the source product to the target, points the
+open review flags that offered the source at the target, and deletes the
+source. **Split** moves chosen aliases, with their line items, to a new
 product and records rejections so they do not re-merge.
 
 ### 5.3 Review

@@ -17,6 +17,7 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
 	"github.com/enesoglu/receipt-tracker/internal/extract"
 	"github.com/enesoglu/receipt-tracker/internal/httpapi"
+	"github.com/enesoglu/receipt-tracker/internal/products"
 	"github.com/enesoglu/receipt-tracker/internal/receipts"
 )
 
@@ -458,6 +459,30 @@ func TestResultHandler_ClassifiesOnlyValidGlobalCodesAsGTIN(t *testing.T) {
 			}
 			if count != expected {
 				t.Fatalf("codes=%d want %d", count, expected)
+			}
+		})
+	}
+}
+
+func TestReview_MergedCandidateStaysChoosable(t *testing.T) {
+	for _, kind := range []string{"uncertain_match", "code_conflict"} {
+		t.Run(kind, func(t *testing.T) {
+			s := newReceiptServer(t)
+			_, flag, suggestions := prepareMatchFlag(t, s, kind)
+			target, err := s.q.CreateReviewProduct(t.Context(), sqlc.CreateReviewProductParams{UserID: s.alice, CanonicalName: "Kept product", Now: s.now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := products.New(s.pool, func() time.Time { return s.now }).Merge(t.Context(), s.alice, target.ID, suggestions[0]); err != nil {
+				t.Fatal(err)
+			}
+			listed := s.call(s.alice, "GET", "/review-flags", "")
+			if listed.Code != 200 || strings.Contains(listed.Body.String(), suggestions[0].String()) || !strings.Contains(listed.Body.String(), target.ID.String()) {
+				t.Fatalf("the flag still offers the deleted product: %d %s", listed.Code, listed.Body.String())
+			}
+			response := decodeReceipt(t, s.call(s.alice, "POST", "/review-flags/"+flag.ID.String()+"/resolve", fmt.Sprintf(`{"action":"same_product","productId":%q}`, target.ID.String())), 200)
+			if response.LineItems[0].Product == nil || response.LineItems[0].Product.Id != target.ID {
+				t.Fatalf("line product = %+v, want the merge target", response.LineItems[0].Product)
 			}
 		})
 	}

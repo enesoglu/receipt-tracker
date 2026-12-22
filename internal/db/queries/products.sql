@@ -204,6 +204,43 @@ WHERE r.user_id = @user_id AND r.product_id = @product_id
   )
 RETURNING *;
 
+-- name: RedirectFlagCandidates :many
+-- RedirectFlagCandidates makes the user's open match questions that offer
+-- the source product offer the target instead: a merge deletes the source,
+-- and choosing it would fail. A question that offered both keeps the first.
+UPDATE review_flags f
+SET detail = CASE f.kind
+    WHEN 'uncertain_match' THEN jsonb_set(f.detail, '{candidates}', (
+        SELECT jsonb_agg(o.candidate ORDER BY o.position)
+        FROM (
+            SELECT DISTINCT ON (m.candidate->>'productId') m.candidate, m.position
+            FROM (
+                SELECT CASE WHEN c.value->>'productId' = (@source_id::uuid)::text THEN c.value || t.fields ELSE c.value END AS candidate,
+                       c.position
+                FROM jsonb_array_elements(f.detail->'candidates') WITH ORDINALITY AS c(value, position)
+            ) m
+            ORDER BY m.candidate->>'productId', m.position
+        ) o
+    ))
+    ELSE f.detail || jsonb_build_object(
+        'codeProduct', CASE WHEN f.detail->'codeProduct'->>'productId' = (@source_id::uuid)::text
+                            THEN (f.detail->'codeProduct') || t.fields ELSE f.detail->'codeProduct' END,
+        'nameProduct', CASE WHEN f.detail->'nameProduct'->>'productId' = (@source_id::uuid)::text
+                            THEN (f.detail->'nameProduct') || t.fields ELSE f.detail->'nameProduct' END)
+    END
+FROM (
+    SELECT jsonb_build_object('productId', p.id, 'canonicalName', p.canonical_name,
+                              'sizeValue', trim_scale(p.size_value)::text, 'sizeUnit', p.size_unit) AS fields
+    FROM products p
+    WHERE p.user_id = @user_id AND p.id = @target_id
+) t
+WHERE f.user_id = @user_id AND f.resolved_at IS NULL
+  AND ((f.kind = 'uncertain_match'
+        AND f.detail->'candidates' @> jsonb_build_array(jsonb_build_object('productId', @source_id::uuid)))
+       OR (f.kind = 'code_conflict'
+           AND (@source_id::uuid)::text IN (f.detail->'codeProduct'->>'productId', f.detail->'nameProduct'->>'productId')))
+RETURNING f.id;
+
 -- name: MoveProductLines :many
 -- MoveProductLines links the source's lines to the target; with line_ids
 -- empty it moves all of them, otherwise only those.
@@ -242,7 +279,7 @@ DELETE FROM products WHERE user_id = @user_id AND id = @product_id;
 -- edits, merge, split and price history.
 --
 -- Tables: products, product_aliases, product_codes, match_rejections,
--- line_items.
+-- line_items, review_flags.
 --
 -- Rules: every query on a user-owned table filters by user_id; query names
 -- are unique across all files; run `task generate` after editing.

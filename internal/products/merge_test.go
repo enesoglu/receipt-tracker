@@ -344,3 +344,55 @@ func TestMerge_ReportsMixedSizesUnderAnItemTargetAndKeepsItsBasis(t *testing.T) 
 		})
 	}
 }
+
+func TestMerge_OpenReviewFlagsOfferTheTarget(t *testing.T) {
+	f := newMergeFixture(t)
+	f.exec(`UPDATE products SET size_value = 1.5, size_unit = 'l' WHERE id = $1`, f.target)
+	r := f.receipt(f.alice, receipt{date: "2026-10-05"})
+	bobs := f.receipt(f.bob, receipt{date: "2026-10-05"})
+	candidate := func(id uuid.UUID, name string, score float64) map[string]any {
+		return map[string]any{"productId": id.String(), "canonicalName": name, "sizeValue": nil, "sizeUnit": nil, "score": score}
+	}
+	target := func(score float64) map[string]any {
+		return map[string]any{"productId": f.target.String(), "canonicalName": "Ayran 1 L", "sizeValue": "1.5", "sizeUnit": "l", "score": score}
+	}
+	source, other := candidate(f.source, "Ayran Litre", .7), candidate(f.other, "Kefir", .6)
+	question := func(candidates ...any) map[string]any {
+		return map[string]any{"reason": "similar_name", "candidates": candidates}
+	}
+	cases := map[string]struct {
+		user, receipt uuid.UUID
+		kind          string
+		resolved      bool
+		detail, want  map[string]any
+	}{
+		"candidate":          {f.alice, r, "uncertain_match", false, question(other, source), question(other, target(.7))},
+		"offered both":       {f.alice, r, "uncertain_match", false, question(source, other, candidate(f.target, "Ayran 1 L", .5)), question(target(.7), other)},
+		"unrelated":          {f.alice, r, "uncertain_match", false, question(other), question(other)},
+		"code owner":         {f.alice, r, "code_conflict", false, map[string]any{"code": "1", "codeProduct": source, "nameProduct": other}, map[string]any{"code": "1", "codeProduct": target(.7), "nameProduct": other}},
+		"name match":         {f.alice, r, "code_conflict", false, map[string]any{"code": "1", "codeProduct": other, "nameProduct": source}, map[string]any{"code": "1", "codeProduct": other, "nameProduct": target(.7)}},
+		"already resolved":   {f.alice, r, "uncertain_match", true, question(source), question(source)},
+		"another user's":     {f.bob, bobs, "uncertain_match", false, question(source), question(source)},
+		"other kind of flag": {f.alice, r, "missing_field", false, map[string]any{"field": "total"}, map[string]any{"field": "total"}},
+	}
+	ids := map[string]uuid.UUID{}
+	for name, tc := range cases {
+		ids[name] = f.id(`INSERT INTO review_flags (user_id, receipt_id, kind, detail, resolved_at, resolution)
+			VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, CASE WHEN $5 THEN 'same_product' END) RETURNING id`,
+			tc.user, tc.receipt, tc.kind, tc.detail, tc.resolved)
+	}
+	if _, err := f.service.Merge(t.Context(), f.alice, f.target, f.source); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var got map[string]any
+			if err := f.pool.QueryRow(t.Context(), `SELECT detail FROM review_flags WHERE id = $1`, ids[name]).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("detail (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
