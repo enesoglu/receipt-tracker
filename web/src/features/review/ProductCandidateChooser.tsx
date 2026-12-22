@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { type ReviewFlagEntry, type ReviewResolution } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { Button } from '../../components/ui/Button';
+import { Checkbox } from '../../components/ui/Checkbox';
 import { Input } from '../../components/ui/Input';
 
 type MatchCandidate = components['schemas']['MatchCandidate'];
@@ -20,11 +21,19 @@ function buildProductChoicePreview(
   lineName: string,
   chosenCandidate: MatchCandidate | null,
   newProductName: string,
-  flagKind: 'uncertain_match' | 'code_conflict',
+  rememberName: boolean,
+  hasCode: boolean,
 ): string {
   const itemLabel = lineName || 'this item';
   if (chosenCandidate) {
-    return `Links "${itemLabel}" to existing product "${chosenCandidate.canonicalName}" and remembers this store item name${flagKind === 'code_conflict' ? ' and code' : ''} for future receipts.`;
+    const link = `Links "${itemLabel}" to existing product "${chosenCandidate.canonicalName}"`;
+    const remembered = [
+      rememberName ? 'name' : null,
+      hasCode ? 'code' : null,
+    ].filter(Boolean);
+    return remembered.length > 0
+      ? `${link} and remembers this store item ${remembered.join(' and ')} for future receipts.`
+      : `${link} for this receipt only.`;
   }
   const targetName = newProductName.trim() || itemLabel;
   return `Creates a new product named "${targetName}" for "${itemLabel}" and excludes the suggested matches for this line name.`;
@@ -76,6 +85,8 @@ export function ProductCandidateChooser({
     entry.lineItem?.name ?? '',
   );
 
+  const [rememberName, setRememberName] = useState(true);
+
   const selectedCandidate =
     candidates.find((option) => option.key === selectedKey)?.candidate ?? null;
 
@@ -83,7 +94,8 @@ export function ProductCandidateChooser({
     rawLineName,
     selectedCandidate,
     canonicalName,
-    flag.kind,
+    rememberName,
+    flag.kind === 'code_conflict' || Boolean(entry.lineItem?.productCode),
   );
 
   function submitCurrentChoice() {
@@ -91,6 +103,7 @@ export function ProductCandidateChooser({
       void onSubmit({
         action: 'same_product',
         productId: selectedCandidate.productId,
+        rememberName,
       });
       return;
     }
@@ -197,7 +210,14 @@ export function ProductCandidateChooser({
           value={canonicalName}
           onChange={(event) => setCanonicalName(event.target.value)}
         />
-      ) : null}
+      ) : (
+        <Checkbox
+          label={`Remember "${rawLineName}" as a name of this product`}
+          description="Untick when the receipt was read wrongly, so the misreading is not saved."
+          checked={rememberName}
+          onChange={(event) => setRememberName(event.target.checked)}
+        />
+      )}
 
       <div
         role="status"

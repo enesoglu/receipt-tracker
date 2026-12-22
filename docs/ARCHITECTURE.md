@@ -359,8 +359,8 @@ suggests a new size, so the line is asked. A generic product (price basis `kg` o
 dimension is not blocked and links when the name fits (rule 8); a size of
 another dimension, or a pack count, still blocks it. Thresholds live in one file.
 
-**Learning.** "Same product" adds the alias (and code) to the product. "Different"
-writes a `match_rejections` row and creates a new product. **Merge** moves
+**Learning.** "Same product" adds the alias (and code) to the product; the user
+can leave the alias out when the name was read wrongly. "Different" writes a `match_rejections` row and creates a new product. **Merge** moves
 aliases, codes and line items from the source product to the target, points the
 open review flags that offered the source at the target, and deletes the
 source. **Split** moves chosen aliases, with their line items, to a new

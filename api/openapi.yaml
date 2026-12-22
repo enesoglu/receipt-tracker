@@ -2923,7 +2923,9 @@ components:
       type: object
       description: |
         The line is this product. The line's name and code are remembered for
-        the product, so the same line links by itself next time.
+        the product, so the same line links by itself next time. When the
+        name was read wrongly, send `rememberName: false`: the line is linked
+        and its code remembered, but the name is not.
       required: [action, productId]
       properties:
         action:
@@ -2933,6 +2935,11 @@ components:
           type: string
           format: uuid
           description: One of the candidates, or any other product of the user.
+        rememberName:
+          type: boolean
+          description: |
+            Whether the line's name becomes a name of the product. Left out,
+            it does.
     DifferentProductResolution:
       type: object
       description: |
@@ -4042,6 +4049,7 @@ components:
       value:
         action: same_product
         productId: 0193a1b2-0000-7000-8000-000000000403
+        rememberName: true
     ResolutionDifferentProduct:
       summary: The line is a product of its own
       value:
