@@ -199,30 +199,43 @@ jobs:
           curl --fail http://127.0.0.1:8080/ | grep 'Receipt tracker'
           # The server applied the schema before it started serving.
           docker exec receipt-smoke-db psql -U receipt -d receipt -Atc 'SELECT count(*) FROM receipts' | grep -x 0
-  commits:
-    name: Validate every commit independently
+  commit-plan:
+    name: Validate commit metadata
     # Dependabot cannot write the agent trailer this check requires; the
     # owner reviews its pull requests. Its changes still pass every other job.
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:18.7-alpine3.25
-        env:
-          POSTGRES_USER: receipt
-          POSTGRES_PASSWORD: receipt
-          POSTGRES_DB: receipt_tracker_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U receipt -d receipt_tracker_test"
-          --health-interval 5s --health-timeout 5s --health-retries 12
-    env:
-      TEST_DATABASE_URL: postgres://receipt:receipt@localhost:5432/receipt_tracker_test?sslmode=disable
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    outputs:
+      commits: ${{ steps.plan.outputs.commits }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node web/scripts/commits.mjs plan "$BASE_SHA" "$HEAD_SHA"
+  # Every commit lands on main unchanged, so each must pass on its own. One
+  # runner per commit keeps a long series as fast as a short one. The head
+  # commit is left out: the checks job covers it.
+  commits:
+    name: Check commit
+    needs: commit-plan
+    if: needs.commit-plan.outputs.commits != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        sha: ${{ fromJSON(needs.commit-plan.outputs.commits) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -230,14 +243,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.3"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Install Task
         run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
-      - name: Validate metadata and task check in isolated commit snapshots
-        run: node web/scripts/commits.mjs check "$BASE_SHA" "$HEAD_SHA" --head-checked-elsewhere
+      - run: task setup
+      - run: task db:up
+      - run: task check
   ci:
     name: ci
     if: always()
-    needs: [changes, checks, e2e, backup, windows, docker, commits]
+    needs: [changes, checks, e2e, backup, windows, docker, commit-plan, commits]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every applicable check
