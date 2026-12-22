@@ -23,8 +23,8 @@ type Merged struct {
 // the same product, in one transaction: the source's aliases, codes and
 // line items move to the target (an alias or code the target already has
 // is combined and its counts added), its rejections move too, rejections
-// that said one of the two is not the other are dropped, and the source is
-// deleted. An audit event on each product records enough to explain the
+// that said one of the two is not the other are dropped, open review flags
+// that offered the source offer the target, and the source is deleted. An audit event on each product records enough to explain the
 // merge later, since the source no longer exists. A merge cannot be undone.
 // The target keeps its price basis; for an item target, the result reports
 // when its names now print different sizes of one dimension.
@@ -80,6 +80,10 @@ func (s *Service) Merge(ctx context.Context, userID, targetID, sourceID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("move line items: %w", err)
 		}
+		flags, err := q.RedirectFlagCandidates(ctx, sqlc.RedirectFlagCandidatesParams{UserID: userID, TargetID: targetID, SourceID: sourceID})
+		if err != nil {
+			return fmt.Errorf("redirect review flags: %w", err)
+		}
 		if err := q.DeleteProduct(ctx, sqlc.DeleteProductParams{UserID: userID, ProductID: sourceID}); err != nil {
 			return fmt.Errorf("delete merged product: %w", err)
 		}
@@ -95,6 +99,7 @@ func (s *Service) Merge(ctx context.Context, userID, targetID, sourceID uuid.UUI
 			"sourceRejections":  auditRejections(sourceRejections),
 			"droppedRejections": auditRejections(dropped),
 			"lineItemIds":       lines,
+			"reviewFlagIds":     flags,
 		}
 		if err := audit(ctx, q, userID, targetID, "merged", now, detail); err != nil {
 			return err

@@ -836,6 +836,70 @@ func (q *Queries) ProductCategoryExists(ctx context.Context, arg ProductCategory
 	return exists, err
 }
 
+const redirectFlagCandidates = `-- name: RedirectFlagCandidates :many
+UPDATE review_flags f
+SET detail = CASE f.kind
+    WHEN 'uncertain_match' THEN jsonb_set(f.detail, '{candidates}', (
+        SELECT jsonb_agg(o.candidate ORDER BY o.position)
+        FROM (
+            SELECT DISTINCT ON (m.candidate->>'productId') m.candidate, m.position
+            FROM (
+                SELECT CASE WHEN c.value->>'productId' = ($1::uuid)::text THEN c.value || t.fields ELSE c.value END AS candidate,
+                       c.position
+                FROM jsonb_array_elements(f.detail->'candidates') WITH ORDINALITY AS c(value, position)
+            ) m
+            ORDER BY m.candidate->>'productId', m.position
+        ) o
+    ))
+    ELSE f.detail || jsonb_build_object(
+        'codeProduct', CASE WHEN f.detail->'codeProduct'->>'productId' = ($1::uuid)::text
+                            THEN (f.detail->'codeProduct') || t.fields ELSE f.detail->'codeProduct' END,
+        'nameProduct', CASE WHEN f.detail->'nameProduct'->>'productId' = ($1::uuid)::text
+                            THEN (f.detail->'nameProduct') || t.fields ELSE f.detail->'nameProduct' END)
+    END
+FROM (
+    SELECT jsonb_build_object('productId', p.id, 'canonicalName', p.canonical_name,
+                              'sizeValue', trim_scale(p.size_value)::text, 'sizeUnit', p.size_unit) AS fields
+    FROM products p
+    WHERE p.user_id = $2 AND p.id = $3
+) t
+WHERE f.user_id = $2 AND f.resolved_at IS NULL
+  AND ((f.kind = 'uncertain_match'
+        AND f.detail->'candidates' @> jsonb_build_array(jsonb_build_object('productId', $1::uuid)))
+       OR (f.kind = 'code_conflict'
+           AND ($1::uuid)::text IN (f.detail->'codeProduct'->>'productId', f.detail->'nameProduct'->>'productId')))
+RETURNING f.id
+`
+
+type RedirectFlagCandidatesParams struct {
+	SourceID uuid.UUID
+	UserID   uuid.UUID
+	TargetID uuid.UUID
+}
+
+// RedirectFlagCandidates makes the user's open match questions that offer
+// the source product offer the target instead: a merge deletes the source,
+// and choosing it would fail. A question that offered both keeps the first.
+func (q *Queries) RedirectFlagCandidates(ctx context.Context, arg RedirectFlagCandidatesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, redirectFlagCandidates, arg.SourceID, arg.UserID, arg.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rejectName = `-- name: RejectName :exec
 INSERT INTO match_rejections (user_id, product_id, normalized_name, store_id, created_at)
 VALUES ($1, $2, $3, NULL, $4)
