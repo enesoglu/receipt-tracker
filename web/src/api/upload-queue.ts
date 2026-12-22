@@ -43,6 +43,8 @@ export interface UploadItem {
    */
   scannedBlob?: File;
   createdAt: number;
+  /** When the server took the file; absent on items stored before this was kept. */
+  uploadedAt?: number;
   state: UploadItemState;
   receiptId: string | null;
   /** How the server took the file once done: a fresh receipt or an upload of
@@ -143,7 +145,11 @@ export function isSettled(item: UploadItem): boolean {
   return item.state === 'done' || item.state === 'failed';
 }
 
-const PRUNE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+/** The server has an uploaded photo, so this device keeps its copy only for a day. */
+const PRUNE_UPLOADED_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** How long an item without a known owner is kept. */
+const PRUNE_OWNERLESS_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * UploadQueue drains FIFO: one file per request, pending items first,
@@ -278,21 +284,26 @@ export class UploadQueue {
   /**
    * Prepares the queue after an app open: an attempt of the current
    * owner that was interrupted is tried again, items blocked on a
-   * sign-in that may have returned are given a fresh chance, settled
-   * items older than a week are pruned, and whatever is pending is
-   * sent. Another user's items wait in the store for their return.
+   * sign-in that may have returned are given a fresh chance, photos
+   * uploaded more than a day ago are pruned, and whatever is pending is
+   * sent. A failed item stays until the user clears it: the queue may
+   * hold the only copy of its photo. Another user's items wait in the
+   * store for their return.
    */
   async resume(now = Date.now()): Promise<void> {
     for (const item of await this.store.list()) {
       if (this.owns(item)) {
         if (item.state === 'uploading' || item.state === 'needs_signin') {
           await this.put({ ...item, state: 'pending', error: null });
-        } else if (isSettled(item) && now - item.createdAt > PRUNE_AFTER_MS) {
+        } else if (
+          item.state === 'done' &&
+          now - (item.uploadedAt ?? item.createdAt) > PRUNE_UPLOADED_AFTER_MS
+        ) {
           await this.store.remove(item.id);
         }
       } else if (
         item.userId === undefined &&
-        now - item.createdAt > PRUNE_AFTER_MS
+        now - item.createdAt > PRUNE_OWNERLESS_AFTER_MS
       ) {
         // An item queued before the queue knew its owner belongs to
         // nobody we can name, so it is never listed or sent; after a
@@ -396,6 +407,7 @@ export class UploadQueue {
     return {
       ...item,
       state: 'done',
+      uploadedAt: Date.now(),
       receiptId: outcome.receiptId,
       error: null,
       outcome: outcome.outcome,

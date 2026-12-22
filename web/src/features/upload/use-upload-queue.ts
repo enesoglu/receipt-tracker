@@ -130,8 +130,8 @@ export function useUploadQueue(
       window.addEventListener('online', handleOnline);
       stopOnlineRetry = () =>
         window.removeEventListener('online', handleOnline);
-      // Resume-on-open: interrupted attempts are retried, week-old settled
-      // items are pruned, and whatever is pending is sent.
+      // Resume-on-open: interrupted attempts are retried, photos uploaded
+      // over a day ago are pruned, and whatever is pending is sent.
       void queue.resume().then(async () => {
         if (!active) return;
         setReady(true);

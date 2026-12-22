@@ -258,7 +258,10 @@ per receipt later without a schema change.
    the remaining files `needs_signin` and stops instead of looping; an
    unusable or full IndexedDB falls back to a memory queue that sends
    immediately; page and worker may race one file, and the SHA-256 dedupe
-   above keeps the outcome one receipt. The browser never downscales or
+   above keeps the outcome one receipt. The device's copy of an uploaded
+   photo is dropped on the first app open a day after the upload; a failed
+   one stays until the user clears it, because the queue may hold its only
+   copy. The browser never downscales or
    recompresses — the scanner's scan (step 8) is the one deliberate
    exception; HEIC normalisation stays at ingest.
  8. The scanner is a second upload source, entirely client-side. On the
