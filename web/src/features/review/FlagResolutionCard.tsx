@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+} from 'react';
 import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
@@ -82,6 +88,40 @@ export function FlagResolutionCard({
 
   const [errorText, setErrorText] = useState<string | null>(null);
   const shortcutConfirmRef = useRef<(() => void) | null>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const actionBarRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const layout = layoutRef.current;
+    const bar = actionBarRef.current;
+    if (!layout || !bar) return;
+
+    const reserveBarSpace = () => {
+      layout.style.setProperty(
+        '--receipt-review-bar-height',
+        `${bar.getBoundingClientRect().height}px`,
+      );
+    };
+
+    reserveBarSpace();
+    const observer = new ResizeObserver(reserveBarSpace);
+    observer.observe(bar, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, []);
+
+  function keepFocusAboveBar(event: FocusEvent<HTMLDivElement>) {
+    const bar = actionBarRef.current;
+    const { target, currentTarget } = event;
+    if (
+      bar &&
+      target instanceof HTMLElement &&
+      currentTarget.contains(target) &&
+      !bar.contains(target) &&
+      getComputedStyle(bar).position === 'fixed'
+    ) {
+      target.scrollIntoView({ block: 'nearest' });
+    }
+  }
 
   const { heading, reason } = describeQuestion(flag);
   const isDuplicate = flag.kind === 'possible_duplicate';
@@ -175,7 +215,13 @@ export function FlagResolutionCard({
       case 'new_store':
         return <HeaderFieldQuestion flag={flag} {...common} />;
       case 'missing_field':
-        return <MissingFieldQuestion flag={flag} {...common} />;
+        return (
+          <MissingFieldQuestion
+            flag={flag}
+            actionBarRef={actionBarRef}
+            {...common}
+          />
+        );
       case 'line_math':
         return <LineQuestion flag={flag} {...common} />;
       case 'sum_mismatch':
@@ -205,7 +251,9 @@ export function FlagResolutionCard({
 
   return (
     <div
-      className={`receipt-review-layout grid items-start gap-y-5 pt-5 pb-6 lg:gap-x-10 lg:gap-y-8 lg:pt-3 xl:gap-x-16 ${flag.kind === 'missing_field' ? 'pb-38 sm:pb-6' : ''}`}
+      ref={layoutRef}
+      onFocusCapture={keepFocusAboveBar}
+      className="receipt-review-layout grid items-start gap-y-5 pt-5 pb-6 lg:gap-x-10 lg:gap-y-8 lg:pt-3 xl:gap-x-16"
     >
       <div
         className={`min-w-0 lg:row-start-1 ${isDuplicate ? 'lg:col-span-2' : 'lg:col-start-2'}`}
@@ -268,8 +316,12 @@ export function FlagResolutionCard({
           </Link>
         </div>
         <Progress label="Review progress" value={index + 1} max={totalOpen} />
-        <h1 className="receipt-review-heading mt-4 lg:mt-6">{heading}</h1>
-        {reason ? <p className="mt-2 text-quiet">{reason}</p> : null}
+        <h1 className="receipt-review-heading mt-4 text-balance lg:mt-6">
+          {heading}
+        </h1>
+        {reason ? (
+          <p className="mt-2 text-pretty text-quiet wrap-anywhere">{reason}</p>
+        ) : null}
       </div>
 
       {isDuplicate ? null : (

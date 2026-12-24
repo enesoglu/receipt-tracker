@@ -117,18 +117,30 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
         className={`relative overflow-hidden rounded-dialog bg-line/40 ${mode === 'detail' ? 'hidden lg:block lg:p-15' : mode === 'edit' ? 'hidden p-4 lg:block lg:px-17.5' : 'p-4 lg:px-17.5'}`}
       >
         <div
-          className={`grid gap-4 *:min-h-0 ${mode === 'detail' ? 'h-170' : mode === 'compare' ? 'h-67 lg:h-120' : mode === 'review' ? 'h-67 lg:h-192' : 'h-72 lg:h-192'}`}
+          className={`grid gap-4 *:min-h-0 ${mode === 'detail' ? 'h-170' : mode === 'compare' ? 'h-67 lg:h-120' : mode === 'review' ? 'receipt-review-photo-images h-67 lg:h-192' : 'h-72 lg:h-192'}`}
         >
           {renderImages(false)}
         </div>
         {isPlain ? (
           <button
             type="button"
-            className="absolute right-1 bottom-1 grid size-11 place-items-center text-title text-ink"
+            className="absolute right-1 bottom-1 grid size-11 place-items-center text-ink"
             aria-label="Zoom in"
             onClick={() => setOpen(true)}
           >
-            +
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="size-6"
+            >
+              <path
+                d="M12 3v18M3 12h18"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         ) : null}
       </div>

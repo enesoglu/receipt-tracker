@@ -16,7 +16,7 @@ export function ReviewContext({
   const title = receipt.title.trim();
   const { currency } = receipt;
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 wrap-anywhere">
       <div
         role="group"
         aria-label="About this receipt"

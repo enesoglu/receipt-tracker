@@ -89,23 +89,25 @@ export function HeaderFieldQuestion({
           setError(null);
         }}
       />
-      <div className="mt-3 flex flex-wrap gap-4">
-        <Button
-          variant={isEdited ? 'secondary' : 'primary'}
-          className="min-h-15"
-          loading={isSubmitting}
-          onClick={() => void onSubmit({ action: 'confirm' })}
-        >
-          {isNewStore ? 'Confirm new store' : 'Confirm as extracted'}
-        </Button>
-        <Button
-          type="submit"
-          variant={isEdited ? 'primary' : 'secondary'}
-          className="min-h-15"
-          loading={isSubmitting}
-        >
-          Save correction
-        </Button>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap">
+          <Button
+            variant={isEdited ? 'secondary' : 'primary'}
+            className="min-h-15 px-3 text-balance sm:px-4"
+            loading={isSubmitting}
+            onClick={() => void onSubmit({ action: 'confirm' })}
+          >
+            {isNewStore ? 'Confirm new store' : 'Confirm as extracted'}
+          </Button>
+          <Button
+            type="submit"
+            variant={isEdited ? 'primary' : 'secondary'}
+            className="min-h-15 px-3 text-balance sm:px-4"
+            loading={isSubmitting}
+          >
+            Save correction
+          </Button>
+        </div>
         <ReviewLink to={`/receipts/${receipt.id}`}>Open receipt</ReviewLink>
       </div>
     </form>
