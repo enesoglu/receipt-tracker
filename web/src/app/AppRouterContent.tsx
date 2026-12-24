@@ -49,10 +49,7 @@ export function AppRouterContent({ queryClient }: AppRouterContentProps) {
 
         <Route element={<AuthGate />}>
           <Route path="/" element={<Navigate to="/receipts" replace />} />
-          <Route
-            path="/receipts"
-            element={<ReceiptsListPage key={location.search} />}
-          />
+          <Route path="/receipts" element={<ReceiptsListPage />} />
           <Route path="/receipts/:receiptId" element={<ReceiptDetailPage />} />
           <Route path="/upload" element={<UploadPage />} />
           <Route

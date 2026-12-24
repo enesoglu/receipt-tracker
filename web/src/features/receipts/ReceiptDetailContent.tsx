@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import {
   useDeleteReceipt,
@@ -43,6 +43,9 @@ export function ReceiptDetailContent({
   onRefresh,
 }: ReceiptDetailContentProps) {
   const navigate = useNavigate();
+  // The list hands over its filters, so the way back shows the same list.
+  const { state } = useLocation() as { state: { list?: string } | null };
+  const listAddress = { pathname: '/receipts', search: state?.list ?? '' };
   const reprocessReceipt = useReprocessReceipt(receipt.id);
   const deleteReceipt = useDeleteReceipt();
   const menu = useRef<HTMLDetailsElement>(null);
@@ -67,7 +70,7 @@ export function ReceiptDetailContent({
   const displayTotal = formatMoney(
     receipt.total,
     receipt.currency,
-    'en-GB',
+    'en-US',
     '—',
     'narrowSymbol',
   );
@@ -113,7 +116,7 @@ export function ReceiptDetailContent({
     try {
       await deleteReceipt.mutateAsync(receipt.id);
       setConfirmAction(null);
-      void navigate('/receipts', { replace: true });
+      void navigate(listAddress, { replace: true });
     } catch (error) {
       setDialogError(getErrorMessage(error));
     }
@@ -181,7 +184,7 @@ export function ReceiptDetailContent({
         <div className="relative min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex items-center justify-between gap-2">
             <Link
-              to="/receipts"
+              to={listAddress}
               className="inline-flex min-h-11 items-center gap-3.5 lg:-mt-2 lg:gap-2 lg:text-quiet lg:hover:text-ink"
             >
               <svg
@@ -369,7 +372,7 @@ export function ReceiptDetailContent({
               {formatReceiptStatus(receipt.status).label} · Source:{' '}
               {receipt.source} · Created {formatDateValue(receipt.createdAt)}
               {receipt.subtotal != null
-                ? ` · Subtotal ${formatMoney(receipt.subtotal, receipt.currency, 'en-GB', '—', 'narrowSymbol')}`
+                ? ` · Subtotal ${formatMoney(receipt.subtotal, receipt.currency, 'en-US', '—', 'narrowSymbol')}`
                 : ''}
             </p>
           </details>
