@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { formatApiError } from '../../api/errors';
 import {
   useCreateLineItem,
@@ -106,8 +106,15 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   const suggestionsQuery = useReceiptSuggestions(receipt.id);
   const resolveFlag = useResolveReviewFlag();
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editValues, setEditValues] = useState<LineItemFormValues>(EMPTY_FORM);
+  const [params, setParams] = useSearchParams();
+  const requestedId = params.get('line');
+  const requestedItem = receipt.lineItems.find(
+    (item) => item.id === requestedId,
+  );
+  const [editingId, setEditingId] = useState(requestedItem?.id ?? null);
+  const [editValues, setEditValues] = useState<LineItemFormValues>(
+    requestedItem ? toFormValues(requestedItem) : EMPTY_FORM,
+  );
   const [editError, setEditError] = useState<ReturnType<
     typeof formatApiError
   > | null>(null);
@@ -121,6 +128,11 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
+  // The address asks once; a reload or going back shows the receipt itself.
+  useEffect(() => {
+    if (requestedId) setParams({}, { replace: true });
+  }, [requestedId, setParams]);
+
   const editingItem = receipt.lineItems.find((item) => item.id === editingId);
   const money = (value: string | null) =>
     formatMoney(value, receipt.currency, 'en-US', '—', 'narrowSymbol');

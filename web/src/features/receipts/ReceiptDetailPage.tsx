@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -11,8 +11,17 @@ import { ReceiptDetailContent } from './ReceiptDetailContent';
 export function ReceiptDetailPage() {
   const { receiptId } = useParams();
   const receiptQuery = useReceipt(receiptId);
-  const [editingReceipt, setEditingReceipt] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const opensDetails = params.get('edit') === 'details';
+  const [editingReceipt, setEditingReceipt] = useState<string | null>(
+    opensDetails && receiptId ? receiptId : null,
+  );
   const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
+
+  // The address asks once; a reload or going back shows the receipt itself.
+  useEffect(() => {
+    if (opensDetails) setParams({}, { replace: true });
+  }, [opensDetails, setParams]);
 
   if (!receiptId) {
     return (
