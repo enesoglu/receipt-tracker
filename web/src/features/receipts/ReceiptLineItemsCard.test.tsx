@@ -190,11 +190,13 @@ describe('ReceiptLineItemsCard', () => {
     };
     const client = createAppQueryClient({ staleTime: 0 });
     render(
-      <QueryProvider client={client}>
-        <ReceiptLineItemsCard
-          receipt={{ ...mockReceipt, lineItems: [lineItem] }}
-        />
-      </QueryProvider>,
+      <MemoryRouter>
+        <QueryProvider client={client}>
+          <ReceiptLineItemsCard
+            receipt={{ ...mockReceipt, lineItems: [lineItem] }}
+          />
+        </QueryProvider>
+      </MemoryRouter>,
     );
 
     expect(screen.getByText('2 pieces')).toBeInTheDocument();
