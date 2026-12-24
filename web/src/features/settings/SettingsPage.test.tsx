@@ -149,7 +149,7 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByLabelText('Currency')).toHaveValue('TRY');
     expect(screen.getByText('137 of 500 pages used')).toBeInTheDocument();
-    expect(screen.getAllByText('Connected').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Drive connected')).toBeVisible();
     expect(await screen.findByText('Online')).toBeInTheDocument();
   });
 
@@ -174,6 +174,9 @@ describe('SettingsPage', () => {
 
     const toggle = await screen.findByLabelText('Suggest names and categories');
     expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      'Suggestions are applied only after you accept them.',
+    );
     expect(await screen.findByText('Online')).toBeInTheDocument();
 
     await waitFor(() => expect(statusCalls).toBe(1));
@@ -333,7 +336,9 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByText('500 of 500 pages used'),
     ).toBeInTheDocument();
-    expect(screen.getByText('0 pages remaining')).toBeInTheDocument();
+    expect(
+      screen.getByText('0 pages remaining').closest('summary'),
+    ).toBeVisible();
     expect(
       screen.getByText(/Monthly page quota is exhausted\./i),
     ).toBeInTheDocument();
@@ -351,6 +356,11 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByRole('button', { name: 'Disconnect' }),
     ).toBeInTheDocument();
+    const storageSummary = screen
+      .getByText('Storage details')
+      .closest('summary');
+    expect(storageSummary).toHaveTextContent('Google Drive · Drive connected');
+    expect(storageSummary?.closest('details')).not.toHaveAttribute('open');
     fireEvent.click(screen.getByText('Storage details'));
     const connectLink = screen.getByRole('link', {
       name: 'Connect Google Drive',
@@ -480,7 +490,7 @@ describe('SettingsPage', () => {
     expect(
       screen.getByText(/Managed by an administrator\./i),
     ).toBeInTheDocument();
-    expect(screen.getByText('Sam Member')).toBeInTheDocument();
+    expect(screen.getByText('Sam Member').closest('summary')).toBeVisible();
     expect(screen.getByText('Member')).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: /Connect Google Drive/i }),

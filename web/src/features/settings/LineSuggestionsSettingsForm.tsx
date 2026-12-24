@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { getErrorMessage } from '../../api/errors';
 import { useSuggestionsStatus } from '../../api/suggestions';
 import type { useUpdateSettings, Settings } from '../../api/settings';
@@ -20,6 +20,7 @@ export function LineSuggestionsSettingsForm({
   onSaved,
 }: LineSuggestionsSettingsFormProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const approvalNoteId = useId();
 
   async function handleToggle() {
     setSubmitError(null);
@@ -68,12 +69,16 @@ export function LineSuggestionsSettingsForm({
 
       <Switch
         label="Suggest names and categories"
+        aria-describedby={approvalNoteId}
         checked={settings.llmSuggestionsEnabled}
         disabled={updateSettings.isPending}
         onChange={() => {
           void handleToggle();
         }}
       />
+      <p id={approvalNoteId} className="text-small text-quiet">
+        Suggestions are applied only after you accept them.
+      </p>
 
       {statusNote}
     </div>

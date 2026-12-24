@@ -12,7 +12,6 @@ import {
 } from '../../api/stores';
 import { formatApiError, getErrorMessage } from '../../api/errors';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -316,7 +315,7 @@ export function StoresPage() {
                   openMergeDialog(row);
                 }}
               >
-                Merge with another
+                Merge into this store
               </button>
               <Link
                 className="flex min-h-11 items-center px-3 hover:underline"
@@ -329,15 +328,21 @@ export function StoresPage() {
                 className="justify-start font-normal"
                 size="sm"
                 aria-expanded={expandedStoreId === row.id}
-                aria-label={`Details for ${row.name}`}
-                onClick={() => {
+                aria-label={`${expandedStoreId === row.id ? 'Hide names and branches' : 'Names and branches'} for ${row.name}`}
+                onClick={(event) => {
+                  event.currentTarget
+                    .closest('[data-store-menu]')
+                    ?.querySelector('button')
+                    ?.focus();
                   setExpandedStoreId((prev) =>
                     prev === row.id ? null : row.id,
                   );
                   setActionsStoreId(null);
                 }}
               >
-                {expandedStoreId === row.id ? 'Hide details' : 'Details'}
+                {expandedStoreId === row.id
+                  ? 'Hide names and branches'
+                  : 'Names and branches'}
               </Button>
               <button
                 type="button"
@@ -363,6 +368,7 @@ export function StoresPage() {
       <PageHeader
         display
         title="Stores"
+        description="Each chain has one store. Branches stay on receipts."
         actions={
           <Button
             variant="secondary"
@@ -453,91 +459,93 @@ export function StoresPage() {
             columns={columns}
             rows={stores}
             rowKey={(row) => row.id}
+            renderRowDetails={(row) =>
+              expandedStore?.id === row.id ? (
+                <section
+                  aria-label={`Store details for ${row.name}`}
+                  className="py-4"
+                >
+                  {detailQuery.isPending ? (
+                    <div className="flex justify-center py-6">
+                      <Spinner showLabel label="Loading store details…" />
+                    </div>
+                  ) : detailQuery.isError ? (
+                    <ErrorState
+                      title="Could not load store details"
+                      message={getErrorMessage(detailQuery.error)}
+                      onRetry={() => {
+                        void detailQuery.refetch();
+                      }}
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                      <section
+                        aria-label="Names seen"
+                        className="flex flex-col gap-3"
+                      >
+                        <h3 className="text-small font-semibold text-ink">
+                          Names seen
+                        </h3>
+                        {detailQuery.data.aliases.length === 0 ? (
+                          <p className="text-small text-muted">
+                            No raw names recorded yet.
+                          </p>
+                        ) : (
+                          <ul className="flex flex-col gap-2">
+                            {detailQuery.data.aliases.map((alias) => (
+                              <li
+                                key={alias.rawName}
+                                className="flex flex-wrap items-baseline justify-between gap-2 text-small"
+                              >
+                                <span className="font-medium text-ink">
+                                  {alias.rawName}
+                                </span>
+                                <span className="text-muted">
+                                  {alias.seenCount}{' '}
+                                  {alias.seenCount === 1 ? 'time' : 'times'} ·
+                                  last seen{' '}
+                                  <DateText value={alias.lastSeenAt} />
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                      <section
+                        aria-label="Branches seen"
+                        className="flex flex-col gap-3"
+                      >
+                        <h3 className="text-small font-semibold text-ink">
+                          Branches seen
+                        </h3>
+                        {detailQuery.data.branches.length === 0 ? (
+                          <p className="text-small text-muted">
+                            No branches recorded yet.
+                          </p>
+                        ) : (
+                          <ul className="flex flex-col gap-2">
+                            {detailQuery.data.branches.map((branch) => (
+                              <li
+                                key={branch.name}
+                                className="flex flex-wrap items-baseline justify-between gap-2 text-small"
+                              >
+                                <span className="font-medium text-ink">
+                                  {branch.name}
+                                </span>
+                                <span className="text-muted">
+                                  {formatReceiptCount(branch.receiptCount)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    </div>
+                  )}
+                </section>
+              ) : null
+            }
           />
-
-          {expandedStore ? (
-            <Card
-              title={`Store details — ${expandedStore.name}`}
-              description="The raw names and branches this store's receipts showed."
-            >
-              {detailQuery.isPending ? (
-                <div className="flex justify-center py-6">
-                  <Spinner showLabel label="Loading store details…" />
-                </div>
-              ) : detailQuery.isError ? (
-                <ErrorState
-                  title="Could not load store details"
-                  message={getErrorMessage(detailQuery.error)}
-                  onRetry={() => {
-                    void detailQuery.refetch();
-                  }}
-                />
-              ) : (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <section
-                    aria-label="Names seen"
-                    className="flex flex-col gap-3"
-                  >
-                    <h3 className="text-small font-semibold text-ink">
-                      Names seen
-                    </h3>
-                    {detailQuery.data.aliases.length === 0 ? (
-                      <p className="text-small text-muted">
-                        No raw names recorded yet.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {detailQuery.data.aliases.map((alias) => (
-                          <li
-                            key={alias.rawName}
-                            className="flex flex-wrap items-baseline justify-between gap-2 text-small"
-                          >
-                            <span className="font-medium text-ink">
-                              {alias.rawName}
-                            </span>
-                            <span className="text-muted">
-                              {alias.seenCount}{' '}
-                              {alias.seenCount === 1 ? 'time' : 'times'} · last
-                              seen <DateText value={alias.lastSeenAt} />
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                  <section
-                    aria-label="Branches seen"
-                    className="flex flex-col gap-3"
-                  >
-                    <h3 className="text-small font-semibold text-ink">
-                      Branches seen
-                    </h3>
-                    {detailQuery.data.branches.length === 0 ? (
-                      <p className="text-small text-muted">
-                        No branches recorded yet.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {detailQuery.data.branches.map((branch) => (
-                          <li
-                            key={branch.name}
-                            className="flex flex-wrap items-baseline justify-between gap-2 text-small"
-                          >
-                            <span className="font-medium text-ink">
-                              {branch.name}
-                            </span>
-                            <span className="text-muted">
-                              {formatReceiptCount(branch.receiptCount)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                </div>
-              )}
-            </Card>
-          ) : null}
 
           {cursorHistory.length > 1 || nextCursor !== null ? (
             <div className="flex items-center justify-end gap-2">
@@ -691,9 +699,14 @@ export function StoresPage() {
             }}
           />
 
-          <p className="text-caption text-danger">
-            The store you pick is deleted after merging into {mergeTarget?.name}
-            . This cannot be undone.
+          <p className="flex flex-col gap-1 text-small">
+            <span>{mergeTarget?.name} stays.</span>
+            <span className="font-semibold text-error">
+              {mergeSource
+                ? `${mergeSource.name} will be deleted.`
+                : 'The store you select will be deleted.'}
+            </span>
+            <span className="text-quiet">This cannot be undone.</span>
           </p>
         </div>
       </Dialog>
