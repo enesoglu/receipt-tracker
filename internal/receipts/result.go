@@ -205,6 +205,11 @@ func (s *Service) matchLine(ctx context.Context, q *unit, userID uuid.UUID, stor
 		// column default.
 		return "unmatched", nil, nil
 	}
+	if l.Name == unreadableItem && l.ProductCode == nil {
+		// Nothing identifies the line, and the placeholder would link it to
+		// every other unreadable line.
+		return "unmatched", nil, nil
+	}
 	code := ""
 	if l.ProductCode != nil {
 		code = *l.ProductCode
@@ -283,10 +288,11 @@ func (s *Service) createProduct(ctx context.Context, q *unit, userID uuid.UUID, 
 	return q.CreateReviewProduct(ctx, p)
 }
 
-// remember teaches matching the name and the code of a line.
+// remember teaches matching the name and the code of a line. The unreadable
+// placeholder is no name, so such a line teaches only its code.
 func (s *Service) remember(ctx context.Context, q *unit, userID uuid.UUID, storeID uuid.NullUUID, productID uuid.UUID, l sqlc.LineItem) error {
 	key := matching.Normalize(l.Name).Key
-	if key != "" {
+	if key != "" && l.Name != unreadableItem {
 		if err := q.RememberReviewAlias(ctx, sqlc.RememberReviewAliasParams{UserID: userID, ProductID: productID, RawName: l.Name, NormalizedName: key, StoreID: storeID, Now: s.now().UTC()}); err != nil {
 			return err
 		}
