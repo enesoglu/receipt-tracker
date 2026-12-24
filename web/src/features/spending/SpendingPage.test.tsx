@@ -177,7 +177,9 @@ describe('SpendingPage', () => {
       screen.getByRole('link', { name: 'Upload receipts' }),
     ).toHaveAttribute('href', '/upload');
     expect(
-      screen.getByText('2 receipts are excluded from these totals.'),
+      screen.getByText(
+        '2 receipts without a date or total are not counted in any month.',
+      ),
     ).toHaveAttribute('role', 'status');
   });
 
@@ -220,7 +222,9 @@ describe('SpendingPage', () => {
 
     // Excluded receipts notice and both currency sections render.
     expect(
-      await screen.findByText(/1 receipt is excluded from these totals/),
+      await screen.findByText(
+        /1 receipt without a date or total is not counted/,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('region', { name: 'TRY monthly spending' }),
