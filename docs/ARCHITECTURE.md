@@ -387,7 +387,7 @@ Flags are created only for suspicious data:
 | `sum_mismatch` | Sum of line totals differs from the receipt total by more than 0.02 |
 | `uncertain_match` | Matching rules 4, 7 and 9 |
 | `code_conflict` | Matching rule 5 |
-| `possible_duplicate` | Same store, date and total as another receipt |
+| `possible_duplicate` | Same store, date and total as another receipt; checked again when that receipt is deleted |
 | `new_store` | Store resolution created a store for a name it did not recognise |
 
 The review screen lists open flags; each resolution (edit, confirm, pick a

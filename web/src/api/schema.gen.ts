@@ -156,7 +156,8 @@ export interface paths {
      * Delete a receipt
      * @description Deletes the receipt with its line items, flags, extraction results,
      *     pending job and stored images, including the untouched original of a
-     *     converted upload. Products learned from it stay. The stored images
+     *     converted upload. Products learned from it stay. A receipt flagged as
+     *     a possible duplicate of it is checked again. The stored images
      *     are removed after the receipt is deleted, so a storage failure at
      *     that point does not fail the request. Answers `503` when the receipt
      *     has images and no image storage is configured.

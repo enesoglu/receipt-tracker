@@ -3,6 +3,7 @@ package receipts
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -12,10 +13,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/dbtest"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/extract"
 	"github.com/enesoglu/receipt-tracker/internal/jobs"
 )
 
@@ -117,5 +120,87 @@ func TestDelete_WithoutImageStorageKeepsReceiptWithImages(t *testing.T) {
 	}
 	if _, err := service.Get(t.Context(), userID, id); err != nil {
 		t.Fatalf("receipt removed although its images cannot be: %v", err)
+	}
+}
+
+func TestDelete_RechecksReceiptsFlaggedAsItsDuplicate(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	alice, bob := resolutionUser(t, q, "duplicate-alice@example.com"), resolutionUser(t, q, "duplicate-bob@example.com")
+	service := New(pool, func() time.Time { return now })
+	seed := func(user uuid.UUID) uuid.UUID {
+		t.Helper()
+		if _, err := q.UpsertExtractedStore(t.Context(), sqlc.UpsertExtractedStoreParams{UserID: user, Name: "Synthetic Market", NormalizedName: "synthetic market", Now: now}); err != nil {
+			t.Fatal(err)
+		}
+		amount := extract.Field[decimal.Decimal]{Value: decimal.New(10, 0), Confidence: .9, Found: true}
+		result := storeResult("Synthetic Market", "", .9)
+		result.Date = extract.Field[time.Time]{Value: now.Truncate(24 * time.Hour), Confidence: .9, Found: true}
+		result.Total = amount
+		result.Lines = []extract.Line{{Name: extract.Field[string]{Value: "BREAD", Confidence: .9, Found: true}, Total: amount, Confidence: .9}}
+		id := queuedReceipt(t, q, user, now)
+		if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// others returns the receipts named by the open duplicate flags of id.
+	others := func(user, id uuid.UUID) []uuid.UUID {
+		t.Helper()
+		var ids []uuid.UUID
+		for _, f := range flagsOfKind(t, q, user, id, "possible_duplicate") {
+			if f.ResolvedAt != nil {
+				continue
+			}
+			var detail struct{ OtherReceiptID uuid.UUID }
+			if err := json.Unmarshal(f.Detail, &detail); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, detail.OtherReceiptID)
+		}
+		return ids
+	}
+	status := func(user, id uuid.UUID) string {
+		t.Helper()
+		d, err := service.Get(t.Context(), user, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Receipt.Status
+	}
+
+	first, kept := seed(alice), seed(alice)
+	if diff := cmp.Diff([]uuid.UUID{first}, others(alice, kept)); diff != "" {
+		t.Fatalf("flag before the delete (-want +got):\n%s", diff)
+	}
+	third := seed(alice)
+	// Bob's flag names Alice's receipt only to prove that it is not touched.
+	bobs := seed(bob)
+	detail, err := json.Marshal(map[string]uuid.UUID{"otherReceiptId": first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.InsertReviewFlag(t.Context(), sqlc.InsertReviewFlagParams{UserID: bob, ReceiptID: bobs, Kind: "possible_duplicate", Detail: detail, Now: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.Delete(t.Context(), alice, first); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]uuid.UUID{third}, others(alice, kept)); diff != "" {
+		t.Errorf("flag while a third copy remains (-want +got):\n%s", diff)
+	}
+	if err := service.Delete(t.Context(), alice, third); err != nil {
+		t.Fatal(err)
+	}
+	if got := others(alice, kept); len(got) != 0 {
+		t.Errorf("open duplicate flags = %v, want none after the last copy is gone", got)
+	}
+	if got := status(alice, kept); got != "ready" {
+		t.Errorf("status = %s, want ready", got)
+	}
+	if diff := cmp.Diff([]uuid.UUID{first}, others(bob, bobs)); diff != "" {
+		t.Errorf("bob's flag changed (-want +got):\n%s", diff)
 	}
 }
