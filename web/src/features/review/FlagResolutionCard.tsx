@@ -798,7 +798,7 @@ export function FlagResolutionCard({
                 {formatMoney(
                   lineItem.lineTotal,
                   receipt.currency,
-                  'en-GB',
+                  'en-US',
                   '—',
                   'narrowSymbol',
                 )}

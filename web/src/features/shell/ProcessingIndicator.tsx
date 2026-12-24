@@ -1,5 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { usePipeline, type PipelinePage } from '../../api/pipeline';
+import { queryKeys } from '../../api/query-keys';
 
 const POLL_INTERVAL_MS = 2000;
 
@@ -25,6 +28,24 @@ export function ProcessingIndicator() {
       isError || unsettledCount(data) === 0 ? false : POLL_INTERVAL_MS,
   });
   const count = unsettledCount(pipelineQuery.data);
+
+  // A receipt that settles changes the list, the totals and the review queue
+  // on whatever screen is open.
+  const queryClient = useQueryClient();
+  const previousCount = useRef(count);
+  useEffect(() => {
+    if (count < previousCount.current) {
+      for (const queryKey of [
+        queryKeys.receipts.all,
+        queryKeys.reports.all,
+        queryKeys.reviewFlags.all,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }
+    previousCount.current = count;
+  }, [count, queryClient]);
+
   if (count === 0) return null;
 
   return (
