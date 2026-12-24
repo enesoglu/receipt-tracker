@@ -6,7 +6,7 @@ interface LineEditFormProps {
   values: LineEditValues;
   fieldErrors: Record<string, string>;
   isSubmitting: boolean;
-  submitLabel: string;
+  isEdited: boolean;
   onChange: (next: LineEditValues) => void;
   onSubmit: () => void;
 }
@@ -27,7 +27,7 @@ export function LineEditForm({
   values,
   fieldErrors,
   isSubmitting,
-  submitLabel,
+  isEdited,
   onChange,
   onSubmit,
 }: LineEditFormProps) {
@@ -37,8 +37,10 @@ export function LineEditForm({
         event.preventDefault();
         onSubmit();
       }}
-      className="flex flex-col gap-3 rounded-control border border-border bg-surface-subtle p-4"
+      aria-label="Correct the line"
+      className="flex flex-col gap-4"
     >
+      <h2 className="font-semibold">Correct the line</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Input
@@ -95,9 +97,14 @@ export function LineEditForm({
           />
         </div>
       </div>
-      <div className="flex justify-end">
-        <Button type="submit" variant="secondary" loading={isSubmitting}>
-          {submitLabel}
+      <div>
+        <Button
+          type="submit"
+          variant={isEdited ? 'primary' : 'secondary'}
+          className="min-h-15"
+          loading={isSubmitting}
+        >
+          Save corrected line
         </Button>
       </div>
     </form>

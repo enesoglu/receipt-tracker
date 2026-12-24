@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +22,7 @@ import {
 import { server } from '../../mocks/server';
 import { ReviewQueuePage } from './ReviewQueuePage';
 
+type ReviewFlag = components['schemas']['ReviewFlag'];
 type ReviewFlagEntry = components['schemas']['ReviewFlagEntry'];
 
 const BASE_RECEIPT_SUMMARY = mockReceiptPage.items[1];
@@ -48,6 +55,31 @@ function renderReviewPage(client = createAppQueryClient({ staleTime: 0 })) {
       </QueryProvider>
     </MemoryRouter>,
   );
+}
+
+function makeFlag<K extends ReviewFlag['kind']>(
+  kind: K,
+  detail: Extract<ReviewFlag, { kind: K }>['detail'],
+) {
+  return {
+    id: kind,
+    receiptId: BASE_RECEIPT_SUMMARY.id,
+    lineItemId: null,
+    kind,
+    detail,
+    resolvedAt: null,
+    resolution: null,
+    createdAt: '2026-11-02T16:05:31Z',
+  } as Extract<ReviewFlag, { kind: K }>;
+}
+
+function renderQueue(items: ReviewFlagEntry[]) {
+  server.use(
+    http.get('/api/v1/review-flags', () =>
+      HttpResponse.json({ items, nextCursor: null, totalOpen: items.length }),
+    ),
+  );
+  return renderReviewPage();
 }
 
 beforeAll(() => {
@@ -335,8 +367,9 @@ describe('ReviewQueuePage', () => {
 
     // 1. uncertain_match (ambiguous_code) + live preview when switching to new product
     await waitFor(() => expect(screen.getByText('1 of 8')).toBeInTheDocument());
-    fireEvent.click(screen.getByText('Receipt context'));
-    fireEvent.click(screen.getByText('What this changes'));
+    fireEvent.click(
+      await screen.findByText('Invoice number, ETTN and tax number'),
+    );
     await waitFor(() =>
       expect(screen.getByText('T112026000000000')).toBeInTheDocument(),
     );
@@ -389,8 +422,8 @@ describe('ReviewQueuePage', () => {
     // 6. sum_mismatch
     await waitFor(() => expect(screen.getByText('1 of 3')).toBeInTheDocument());
     expect(
-      screen.getByRole('link', { name: 'Open receipt to edit lines or total' }),
-    ).toHaveAttribute('href', `/receipts/${receiptId}`);
+      screen.getByRole('link', { name: 'Correct the total' }),
+    ).toHaveAttribute('href', `/receipts/${receiptId}?edit=details`);
     fireEvent.click(screen.getByRole('button', { name: 'Accept difference' }));
 
     // 7. code_conflict (choose second option nameProduct)
@@ -401,7 +434,7 @@ describe('ReviewQueuePage', () => {
     // 8. possible_duplicate
     await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     expect(
-      screen.getByRole('link', { name: 'Inspect matching receipt' }),
+      screen.getByRole('link', { name: 'Open the other receipt' }),
     ).toHaveAttribute('href', '/receipts/0193a1b2-0000-7000-8000-000000000199');
     fireEvent.click(screen.getByRole('button', { name: 'Keep both receipts' }));
 
@@ -556,9 +589,10 @@ describe('ReviewQueuePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText('1 of 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous question' }));
     expect(screen.getByText('1 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    // On the first question the arrow wraps to the last one, as P does.
+    fireEvent.click(screen.getByRole('button', { name: 'Previous question' }));
 
     // Typing "c", "n" or "p" inside an input must NOT resolve or skip.
     const storeInput = screen.getByLabelText(/Correct store/i);
@@ -746,7 +780,6 @@ describe('ReviewQueuePage', () => {
       'Use this answer for the same text next time',
     );
     expect(remember).toBeChecked();
-    fireEvent.click(screen.getByText('What this changes'));
     expect(
       screen.getByText(/remembers this store item name for future receipts/),
     ).toBeVisible();
@@ -1171,5 +1204,120 @@ describe('ReviewQueuePage', () => {
     expect(screen.getByLabelText(/Correct store name/i)).toHaveValue(
       'Example Market',
     );
+  });
+
+  it('shows what is needed to answer without opening anything', async () => {
+    renderQueue([
+      makeEntry(
+        'math',
+        makeFlag('line_math', {
+          quantity: '2',
+          unitPrice: '15.00',
+          lineTotal: '28.00',
+          expectedTotal: '30.00',
+        }),
+        {
+          ...BASE_LINE_ITEM,
+          rawName: 'EKMEK 350',
+          name: 'Ekmek 350 g',
+          quantity: '2',
+          quantityUnit: 'AD',
+          unitPrice: '15.00',
+          productCode: '8690001234',
+        },
+      ),
+    ]);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Is this line total right?' }),
+    ).toBeInTheDocument();
+    const context = screen.getByRole('group', { name: 'About this receipt' });
+    expect(context).toHaveTextContent('Example Market');
+    expect(context).toHaveTextContent('Needs review');
+    const line = screen.getByRole('group', { name: 'Printed on the receipt' });
+    expect(line).toHaveTextContent('EKMEK 350');
+    expect(line).toHaveTextContent('Saved as Ekmek 350 g');
+    expect(line).toHaveTextContent('2 AD');
+    expect(line).toHaveTextContent('Code 8690001234');
+    expect(line.closest('details')).toBeNull();
+    expect(context.closest('details')).toBeNull();
+  });
+
+  it('fills only the button that fits what was typed', async () => {
+    renderQueue([
+      makeEntry(
+        'store',
+        makeFlag('low_confidence', { field: 'store', confidence: 0.6 }),
+        null,
+      ),
+    ]);
+    const confirm = await screen.findByRole('button', {
+      name: 'Confirm as extracted',
+    });
+    const save = screen.getByRole('button', { name: 'Save correction' });
+    expect(confirm).toHaveClass('bg-accent');
+    expect(save).not.toHaveClass('bg-accent');
+    fireEvent.change(screen.getByLabelText('Correct store'), {
+      target: { value: 'Corner Shop' },
+    });
+    expect(confirm).not.toHaveClass('bg-accent');
+    expect(save).toHaveClass('bg-accent');
+  });
+
+  it('lists the lines of a total mismatch, each opening its own editing', async () => {
+    renderQueue([
+      makeEntry(
+        'sum',
+        makeFlag('sum_mismatch', {
+          lineSum: '125.00',
+          total: '129.40',
+          difference: '4.40',
+        }),
+        null,
+      ),
+    ]);
+    const lines = await screen.findByRole('list', { name: 'Lines' });
+    const links = within(lines).getAllByRole('link');
+    expect(links).toHaveLength(mockReceipt.lineItems.length);
+    expect(links[0]).toHaveTextContent(mockReceipt.lineItems[0].name);
+    expect(links[0]).toHaveAttribute(
+      'href',
+      `/receipts/${BASE_RECEIPT_SUMMARY.id}?line=${mockReceipt.lineItems[0].id}`,
+    );
+  });
+
+  it('puts both receipts of a possible duplicate beside each other', async () => {
+    const otherId = '0193a1b2-0000-7000-8000-000000000199';
+    server.use(
+      http.get(`/api/v1/receipts/${otherId}`, () =>
+        HttpResponse.json({
+          ...mockReceipt,
+          id: otherId,
+          store: { id: 'other-store', name: 'Other Market' },
+          purchasedOn: '2026-10-30',
+          total: '77.00',
+        }),
+      ),
+    );
+    renderQueue([
+      makeEntry(
+        'duplicate',
+        makeFlag('possible_duplicate', { otherReceiptId: otherId }),
+        null,
+      ),
+    ]);
+    const other = await screen.findByRole('region', {
+      name: 'The other receipt',
+    });
+    await waitFor(() => expect(other).toHaveTextContent('Other Market'));
+    expect(other).toHaveTextContent('Oct 30, 2026');
+    expect(other).toHaveTextContent('77.00');
+    expect(within(other).getByRole('img')).toBeInTheDocument();
+    const current = screen.getByRole('region', { name: 'This receipt' });
+    expect(current).toHaveTextContent('Example Market');
+    expect(await within(current).findByRole('img')).toBeInTheDocument();
+    expect(
+      within(current).getByRole('link', { name: 'Open this receipt' }),
+    ).toHaveAttribute('href', `/receipts/${BASE_RECEIPT_SUMMARY.id}`);
   });
 });
