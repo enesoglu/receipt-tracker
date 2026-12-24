@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { getErrorMessage } from '../../api/errors';
 import { useSuggestionsStatus } from '../../api/suggestions';
-import { useUpdateSettings, type Settings } from '../../api/settings';
-import { Checkbox } from '../../components/ui/Checkbox';
+import type { useUpdateSettings, Settings } from '../../api/settings';
+import { Switch } from '../../components/ui/Switch';
 import { ErrorState } from '../../components/ui/ErrorState';
 
 interface LineSuggestionsSettingsFormProps {
   settings: Settings;
+  updateSettings: ReturnType<typeof useUpdateSettings>;
   statusQuery: ReturnType<typeof useSuggestionsStatus>;
   onSaved: (message: string) => void;
 }
@@ -14,10 +15,10 @@ interface LineSuggestionsSettingsFormProps {
 /** The per-user switch for model suggestions, with the endpoint's state. */
 export function LineSuggestionsSettingsForm({
   settings,
+  updateSettings,
   statusQuery,
   onSaved,
 }: LineSuggestionsSettingsFormProps) {
-  const updateSettings = useUpdateSettings();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   async function handleToggle() {
@@ -65,9 +66,8 @@ export function LineSuggestionsSettingsForm({
         <ErrorState title="Could not save settings" message={submitError} />
       ) : null}
 
-      <Checkbox
-        label="Suggest line names and categories"
-        description="A configured language model proposes clean names and categories for lines the matcher could not resolve. Nothing is applied until you accept a suggestion."
+      <Switch
+        label="Suggest names and categories"
         checked={settings.llmSuggestionsEnabled}
         disabled={updateSettings.isPending}
         onChange={() => {
