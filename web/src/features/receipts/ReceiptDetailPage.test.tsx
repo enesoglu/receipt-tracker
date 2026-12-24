@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -51,6 +57,24 @@ async function editDetails() {
 }
 
 describe('ReceiptDetailPage', () => {
+  it('opens the editing of the line or the details named in the address', async () => {
+    const item = mockReceipt.lineItems[0];
+    const { unmount } = renderDetailPage(`${mockReceipt.id}?line=${item.id}`);
+    const sheet = await screen.findByRole('dialog', { name: 'Edit item' });
+    expect(within(sheet).getByLabelText('Name')).toHaveValue(item.name);
+    // Closing stays closed, because the address no longer names the line.
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    unmount();
+
+    renderDetailPage(`${mockReceipt.id}?edit=details`);
+    expect(
+      await screen.findByRole('heading', { name: 'Edit details' }),
+    ).toBeInTheDocument();
+  });
+
   it('distinguishes non-TRY currencies and uses the lira sign for both total and subtotal', async () => {
     const receipt = {
       ...mockReceipt,
