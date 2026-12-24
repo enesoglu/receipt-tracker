@@ -55,6 +55,7 @@ export const queryKeys = {
   },
   stores: {
     all: ['stores'] as const,
+    options: ['stores', 'options'] as const,
     list: (params: StoreListParams = {}) => ['stores', 'list', params] as const,
     detail: (storeId: string) => ['stores', 'detail', storeId] as const,
   },

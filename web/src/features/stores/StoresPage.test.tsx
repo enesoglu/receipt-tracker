@@ -264,6 +264,11 @@ describe('StoresPage', () => {
     ).toBeDisabled();
 
     const sourceSelect = within(dialog).getByLabelText('Store to merge');
+    expect(
+      await within(sourceSelect).findByRole('option', {
+        name: 'Corner Shop (3 receipts)',
+      }),
+    ).toBeInTheDocument();
     fireEvent.change(sourceSelect, {
       // The list is ordered by name, so Corner Shop is the first item.
       target: { value: mockStorePage.items[0].id },
@@ -289,6 +294,63 @@ describe('StoresPage', () => {
     expect(
       screen.getByRole('button', { name: 'Delete Example Market' }),
     ).toBeDisabled();
+  });
+
+  it('can merge a store from a later page without changing the table page', async () => {
+    const [source, target] = mockStorePage.items;
+    const merges: { target: string; body: unknown }[] = [];
+    server.use(
+      http.get('/api/v1/stores', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return HttpResponse.json(
+          cursor === 'next-store'
+            ? { items: [source], nextCursor: null }
+            : { items: [target], nextCursor: 'next-store' },
+        );
+      }),
+      http.post(
+        '/api/v1/stores/:storeId/merge',
+        async ({ request, params }) => {
+          merges.push({
+            target: String(params.storeId),
+            body: await request.json(),
+          });
+          return HttpResponse.json(target);
+        },
+      ),
+    );
+
+    renderStoresPage();
+    fireEvent.click(
+      await screen.findByRole('button', { name: `Actions for ${target.name}` }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: `Merge into ${target.name}` }),
+    );
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(
+      await dialog.findByRole('option', {
+        name: `${source.name} (3 receipts)`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      dialog.queryByRole('option', { name: new RegExp(target.name) }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('cell', { name: source.name }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText('Store to merge'), {
+      target: { value: source.id },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm merge' }));
+
+    expect(
+      await screen.findByText(`Merged ${source.name} into ${target.name}.`),
+    ).toHaveAttribute('role', 'status');
+    expect(merges).toEqual([
+      { target: target.id, body: { sourceId: source.id } },
+    ]);
   });
 
   it('deletes only unused stores through the confirm dialog', async () => {

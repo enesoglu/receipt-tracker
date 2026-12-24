@@ -4,7 +4,7 @@ import { getErrorMessage } from '../../api/errors';
 import type { ReceiptListParams } from '../../api/query-keys';
 import { useReceipts, type ReceiptSummary } from '../../api/receipts';
 import { useMonthlySpending } from '../../api/reports';
-import { useStores } from '../../api/stores';
+import { useAllStores } from '../../api/stores';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -31,6 +31,11 @@ const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
 ];
 
 const MONTH_PATTERN = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   weekday: 'short',
   timeZone: 'UTC',
@@ -212,11 +217,42 @@ export function ReceiptsListPage() {
           total === null || (status !== 'ready' && status !== 'needs_review'),
       ).length
     : 0;
-  const stores = useStores({ limit: 100 });
-  const storeOptions = (stores.data?.items ?? []).map(({ id, name }) => ({
+  const stores = useAllStores();
+  const storeOptions = (stores.data ?? []).map(({ id, name }) => ({
     value: id,
     label: name,
   }));
+  const selectedStore = stores.data?.find(({ id }) => id === storeId);
+  const activeFilters = (
+    [
+      {
+        key: 'month',
+        name: 'month',
+        label: month && MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)),
+      },
+      {
+        key: 'status',
+        name: 'status',
+        label: status && formatReceiptStatus(status).label,
+      },
+      {
+        key: 'storeId',
+        name: 'store',
+        label: storeId && (selectedStore?.name ?? 'Selected store'),
+      },
+      {
+        key: 'categoryId',
+        name: 'spending category',
+        label: categoryId && 'Spending category',
+      },
+      {
+        key: 'group',
+        name: 'breakdown group',
+        label: group && `Breakdown group · ${GROUP_LABELS[group]}`,
+      },
+      { key: 'q', name: 'search', label: q && `“${q}”` },
+    ] as const
+  ).filter(({ label }) => label);
 
   // A month with no purchases is not necessarily a new receipt library.
   const monthIsEmpty =
@@ -238,12 +274,17 @@ export function ReceiptsListPage() {
     <Select
       label="Store"
       hideLabel={hideLabel}
-      placeholder="All stores"
+      placeholder={stores.isPending ? 'Loading stores…' : 'All stores'}
       options={storeOptions}
       value={storeId}
+      disabled={!stores.data}
       onChange={(event) => applyFilters({ storeId: event.target.value })}
       className={hideLabel && !storeId ? 'receipts-all-stores' : undefined}
-    />
+    >
+      {storeId && !selectedStore ? (
+        <option value={storeId}>Selected store</option>
+      ) : null}
+    </Select>
   );
   const onlyToCheck = (
     <Switch
@@ -254,6 +295,13 @@ export function ReceiptsListPage() {
       }
     />
   );
+  const storesError = stores.isError ? (
+    <ErrorState
+      title="Could not load stores"
+      message={getErrorMessage(stores.error)}
+      onRetry={() => void stores.refetch()}
+    />
+  ) : null;
 
   if (isNewLibrary) return <UploadPage firstReceipt />;
 
@@ -359,8 +407,18 @@ export function ReceiptsListPage() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div className="hidden lg:block">{storeFilter(true)}</div>
-        <div className="ml-auto hidden lg:block">{onlyToCheck}</div>
+        <div className="hidden min-w-0 lg:block">{storeFilter(true)}</div>
+        <div className="hidden flex-wrap items-center justify-end gap-x-4 lg:flex">
+          {onlyToCheck}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={() => setFiltersOpen(true)}
+          >
+            Month and status
+          </Button>
+        </div>
         <Button
           variant="secondary"
           size="sm"
@@ -383,21 +441,31 @@ export function ReceiptsListPage() {
         </Button>
       </div>
 
-      {categoryId || group ? (
-        <div className="flex flex-wrap items-center gap-3 text-small text-quiet">
-          <span>
-            {group
-              ? `Breakdown group: ${GROUP_LABELS[group]}`
-              : 'Category filter from spending breakdown'}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => applyFilters({ categoryId: '', group: '' })}
-          >
-            Remove filter
-          </Button>
-        </div>
+      {activeFilters.length ? (
+        <ul
+          aria-label="Active filters"
+          className="mb-4 flex flex-wrap gap-x-3 border-t border-line"
+        >
+          {activeFilters.map(({ key, name, label }) => (
+            <li key={key} className="min-w-0 max-w-full">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-w-full text-left text-quiet"
+                onClick={() => applyFilters({ [key]: '' })}
+              >
+                <span className="sr-only">Remove {name} filter </span>
+                <span className="min-w-0 wrap-break-word">{label}</span>
+                <span aria-hidden="true" className="shrink-0">
+                  ×
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {storesError && !filtersOpen ? (
+        <div className="hidden lg:block">{storesError}</div>
       ) : null}
 
       {(receiptsQuery.isPending && rows.length === 0) || checkingLibrary ? (
@@ -577,8 +645,8 @@ export function ReceiptsListPage() {
         />
       ) : null}
 
-      <div className="flex flex-wrap gap-3 py-3">
-        {nextCursor ? (
+      {nextCursor ? (
+        <div className="py-3">
           <Button
             variant="secondary"
             loading={receiptsQuery.isFetching}
@@ -588,17 +656,8 @@ export function ReceiptsListPage() {
           >
             Load more
           </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="hidden lg:inline-flex"
-          aria-haspopup="dialog"
-          onClick={() => setFiltersOpen(true)}
-        >
-          More filters
-        </Button>
-      </div>
+        </div>
+      ) : null}
 
       <PhoneSheet
         open={filtersOpen}
@@ -649,13 +708,7 @@ export function ReceiptsListPage() {
             }}
           />
           {onlyToCheck}
-          {stores.isError ? (
-            <ErrorState
-              title="Could not load stores"
-              message={getErrorMessage(stores.error)}
-              onRetry={() => void stores.refetch()}
-            />
-          ) : null}
+          {storesError}
         </div>
       </PhoneSheet>
     </div>

@@ -18,6 +18,29 @@ export function useStores(params: StoreListParams = {}) {
   });
 }
 
+/** Loads every store for pickers that need the full list. */
+export function useAllStores(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.stores.options,
+    enabled,
+    queryFn: async ({ signal }) => {
+      const stores: Store[] = [];
+      let cursor: string | undefined;
+      do {
+        const page: StorePage = await unwrap(
+          api.GET('/stores', {
+            params: { query: { limit: 100, cursor } },
+            signal,
+          }),
+        );
+        for (const store of page.items) stores.push(store);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return stores;
+    },
+  });
+}
+
 /** Fetches a store with the raw names and branches its receipts showed. */
 export function useStore(storeId: string | undefined) {
   return useQuery({

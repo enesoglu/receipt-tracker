@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useProductPriceHistory } from '../../api/products';
 import type { components } from '../../api/schema.gen';
-import { useStores } from '../../api/stores';
+import { useAllStores } from '../../api/stores';
 import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -164,7 +164,7 @@ export function ProductPriceHistoryCard({
   const hasFilters = from !== '' || to !== '' || storeId !== '';
   const hasInvalidRange = from !== '' && to !== '' && from > to;
 
-  const storesQuery = useStores({ limit: 100 });
+  const storesQuery = useAllStores();
   const historyQuery = useProductPriceHistory(
     hasInvalidRange ? undefined : productId,
     {
@@ -174,7 +174,7 @@ export function ProductPriceHistoryCard({
     },
   );
 
-  const storeOptions = (storesQuery.data?.items ?? []).map((store) => ({
+  const storeOptions = (storesQuery.data ?? []).map((store) => ({
     value: store.id,
     label: store.name,
   }));
@@ -296,7 +296,10 @@ export function ProductPriceHistoryCard({
               <Select
                 label="Store"
                 value={storeId}
-                placeholder="All stores"
+                placeholder={
+                  storesQuery.isPending ? 'Loading stores…' : 'All stores'
+                }
+                disabled={!storesQuery.data}
                 options={storeOptions}
                 onChange={(event) => {
                   setStoreId(event.target.value);
@@ -314,6 +317,13 @@ export function ProductPriceHistoryCard({
                 </div>
               ) : null}
             </div>
+            {storesQuery.isError ? (
+              <ErrorState
+                title="Could not load stores"
+                message={getErrorMessage(storesQuery.error)}
+                onRetry={() => void storesQuery.refetch()}
+              />
+            ) : null}
             {currencyGroups
               .filter((group) => group.stores.length > 0)
               .map((group) => (
