@@ -314,6 +314,12 @@ describe('ReceiptDetailPage', () => {
       'src',
       `/api/v1/receipts/${flaggedReceipt.id}/images/${flaggedReceipt.images[0].id}`,
     );
+    const pageCaption = `Page ${flaggedReceipt.images[0].position + 1} · ${flaggedReceipt.images[0].contentType}`;
+    expect(screen.getByRole('figure')).toHaveTextContent(pageCaption);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    const photoDialog = screen.getByRole('dialog', { name: 'Receipt photo' });
+    expect(within(photoDialog).getByText(pageCaption)).toBeVisible();
+    fireEvent.keyDown(photoDialog, { key: 'Escape' });
     expect(
       screen.queryByRole('link', { name: 'Download original' }),
     ).not.toBeInTheDocument();

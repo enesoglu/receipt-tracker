@@ -95,6 +95,9 @@ describe('StoresPage', () => {
       await screen.findByRole('cell', { name: 'Example Market' }),
     ).toBeInTheDocument();
     expect(
+      screen.getByText('Each chain has one store. Branches stay on receipts.'),
+    ).toBeVisible();
+    expect(
       screen.getByRole('cell', { name: '14 receipts' }),
     ).toBeInTheDocument();
     expect(
@@ -251,6 +254,7 @@ describe('StoresPage', () => {
     );
 
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Example Market stays.')).toBeVisible();
     expect(
       within(dialog).getByText(
         /Select the duplicate store to merge into Example Market/,
@@ -273,6 +277,9 @@ describe('StoresPage', () => {
       // The list is ordered by name, so Corner Shop is the first item.
       target: { value: mockStorePage.items[0].id },
     });
+    expect(
+      within(dialog).getByText('Corner Shop will be deleted.'),
+    ).toBeVisible();
 
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Confirm merge' }),
@@ -414,12 +421,17 @@ describe('StoresPage', () => {
       screen.getByRole('button', { name: 'Actions for Example Market' }),
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Example Market' }),
+      screen.getByRole('button', {
+        name: 'Names and branches for Example Market',
+      }),
     );
 
     const namesSection = await screen.findByRole('region', {
       name: 'Names seen',
     });
+    expect(namesSection.closest('tr')?.previousElementSibling).toBe(
+      screen.getByRole('cell', { name: 'Example Market' }).closest('tr'),
+    );
     expect(
       within(namesSection).getByText('Example Market'),
     ).toBeInTheDocument();
@@ -441,7 +453,9 @@ describe('StoresPage', () => {
       screen.getByRole('button', { name: 'Actions for Corner Shop' }),
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Corner Shop' }),
+      screen.getByRole('button', {
+        name: 'Names and branches for Corner Shop',
+      }),
     );
 
     const cornerNames = await screen.findByRole('region', {
@@ -462,7 +476,9 @@ describe('StoresPage', () => {
       screen.getByRole('button', { name: 'Actions for Corner Shop' }),
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Corner Shop' }),
+      screen.getByRole('button', {
+        name: 'Hide names and branches for Corner Shop',
+      }),
     );
     await waitFor(() => {
       expect(

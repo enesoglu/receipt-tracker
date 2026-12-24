@@ -52,7 +52,12 @@ export function AppShell({ user, children }: AppShellProps) {
 
   const account = (
     <div className="flex flex-col gap-5 border-t border-line pt-5">
-      <p className="truncate text-small text-quiet">{user.email}</p>
+      <div className="min-w-0">
+        <p className="break-words text-small font-semibold text-ink">
+          {user.name}
+        </p>
+        <p className="truncate text-small text-quiet">{user.email}</p>
+      </div>
       <Button
         variant="secondary"
         className="h-15"
@@ -101,6 +106,14 @@ export function AppShell({ user, children }: AppShellProps) {
             <path d={menuOpen ? 'm5 5 14 14M19 5 5 19' : 'M3 7h18M3 17h18'} />
           </svg>
         </button>
+        {!menuOpen && openReviewCount > 0 ? (
+          <Link
+            to="/review"
+            className="flex min-h-11 items-center text-small text-quiet hover:underline lg:hidden"
+          >
+            {openReviewCount} to review
+          </Link>
+        ) : null}
         <nav
           aria-label="Primary"
           className="ml-9 hidden items-center gap-10 text-nav lg:flex"
@@ -195,7 +208,11 @@ export function AppShell({ user, children }: AppShellProps) {
           }}
         >
           <nav aria-label="Mobile" className="flex flex-col">
-            {[...primaryNavItems, ...secondaryNavItems].map(({ to, label }) => (
+            {[
+              ...primaryNavItems,
+              { to: '/upload', label: 'Upload' },
+              ...secondaryNavItems,
+            ].map(({ to, label }) => (
               <NavLink
                 key={to}
                 to={to}
