@@ -163,8 +163,8 @@ describe('ProductsListPage', () => {
 
     renderProductsList();
 
-    expect(await screen.findByText('500 g')).toBeInTheDocument();
-    expect(screen.queryByText('500.000 g')).not.toBeInTheDocument();
+    expect(await screen.findByText(/, 500 g$/)).toBeInTheDocument();
+    expect(screen.queryByText(/500\.000 g/)).not.toBeInTheDocument();
   });
 
   it('lists products, searches by query and alias, and filters by category', async () => {
@@ -179,7 +179,7 @@ describe('ProductsListPage', () => {
       screen.getByRole('link', { name: 'Ekmek 350 g' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Example Market/)).toBeInTheDocument();
-    expect(screen.getByText('Nov 2, 2026')).toBeInTheDocument();
+    expect(screen.getByText('2 Nov')).toBeInTheDocument();
 
     // Filter by search query matching alias text.
     fireEvent.change(screen.getByLabelText('Search'), {

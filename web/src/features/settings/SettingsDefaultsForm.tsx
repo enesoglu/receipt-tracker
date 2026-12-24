@@ -1,22 +1,25 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { formatApiError } from '../../api/errors';
-import { useUpdateSettings, type Settings } from '../../api/settings';
+import type { useUpdateSettings, Settings } from '../../api/settings';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Input } from '../../components/ui/Input';
 
 const MAX_DEFAULT_TITLE_LENGTH = 200;
+const currencyCodes = Intl.supportedValuesOf('currency');
 
 interface SettingsDefaultsFormProps {
   settings: Settings;
+  updateSettings: ReturnType<typeof useUpdateSettings>;
   onSaved: (message: string) => void;
 }
 
 export function SettingsDefaultsForm({
   settings,
+  updateSettings,
   onSaved,
 }: SettingsDefaultsFormProps) {
-  const updateSettings = useUpdateSettings();
+  const currencyListId = useId();
   const [defaultCurrency, setDefaultCurrency] = useState(
     settings.defaultCurrency,
   );
@@ -29,6 +32,7 @@ export function SettingsDefaultsForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (updateSettings.isPending) return;
     setSubmitError(null);
 
     const normalizedCurrency = defaultCurrency.trim().toUpperCase();
@@ -89,38 +93,49 @@ export function SettingsDefaultsForm({
         <ErrorState title="Could not save settings" message={submitError} />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
-          label="Default currency"
-          hint="3-letter ISO 4217 code (for example TRY, USD, EUR)."
-          maxLength={3}
-          value={defaultCurrency}
-          error={currencyError ?? undefined}
-          onChange={(event) => {
-            setDefaultCurrency(event.target.value);
-            setCurrencyError(null);
-            setSubmitError(null);
-          }}
-        />
-        <Input
-          label="Default receipt title"
-          hint="Applied to newly uploaded receipts when no title is given."
-          maxLength={MAX_DEFAULT_TITLE_LENGTH}
-          value={defaultReceiptTitle}
-          error={titleError ?? undefined}
-          onChange={(event) => {
-            setDefaultReceiptTitle(event.target.value);
-            setTitleError(null);
-            setSubmitError(null);
-          }}
-        />
+      <div className="grid max-w-120 grid-cols-1 gap-4 sm:grid-cols-3">
+        <div>
+          <Input
+            label="Currency"
+            maxLength={3}
+            list={currencyListId}
+            value={defaultCurrency}
+            error={currencyError ?? undefined}
+            onChange={(event) => {
+              setDefaultCurrency(event.target.value);
+              setCurrencyError(null);
+              setSubmitError(null);
+            }}
+          />
+          <datalist id={currencyListId}>
+            {currencyCodes.map((code) => (
+              <option key={code} value={code} />
+            ))}
+          </datalist>
+        </div>
+        <div className="sm:col-span-2">
+          <Input
+            label="Note"
+            maxLength={MAX_DEFAULT_TITLE_LENGTH}
+            value={defaultReceiptTitle}
+            error={titleError ?? undefined}
+            onChange={(event) => {
+              setDefaultReceiptTitle(event.target.value);
+              setTitleError(null);
+              setSubmitError(null);
+            }}
+          />
+        </div>
       </div>
 
-      <div className="flex justify-end">
-        <Button type="submit" loading={updateSettings.isPending}>
-          Save defaults
-        </Button>
-      </div>
+      {defaultCurrency !== settings.defaultCurrency ||
+      defaultReceiptTitle !== settings.defaultReceiptTitle ? (
+        <div className="flex">
+          <Button type="submit" loading={updateSettings.isPending}>
+            Save defaults
+          </Button>
+        </div>
+      ) : null}
     </form>
   );
 }
