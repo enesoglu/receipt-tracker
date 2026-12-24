@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/dbtest"
@@ -155,5 +156,49 @@ func TestApplyResult_MapsGoldenExtraction(t *testing.T) {
 	}
 	if kind != "store" {
 		t.Fatalf("short code kind=%s", kind)
+	}
+}
+
+func TestApplyResult_UnreadableLinesNeverShareAProduct(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	user := resolutionUser(t, q, "unreadable@example.com")
+	service := New(pool, func() time.Time { return now })
+	line := func(code string) extract.Line {
+		l := extract.Line{Total: extract.Field[decimal.Decimal]{Value: decimal.New(10, 0), Confidence: .9, Found: true}, Confidence: .9}
+		if code != "" {
+			l.ProductCode = extract.Field[string]{Value: code, Confidence: .9, Found: true}
+		}
+		return l
+	}
+	result := storeResult("Synthetic Market", "", .9)
+	result.Lines = []extract.Line{line(""), line(""), line("1111111"), line("2222222"), line("1111111")}
+	id := queuedReceipt(t, q, user, now)
+	if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+		t.Fatal(err)
+	}
+
+	d, err := service.Get(t.Context(), user, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range d.Lines[:2] {
+		if l.Item.Name != unreadableItem || l.Item.MatchStatus != "unmatched" || l.Product != nil {
+			t.Errorf("line without a code = %q %s %+v, want the unmatched placeholder", l.Item.Name, l.Item.MatchStatus, l.Product)
+		}
+	}
+	first, second, repeat := d.Lines[2].Product, d.Lines[3].Product, d.Lines[4].Product
+	if first == nil || second == nil || repeat == nil {
+		t.Fatalf("lines with a code were not linked: %+v %+v %+v", first, second, repeat)
+	}
+	if first.ID == second.ID {
+		t.Error("two codes share one product through the placeholder name")
+	}
+	if first.ID != repeat.ID {
+		t.Error("the same code did not find its product again")
+	}
+	if n := countRows(t, pool, "SELECT count(*) FROM product_aliases WHERE user_id=$1", user); n != 0 {
+		t.Errorf("aliases = %d, want none: the placeholder is not a name", n)
 	}
 }

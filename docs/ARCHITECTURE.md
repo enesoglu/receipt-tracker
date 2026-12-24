@@ -345,6 +345,11 @@ decides:
 | 9 | Best score ≥ 0.55 | Ask, showing the top three candidates |
 | 10 | Otherwise | Create a new product with the cleaned name |
 
+A line whose text could not be read carries the placeholder name `Unreadable
+item`. The placeholder is never matched or learned as a name: without a code
+the line stays `unmatched`, and with one it is matched and teaches by that
+code.
+
 Codes are a strong signal, never proof: a store code only counts inside its
 store, a GTIN (8/12/13 digits with a valid check digit) counts everywhere
 unless it is a GS1 restricted circulation number (prefixes 02, 04 and 20–29;
