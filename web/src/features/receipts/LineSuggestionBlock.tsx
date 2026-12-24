@@ -45,21 +45,21 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
   }
 
   return (
-    <div className="rounded-control border border-accent/40 bg-accent-soft p-3">
+    <div className="border-y border-line py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-caption font-medium text-muted">
+          <span className="text-caption font-medium text-quiet">
             Model suggestion for &quot;{suggestion.rawName}&quot;
           </span>
           <span className="text-body font-medium text-ink">
             {suggestion.suggestedName}
           </span>
-          <span className="text-small text-muted">
+          <span className="text-small text-quiet">
             {suggestion.category
               ? `Suggested category: ${suggestion.category.name}`
               : 'No category suggested'}
           </span>
-          <span className="text-caption text-muted">
+          <span className="text-caption text-quiet">
             From {suggestion.model} on{' '}
             <DateText value={suggestion.createdAt} format="datetime" />
           </span>
@@ -67,6 +67,7 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
+            variant="secondary"
             loading={isDeciding}
             aria-label={`Accept model suggestion for ${suggestion.rawName}`}
             onClick={() => {
@@ -77,7 +78,7 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
           </Button>
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             loading={isDeciding}
             aria-label={`Ignore model suggestion for ${suggestion.rawName}`}
             onClick={() => {
@@ -89,7 +90,7 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
         </div>
       </div>
       {error ? (
-        <p role="alert" className="mt-2 text-small text-danger">
+        <p role="alert" className="mt-2 text-small text-error">
           {error}
         </p>
       ) : null}
