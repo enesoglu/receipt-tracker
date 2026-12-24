@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import { type ReviewFlagEntry, type ReviewResolution } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Switch } from '../../components/ui/Switch';
+import { ReviewLink } from './ReviewLink';
 
 type MatchCandidate = components['schemas']['MatchCandidate'];
 
@@ -129,7 +129,7 @@ export function ProductCandidateChooser({
   return (
     <form onSubmit={handleFormSubmit} className="flex flex-col gap-4">
       {flag.kind === 'code_conflict' ? (
-        <p className="text-small text-muted">
+        <p className="text-small text-quiet">
           Code <strong>{flag.detail.code}</strong> belongs to one product while
           the printed item name matches another. Choose which product this line
           represents.
@@ -160,7 +160,7 @@ export function ProductCandidateChooser({
                   <span className="text-nav font-semibold text-ink">
                     {candidate.canonicalName}
                   </span>
-                  <span className="text-small text-muted">
+                  <span className="text-small text-quiet">
                     {roleLabel ? `${roleLabel} · ` : ''}
                     {scorePercent}% similar
                     {sizeLabel ? ` · Size ${sizeLabel}` : ''}
@@ -184,7 +184,7 @@ export function ProductCandidateChooser({
             <span className="text-nav font-semibold text-ink">
               None of these
             </span>
-            <span className="text-small text-muted">Create a new product</span>
+            <span className="text-small text-quiet">Create a new product</span>
           </div>
         </label>
       </fieldset>
@@ -197,12 +197,22 @@ export function ProductCandidateChooser({
           onChange={(event) => setCanonicalName(event.target.value)}
         />
       ) : (
-        <Switch
-          label="Use this answer for the same text next time"
-          checked={rememberName}
-          onChange={(event) => setRememberName(event.target.checked)}
-        />
+        <div>
+          <Switch
+            label="Use this answer for the same text next time"
+            checked={rememberName}
+            onChange={(event) => setRememberName(event.target.checked)}
+          />
+          <p className="text-small text-quiet">
+            Turn it off when the receipt was read wrongly, so the misreading is
+            not saved.
+          </p>
+        </div>
       )}
+
+      <p role="status" aria-live="polite" className="text-small text-quiet">
+        {previewText}
+      </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-4">
         <Button
@@ -212,24 +222,10 @@ export function ProductCandidateChooser({
         >
           {selectedCandidate ? 'Use this product' : 'Create product'}
         </Button>
-        <Link
-          to={`/receipts/${entry.receipt.id}`}
-          className="inline-flex min-h-15 items-center justify-center rounded-control border-2 border-ink px-6 font-semibold"
-        >
+        <ReviewLink to={`/receipts/${entry.receipt.id}`}>
           Open receipt
-        </Link>
+        </ReviewLink>
       </div>
-      <p className="hidden text-small text-quiet lg:block">
-        Press C to confirm, N for the next one, P for the previous one.
-      </p>
-      <details className="text-small text-quiet">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center">
-          What this changes
-        </summary>
-        <p role="status" aria-live="polite">
-          {previewText}
-        </p>
-      </details>
     </form>
   );
 }
