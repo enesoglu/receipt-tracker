@@ -21,7 +21,7 @@ export function Money({
 
   return (
     <span
-      className={`font-mono tabular-nums ${isEmpty ? 'text-muted' : ''} ${className}`.trim()}
+      className={`tabular-nums ${isEmpty ? 'text-muted' : ''} ${className}`.trim()}
     >
       {formatted}
     </span>

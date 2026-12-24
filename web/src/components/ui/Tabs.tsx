@@ -104,17 +104,15 @@ export function Tabs({
               disabled={item.disabled}
               onClick={() => selectTab(item.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}
-              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-small cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex min-h-11 items-center gap-2 px-3 text-body cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                 isActive
-                  ? 'border-accent font-semibold text-accent'
-                  : 'border-transparent font-medium text-muted hover:text-ink'
+                  ? 'font-bold text-ink before:size-2 before:rounded-full before:bg-accent-text'
+                  : 'font-medium text-quiet hover:text-ink'
               }`}
             >
               <span>{item.label}</span>
               {item.badge !== undefined ? (
-                <span className="rounded-pill bg-surface-subtle px-2 py-0.5 text-caption text-muted">
-                  {item.badge}
-                </span>
+                <span className="text-small text-quiet">{item.badge}</span>
               ) : null}
             </button>
           );

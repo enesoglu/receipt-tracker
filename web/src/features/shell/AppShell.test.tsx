@@ -36,6 +36,12 @@ function renderShell(
         response: new Response(null, { status: 200 }),
       }) as never;
     }
+    if (path === '/receipts') {
+      return Promise.resolve({
+        data: { items: [{ id: 'receipt-1' }], nextCursor: null },
+        response: new Response(null, { status: 200 }),
+      }) as never;
+    }
     return Promise.resolve({
       data: { items: [], nextCursor: null, totalOpen },
       response: new Response(null, { status: 200 }),
@@ -65,24 +71,21 @@ describe('AppShell', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders navigation links, active indicator, and open review badge count', async () => {
+  it('renders primary header links, More destinations, and the inline review count', async () => {
     renderShell('/receipts', 4);
 
     const activeLink = screen.getByRole('link', { name: 'Receipts' });
     expect(activeLink).toHaveAttribute('aria-current', 'page');
 
-    expect(screen.getByRole('link', { name: 'Upload' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Products' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Spending' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Stores' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Categories' }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    const more = screen.getByText('More').closest('details');
+    expect(more).not.toHaveAttribute('open');
+    expect(more).toHaveTextContent('StoresCategoriesSettingsUpload');
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Open review items')).toHaveTextContent('4'),
-    );
+    expect(
+      await screen.findByRole('link', { name: 'Review 4' }),
+    ).toHaveAttribute('href', '/review');
   });
 
   it('resumes waiting uploads on any page', async () => {
@@ -110,6 +113,7 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('navigation', { name: 'Mobile' }),
     ).toBeInTheDocument();
+    expect(await screen.findByText('1 this month')).toBeInTheDocument();
 
     const signOutButtons = screen.getAllByRole('button', { name: 'Sign out' });
     fireEvent.click(signOutButtons[0]);
@@ -117,24 +121,30 @@ describe('AppShell', () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/auth/logout'));
   });
 
-  it('shows the processing count on the sidebar and the mobile header', async () => {
+  it('shows the processing count once in the responsive shell', async () => {
     renderShell('/receipts', 2, [
       unsettledPipelineItem(0),
       unsettledPipelineItem(1),
     ]);
 
-    // One indicator per frame: desktop sidebar and mobile header.
-    const indicators = await screen.findAllByRole('link', {
+    const indicator = await screen.findByRole('link', {
       name: 'Processing 2 receipts',
     });
-    expect(indicators).toHaveLength(2);
-    for (const indicator of indicators) {
-      expect(indicator).toHaveAttribute('href', '/upload');
-      // Static by design: dot and count only, no animated parts; the
-      // style policy blocks motion utilities in the component source.
-      expect(indicator.querySelector('svg')).toBeNull();
-      expect(indicator.querySelectorAll('span')).toHaveLength(2);
-    }
+    expect(indicator).toHaveAttribute('href', '/upload');
+    expect(indicator.querySelector('svg')).toBeNull();
+  });
+
+  it('closes the mobile menu on Escape and returns focus to the toggle', () => {
+    renderShell();
+    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menuButton);
+    fireEvent.keyDown(screen.getByRole('navigation', { name: 'Mobile' }), {
+      key: 'Escape',
+    });
+    expect(menuButton).toHaveFocus();
+    expect(
+      screen.queryByRole('navigation', { name: 'Mobile' }),
+    ).not.toBeInTheDocument();
   });
 
   it('hides the processing indicator when nothing is unsettled', async () => {

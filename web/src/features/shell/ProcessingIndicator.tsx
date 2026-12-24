@@ -30,9 +30,9 @@ export function ProcessingIndicator() {
   return (
     <Link
       to="/upload"
-      className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-small font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="inline-flex min-h-11 items-center gap-2 text-small font-medium text-ink hover:underline"
     >
-      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+      <span className="size-3 rounded-full bg-accent-text" aria-hidden="true" />
       <span>
         Processing {count} receipt{count === 1 ? '' : 's'}
       </span>

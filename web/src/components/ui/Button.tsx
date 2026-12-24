@@ -13,18 +13,15 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-on-accent border border-transparent hover:bg-accent-hover',
-  secondary:
-    'bg-surface text-ink border border-border hover:bg-surface-subtle hover:border-border-strong',
-  ghost:
-    'bg-transparent text-ink border border-transparent hover:bg-surface-subtle',
-  danger:
-    'bg-danger text-on-danger border border-transparent hover:bg-danger-hover',
+    'border-transparent bg-accent font-bold text-on-accent focus-visible:outline-on-accent focus-visible:outline-offset-0',
+  secondary: 'border-ink bg-paper font-semibold text-ink',
+  ghost: 'border-transparent font-semibold text-ink hover:underline',
+  danger: 'border-error bg-paper font-semibold text-error',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-small',
-  md: 'px-4 py-2 text-small',
+  sm: 'min-h-11 px-3 text-small',
+  md: 'min-h-13 px-6 text-body',
 };
 
 /** Accessible button with variant, size, disabled, and static loading states. */
@@ -47,12 +44,10 @@ export function Button({
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-control font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`.trim()}
+      className={`motion-press inline-flex items-center justify-center gap-2 rounded-control border-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`.trim()}
       {...rest}
     >
-      {loading ? (
-        <Spinner size="sm" className="text-current" label="Loading" />
-      ) : null}
+      {loading ? <Spinner size="sm" inButton label="Loading" /> : null}
       {children}
     </button>
   );

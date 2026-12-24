@@ -24,7 +24,7 @@ export function Card({
   return (
     <section
       aria-labelledby={title ? titleId : undefined}
-      className={`rounded-card border border-border bg-surface ${className}`.trim()}
+      className={`border-y border-line ${className}`.trim()}
     >
       {hasHeader ? (
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-4">

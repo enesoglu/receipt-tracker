@@ -35,11 +35,11 @@ export function Input({
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`w-full rounded-control border bg-surface px-3 py-2 text-body text-ink placeholder:text-muted hover:border-border-strong disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted ${error ? 'border-danger' : 'border-border'} ${className}`.trim()}
+        className={`min-h-13 w-full rounded-control border-2 bg-paper px-4 py-2 text-body text-ink caret-accent-text placeholder:text-quiet hover:border-ink focus-visible:border-ink focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-error' : 'border-edge'} ${className}`.trim()}
         {...rest}
       />
       {hint ? (
-        <p id={hintId} className="text-caption text-muted">
+        <p id={hintId} className="text-small text-quiet">
           {hint}
         </p>
       ) : null}

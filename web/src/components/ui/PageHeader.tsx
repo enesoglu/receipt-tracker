@@ -22,11 +22,11 @@ export function PageHeader({
     >
       <div className="flex flex-col gap-1.5">
         {eyebrow ? (
-          <p className="text-caption font-semibold tracking-wider text-accent uppercase">
-            {eyebrow}
-          </p>
+          <p className="text-small font-medium text-quiet">{eyebrow}</p>
         ) : null}
-        <h1 className="text-title font-semibold text-ink">{title}</h1>
+        <h1 className="text-title font-extrabold tracking-headline text-ink">
+          {title}
+        </h1>
         {description ? (
           <p className="text-body text-muted">{description}</p>
         ) : null}
