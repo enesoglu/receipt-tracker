@@ -248,8 +248,12 @@ RETURNING f.id;
 
 -- name: MoveProductLines :many
 -- MoveProductLines links the source's lines to the target; with line_ids
--- empty it moves all of them, otherwise only those.
-UPDATE line_items SET product_id = @target_id::uuid, updated_at = @now
+-- empty it moves all of them, otherwise only those. A new_product line
+-- becomes confirmed: the user chose its product, so a suggestion made for
+-- the product matching created must not rename this one.
+UPDATE line_items SET product_id = @target_id::uuid, updated_at = @now,
+    match_method = CASE WHEN match_status = 'new_product' THEN 'user' ELSE match_method END,
+    match_status = CASE WHEN match_status = 'new_product' THEN 'confirmed' ELSE match_status END
 WHERE user_id = @user_id AND product_id = @source_id::uuid
   AND (cardinality(@line_ids::uuid[]) = 0 OR id = ANY(@line_ids::uuid[]))
 RETURNING id;
