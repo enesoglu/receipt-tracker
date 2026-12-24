@@ -454,6 +454,46 @@ func TestResolve_StoreCorrectionKeepsBranch(t *testing.T) {
 	}
 }
 
+func TestResolve_TotalCorrectionKeepsInvoiceIdentity(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	user := resolutionUser(t, q, "identity-grace@example.com")
+	service := New(pool, func() time.Time { return now })
+	id := queuedReceipt(t, q, user, now)
+	ettn := uuid.New()
+	result := storeResult("BİM ANKARA", "1750051846", 0.9)
+	result.InvoiceNumber = extract.Field[string]{Value: "SYN2026000000001", Found: true}
+	result.Ettn = extract.Field[uuid.UUID]{Value: ettn, Found: true}
+	result.Total = extract.Field[decimal.Decimal]{Value: decimal.New(12, 0), Confidence: 0.5, Found: true}
+	if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+		t.Fatal(err)
+	}
+	low := flagsOfKind(t, q, user, id, "low_confidence")
+	if len(low) != 1 {
+		t.Fatalf("low_confidence flags = %d, want one for the total", len(low))
+	}
+
+	corrected := decimal.NewNullDecimal(decimal.New(21, 0))
+	d, err := service.Resolve(t.Context(), user, low[0].ID, Resolution{Action: "correct", Correction: Correction{Total: corrected}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.Receipt
+	if !sameAmount(r.Total, corrected) {
+		t.Errorf("total = %v, want the correction", r.Total)
+	}
+	if diff := cmp.Diff(ptr("SYN2026000000001"), r.InvoiceNumber); diff != "" {
+		t.Errorf("invoice number (-want +got):\n%s", diff)
+	}
+	if r.Ettn != (uuid.NullUUID{UUID: ettn, Valid: true}) {
+		t.Errorf("ettn = %v, want %v", r.Ettn, ettn)
+	}
+	if diff := cmp.Diff(ptr("1750051846"), r.SellerTaxNumber); diff != "" {
+		t.Errorf("seller tax number (-want +got):\n%s", diff)
+	}
+}
+
 func TestUpdate_SetsAndClearsBranchName(t *testing.T) {
 	pool := dbtest.New(t)
 	q := sqlc.New(pool)

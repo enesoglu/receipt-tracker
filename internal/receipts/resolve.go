@@ -178,7 +178,7 @@ func (s *Service) Resolve(ctx context.Context, userID, flagID uuid.UUID, resolut
 
 func receiptInput(d Detail) ReceiptInput {
 	r := d.Receipt
-	input := ReceiptInput{Title: r.Title, PurchasedOn: r.PurchasedOn, Currency: r.Currency, Subtotal: r.Subtotal, TaxTotal: r.TaxTotal, Total: r.Total, BranchName: r.BranchName}
+	input := ReceiptInput{Title: r.Title, PurchasedOn: r.PurchasedOn, Currency: r.Currency, Subtotal: r.Subtotal, TaxTotal: r.TaxTotal, Total: r.Total, InvoiceNumber: r.InvoiceNumber, Ettn: r.Ettn, SellerTaxNumber: r.SellerTaxNumber, BranchName: r.BranchName}
 	if d.Store != nil {
 		input.StoreName = &d.Store.Name
 	}
