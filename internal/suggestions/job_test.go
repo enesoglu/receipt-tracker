@@ -335,16 +335,15 @@ func TestJob_UnreachableRetriesWithBackoff(t *testing.T) {
 	}
 }
 
-func TestJob_RefusedFailsAndArmsOneSuccessor(t *testing.T) {
+func TestJob_RefusedFailsForGood(t *testing.T) {
 	pool, q, user, receipt, clock := newJobFixture(t)
-	now := clock()
 	insertLine(t, q, user, receipt, 0, "SYNTH MILK 1L")
 	suggester := &fakeSuggester{suggest: func(Request) ([]Suggestion, error) {
-		return nil, NewError(Refused, 400, nil)
+		return nil, NewError(Refused, 401, nil)
 	}}
 	worker := jobs.New(pool, discardLogger(), clock, jobs.Options{})
 	worker.Register(jobs.KindSuggestLines, NewJob(pool, suggester, "test-model", time.Minute, discardLogger(), clock))
-	id, err := jobs.Enqueue(t.Context(), pool, jobs.KindSuggestLines, jobs.SuggestLines{UserID: user, ReceiptID: receipt}, now)
+	id, err := jobs.Enqueue(t.Context(), pool, jobs.KindSuggestLines, jobs.SuggestLines{UserID: user, ReceiptID: receipt}, clock())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,18 +357,50 @@ func TestJob_RefusedFailsAndArmsOneSuccessor(t *testing.T) {
 	if row.Status != "failed" {
 		t.Errorf("job = %s, want failed: a refused call cannot be retried", row.Status)
 	}
-	successor, err := q.GetNewestSuggestLinesJob(t.Context(), user.String())
+	if n := count(t, pool, "SELECT count(*) FROM jobs WHERE kind = 'suggest_lines'"); n != 1 {
+		t.Errorf("suggestion jobs = %d, want only the failed one: repeating a refused call cannot help", n)
+	}
+}
+
+func TestJob_UnreachableArmsOneSuccessorAfterTheLastAttempt(t *testing.T) {
+	pool, q, user, receipt, clock := newJobFixture(t)
+	now := clock()
+	insertLine(t, q, user, receipt, 0, "SYNTH MILK 1L")
+	suggester := &fakeSuggester{suggest: func(Request) ([]Suggestion, error) {
+		return nil, NewError(Unreachable, 0, errors.New("connection refused"))
+	}}
+	worker := jobs.New(pool, discardLogger(), clock, jobs.Options{Backoff: func(int) time.Duration { return 0 }})
+	worker.Register(jobs.KindSuggestLines, NewJob(pool, suggester, "test-model", time.Minute, discardLogger(), clock))
+	id, err := jobs.Enqueue(t.Context(), pool, jobs.KindSuggestLines, jobs.SuggestLines{UserID: user, ReceiptID: receipt}, now)
 	if err != nil {
-		t.Fatalf("no successor enqueued: %v", err)
+		t.Fatal(err)
 	}
-	if successor.ID == row.ID {
-		t.Fatal("the newest job is the failed one, want a successor")
+	for range jobs.MaxAttempts {
+		if _, err := worker.ProcessNext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if successor.Status != "queued" || !successor.RunAfter.Equal(now.Add(successorDelay)) {
-		t.Errorf("successor = %s at %v, want queued for %v", successor.Status, successor.RunAfter, now.Add(successorDelay))
+	row, err := q.GetJob(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != "failed" {
+		t.Errorf("job = %s, want failed after the last attempt", row.Status)
+	}
+	if n := count(t, pool, "SELECT count(*) FROM jobs WHERE kind = 'suggest_lines'"); n != 2 {
+		t.Fatalf("suggestion jobs = %d, want the failed one and one successor", n)
+	}
+	var status string
+	var runAfter time.Time
+	var document []byte
+	if err := pool.QueryRow(t.Context(), "SELECT status, run_after, payload FROM jobs WHERE id <> $1", id).Scan(&status, &runAfter, &document); err != nil {
+		t.Fatal(err)
+	}
+	if status != "queued" || !runAfter.Equal(now.Add(successorDelay)) {
+		t.Errorf("successor = %s at %v, want queued for %v", status, runAfter, now.Add(successorDelay))
 	}
 	var payload jobs.SuggestLines
-	if err := json.Unmarshal(successor.Payload, &payload); err != nil {
+	if err := json.Unmarshal(document, &payload); err != nil {
 		t.Fatal(err)
 	}
 	if payload.UserID != user || payload.ReceiptID != receipt {
@@ -403,7 +434,7 @@ func TestJob_SwitchedOffWhileWaitingSendsNothing(t *testing.T) {
 func TestJob_GiveUpWithoutEligibleLinesArmsNoSuccessor(t *testing.T) {
 	pool, _, user, receipt, clock := newJobFixture(t)
 	job := NewJob(pool, &fakeSuggester{suggest: answerAll}, "test-model", time.Hour, discardLogger(), clock)
-	if err := job.GiveUp(t.Context(), jobs.Job{ID: uuid.New(), Kind: jobs.KindSuggestLines, Payload: suggestPayload(t, user, receipt)}, "suggestion endpoint refused the call"); err != nil {
+	if err := job.GiveUp(t.Context(), jobs.Job{ID: uuid.New(), Kind: jobs.KindSuggestLines, Payload: suggestPayload(t, user, receipt), Attempt: jobs.MaxAttempts}, "suggestion endpoint is unreachable"); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, "SELECT count(*) FROM jobs WHERE kind = 'suggest_lines'"); n != 0 {

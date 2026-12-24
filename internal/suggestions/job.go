@@ -186,12 +186,18 @@ func (j *Job) suggestChunk(ctx context.Context, payload jobs.SuggestLines, lines
 
 // GiveUp records that the receipt's suggestions will not finish now and
 // re-arms one successor while eligible lines still lack an answer: a
-// temporarily unusable endpoint must not silence the feature for good.
+// temporarily unusable endpoint must not silence the feature for good. A
+// refused call is not temporary, so it re-arms nothing.
 func (j *Job) GiveUp(ctx context.Context, job jobs.Job, _ string) error {
 	var payload jobs.SuggestLines
 	if err := json.Unmarshal(job.Payload, &payload); err != nil {
 		// Nothing can be re-armed for a payload Handle already refused.
 		return nil //nolint:nilerr // The payload was already refused by Handle.
+	}
+	if job.Attempt < jobs.MaxAttempts {
+		// Only a permanent error gives up with attempts left. One on the
+		// last attempt still arms a successor, whose first refusal ends it.
+		return nil
 	}
 	if enabled, err := j.enabled(ctx, payload.UserID); err != nil || !enabled {
 		return err
