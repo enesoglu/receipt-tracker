@@ -201,11 +201,14 @@ func (j *Job) GiveUp(ctx context.Context, job jobs.Job, _ string) error {
 	if err != nil {
 		return fmt.Errorf("load receipt to fail: %w", err)
 	}
-	if target.Status == "failed" {
-		// Handle already recorded the precise reason.
+	switch target.Status {
+	case "queued", "processing", "waiting_quota":
+		return j.fail(ctx, payload.UserID, payload.ReceiptID, reasonGaveUp)
+	default:
+		// Handle already recorded the precise reason, or the process stopped
+		// after the result was saved and before the job was completed.
 		return nil
 	}
-	return j.fail(ctx, payload.UserID, payload.ReceiptID, reasonGaveUp)
 }
 
 func (j *Job) setStatus(ctx context.Context, userID, receiptID uuid.UUID, status string) error {

@@ -515,6 +515,34 @@ func TestPipeline_CrashMidJobIsRecoveredAndRetried(t *testing.T) {
 	}
 }
 
+func TestPipeline_CrashAfterSavingOnTheLastAttemptKeepsTheReceipt(t *testing.T) {
+	for _, status := range []string{"ready", "needs_review"} {
+		t.Run(status, func(t *testing.T) {
+			p := newPipeline(t, 500)
+			id := p.upload(t, p.alice, photo(t, 1))[0]
+			// The last attempt saved its result, then the process stopped
+			// before the job was marked as done.
+			if _, err := p.pool.Exec(t.Context(), "UPDATE jobs SET status = 'running', attempts = $1", jobs.MaxAttempts); err != nil {
+				t.Fatal(err)
+			}
+			if err := sqlc.New(p.pool).SetExtractionStatus(t.Context(), sqlc.SetExtractionStatusParams{Status: status, Now: p.clock.Now(), UserID: p.alice, ReceiptID: id}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.worker.Recover(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			p.runAll(t)
+
+			if diff := cmp.Diff(receiptState{Status: status}, p.receipt(t, id)); diff != "" {
+				t.Errorf("receipt after giving up (-want +got):\n%s", diff)
+			}
+			if n := p.count(t, "SELECT count(*) FROM jobs WHERE status = 'failed'"); n != 1 {
+				t.Errorf("%d jobs failed, want 1", n)
+			}
+		})
+	}
+}
+
 func TestPipeline_RetryAfterHandlerFailureReusesSavedResult(t *testing.T) {
 	p := newPipeline(t, 500)
 	p.results.fails = 1
