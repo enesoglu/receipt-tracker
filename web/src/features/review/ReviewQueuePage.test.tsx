@@ -7,7 +7,16 @@ import {
 } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { createAppQueryClient } from '../../api/query-client';
 import { QueryProvider } from '../../api/QueryProvider';
 import { queryKeys } from '../../api/query-keys';
@@ -27,6 +36,8 @@ type ReviewFlagEntry = components['schemas']['ReviewFlagEntry'];
 
 const BASE_RECEIPT_SUMMARY = mockReceiptPage.items[1];
 const BASE_LINE_ITEM = mockReceipt.lineItems[1];
+const observeResize = vi.fn<(element: Element, resize: () => void) => void>();
+const disconnectResize = vi.fn();
 
 function makeEntry(
   id: string,
@@ -86,7 +97,25 @@ beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' });
 });
 
+beforeEach(() => {
+  observeResize.mockClear();
+  disconnectResize.mockClear();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private resize: () => void) {}
+
+      observe(element: Element) {
+        observeResize(element, this.resize);
+      }
+
+      disconnect = disconnectResize;
+    },
+  );
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   server.resetHandlers();
   resetMockState();
   resetMockAuth();
@@ -97,6 +126,51 @@ afterAll(() => {
 });
 
 describe('ReviewQueuePage', () => {
+  it.each([
+    ['purchased_on', 'Date'],
+    ['total', 'Total'],
+  ] as const)(
+    'tracks the action bar and scrolls the focused field clear for %s',
+    async (field, label) => {
+      const { unmount } = renderQueue([
+        makeEntry('missing-value', makeFlag('missing_field', { field }), null),
+      ]);
+      const input = await screen.findByLabelText(label);
+      const save = screen.getByRole('button', {
+        name: `Save ${label.toLowerCase()}`,
+      });
+      const [bar, resize] = observeResize.mock.lastCall ?? [];
+      if (!(bar instanceof HTMLElement) || !resize) throw new Error('No bar');
+      expect(bar).toContainElement(save);
+
+      const layout = input.closest<HTMLElement>('.receipt-review-layout');
+      bar.getBoundingClientRect = () => new DOMRect(0, 0, 360, 160);
+      resize();
+      expect(
+        layout?.style.getPropertyValue('--receipt-review-bar-height'),
+      ).toBe('160px');
+      bar.getBoundingClientRect = () => new DOMRect(0, 0, 360, 188);
+      resize();
+      expect(
+        layout?.style.getPropertyValue('--receipt-review-bar-height'),
+      ).toBe('188px');
+
+      input.scrollIntoView = vi.fn();
+      save.scrollIntoView = vi.fn();
+      bar.style.position = 'fixed';
+      fireEvent.focus(input);
+      expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      fireEvent.focus(save);
+      expect(save.scrollIntoView).not.toHaveBeenCalled();
+
+      bar.style.position = 'static';
+      fireEvent.focus(input);
+      expect(input.scrollIntoView).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(disconnectResize).toHaveBeenCalledOnce();
+    },
+  );
+
   it('renders loading, error retry, and empty state linking to /receipts', async () => {
     let attempts = 0;
     let resolvePending!: (response: Response) => void;

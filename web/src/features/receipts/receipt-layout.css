@@ -56,9 +56,23 @@
     opacity: 0;
   }
 
-  :is(.receipt-detail-layout, .receipt-review-layout)
-    :is(a, button, input, summary) {
+  .receipt-detail-layout :is(a, button, input, summary) {
     scroll-margin-block-end: calc(var(--spacing) * 38);
+  }
+
+  .receipt-review-layout:has(.receipt-review-actions) {
+    --receipt-review-clearance: calc(
+      var(--receipt-review-bar-height, 0px) + var(--spacing) * 6
+    );
+    padding-block-end: var(--receipt-review-clearance);
+
+    :is(a, button, input, summary) {
+      scroll-margin-block-end: var(--receipt-review-clearance);
+    }
+
+    .receipt-review-photo-images {
+      max-height: 22svh;
+    }
   }
 }
 

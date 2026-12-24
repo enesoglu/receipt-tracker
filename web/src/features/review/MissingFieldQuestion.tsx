@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type Ref } from 'react';
 import { Button } from '../../components/ui/Button';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
 import { formatDateValue } from '../../components/ui/format';
@@ -18,7 +18,10 @@ export function MissingFieldQuestion({
   entry: { receipt },
   isSubmitting,
   onSubmit,
-}: ReviewQuestionProps<'missing_field'>) {
+  actionBarRef,
+}: ReviewQuestionProps<'missing_field'> & {
+  actionBarRef: Ref<HTMLDivElement>;
+}) {
   const isDate = flag.detail.field === 'purchased_on';
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +76,10 @@ export function MissingFieldQuestion({
           </Button>
         </div>
       ) : null}
-      <div className="fixed inset-x-0 bottom-0 z-10 grid gap-3 bg-paper px-5 pt-4 pb-5 sm:static sm:mt-4 sm:flex sm:flex-row-reverse sm:flex-wrap sm:justify-end sm:gap-4 sm:p-0">
+      <div
+        ref={actionBarRef}
+        className="receipt-review-actions fixed inset-x-0 bottom-0 z-10 grid gap-2 border-t border-line bg-paper px-5 pt-2 pb-5 sm:static sm:mt-4 sm:flex sm:flex-row-reverse sm:flex-wrap sm:justify-end sm:gap-4 sm:border-0 sm:p-0"
+      >
         <Button
           variant="ghost"
           loading={isSubmitting}
