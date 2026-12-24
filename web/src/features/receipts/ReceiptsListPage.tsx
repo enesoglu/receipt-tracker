@@ -139,8 +139,13 @@ export function ReceiptsListPage() {
   const totals = showMonthlySpending
     ? (report.data?.months[0]?.totals ?? [])
     : [];
-  const excludedReceipts = showMonthlySpending
-    ? (report.data?.excludedReceipts ?? 0)
+  // The report's excludedReceipts covers every month and undated receipts, so
+  // this month's note is counted from the receipts listed here.
+  const notCounted = showMonthlySpending
+    ? rows.filter(
+        ({ total, status }) =>
+          total === null || (status !== 'ready' && status !== 'needs_review'),
+      ).length
     : 0;
   const stores = useStores({ limit: 100 });
   const storeOptions = (stores.data?.items ?? []).map(({ id, name }) => ({
@@ -248,11 +253,11 @@ export function ReceiptsListPage() {
               'Receipts'
             )}
           </h1>
-          {!hasExtraFilters && (rows.length > 0 || excludedReceipts > 0) ? (
+          {!hasExtraFilters && rows.length > 0 ? (
             <p className="receipts-count text-quiet">
-              {rows.length > 0 ? `${count}. ` : null}
-              {excludedReceipts > 0
-                ? `${excludedReceipts} ${excludedReceipts === 1 ? 'is' : 'are'} not counted yet.`
+              {`${count}. `}
+              {notCounted > 0
+                ? `${exactCount ? '' : 'At least '}${notCounted} ${notCounted === 1 ? 'is' : 'are'} not counted yet.`
                 : null}
             </p>
           ) : null}
