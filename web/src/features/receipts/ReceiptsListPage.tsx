@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import type { ReceiptListParams } from '../../api/query-keys';
@@ -46,6 +46,64 @@ const GROUP_LABELS = {
   'no-store': 'No store',
 } satisfies Record<NonNullable<ReceiptListParams['group']>, string>;
 
+type GroupKey = keyof typeof GROUP_LABELS;
+
+const SEARCH_DELAY_MS = 250;
+
+/** What the list shows. An empty value means no limit; no month means all dates. */
+interface Filters {
+  month: string;
+  status: ReceiptStatus | '';
+  storeId: string;
+  categoryId: string;
+  group: GroupKey | '';
+  q: string;
+}
+
+const NO_FILTERS: Filters = {
+  month: '',
+  status: '',
+  storeId: '',
+  categoryId: '',
+  group: '',
+  q: '',
+};
+
+const hasLimit = ({ status, storeId, categoryId, group, q }: Filters) =>
+  Boolean(status || storeId || categoryId || group || q);
+
+/** The address holds the filters, so Back, a reload and a shared link keep them. */
+function readFilters(params: URLSearchParams, currentMonth: string): Filters {
+  const filters: Filters = {
+    month: '',
+    status:
+      STATUS_OPTIONS.find(({ value }) => value === params.get('status'))
+        ?.value ?? '',
+    storeId: params.get('storeId') ?? '',
+    categoryId: params.get('categoryId') ?? '',
+    group:
+      (Object.keys(GROUP_LABELS) as GroupKey[]).find(
+        (value) => value === params.get('group'),
+      ) ?? '',
+    q: params.get('q')?.trim() ?? '',
+  };
+  // A link that limits the list, such as one from a store, means all dates.
+  const month = params.get('month') ?? (hasLimit(filters) ? '' : currentMonth);
+  return { ...filters, month: MONTH_PATTERN.test(month) ? month : '' };
+}
+
+function writeFilters(filters: Filters, currentMonth: string) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  if (!hasLimit(filters)) {
+    if (!filters.month) params.set('month', 'all');
+    else if (filters.month === currentMonth) params.delete('month');
+  }
+  return params;
+}
+
 interface PagingState {
   filterKey: string;
   cursor?: string;
@@ -68,42 +126,49 @@ function dayLabel(date: Date) {
 
 /** Filterable, cursor-paginated receipt list with calendar-day groups. */
 export function ReceiptsListPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = currentMonthKey();
-  const [month, setMonth] = useState(() => {
-    const hasLinkFilter = [
-      'storeId',
-      'categoryId',
-      'group',
-      'status',
-      'q',
-    ].some((key) => searchParams.has(key));
-    const value =
-      searchParams.get('month') ?? (hasLinkFilter ? '' : currentMonth);
-    return MONTH_PATTERN.test(value) ? value : '';
-  });
-  const [status, setStatus] = useState<ReceiptStatus | ''>(
-    () =>
-      STATUS_OPTIONS.find(({ value }) => value === searchParams.get('status'))
-        ?.value ?? '',
-  );
-  const [storeId, setStoreId] = useState(
-    () => searchParams.get('storeId') ?? '',
-  );
-  const [categoryId, setCategoryId] = useState(
-    () => searchParams.get('categoryId') ?? '',
-  );
-  const [group, setGroup] = useState<keyof typeof GROUP_LABELS | ''>(
-    () =>
-      (Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[]).find(
-        (value) => value === searchParams.get('group'),
-      ) ?? '',
-  );
-  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const filters = readFilters(searchParams, currentMonth);
+  const { month, status, storeId, categoryId, group, q } = filters;
+  const hasExtraFilters = hasLimit(filters);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const hasExtraFilters = Boolean(
-    status || storeId || categoryId || group || search.trim(),
-  );
+
+  // The words being typed. They reach the address after a short pause; an
+  // address changed by anything else, such as Back, replaces them.
+  const [search, setSearch] = useState(q);
+  const [sentSearch, setSentSearch] = useState(q);
+  const [addressSearch, setAddressSearch] = useState(q);
+  if (addressSearch !== q) {
+    setAddressSearch(q);
+    if (q !== sentSearch) {
+      setSearch(q);
+      setSentSearch(q);
+    }
+  }
+
+  function applyFilters(change: Partial<Filters>) {
+    const next = { ...filters, q: search.trim(), ...change };
+    setSentSearch(next.q);
+    if (change.q !== undefined) setSearch(change.q);
+    setSearchParams(writeFilters(next, currentMonth), { replace: true });
+  }
+
+  useEffect(() => {
+    const typed = search.trim();
+    if (typed === sentSearch) return;
+    const timer = setTimeout(() => {
+      setSentSearch(typed);
+      setSearchParams(
+        (params) =>
+          writeFilters(
+            { ...readFilters(params, currentMonth), q: typed },
+            currentMonth,
+          ),
+        { replace: true },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search, sentSearch, currentMonth, setSearchParams]);
 
   const baseParams: ReceiptListParams = {
     month: month || undefined,
@@ -111,7 +176,7 @@ export function ReceiptsListPage() {
     storeId: storeId || undefined,
     categoryId: categoryId || undefined,
     group: group || undefined,
-    q: search.trim() || undefined,
+    q: q || undefined,
   };
   const filterKey = JSON.stringify(baseParams);
   const [paging, setPaging] = useState<PagingState>({
@@ -166,14 +231,8 @@ export function ReceiptsListPage() {
     rows.length === 0 &&
     (!month || (library.isSuccess && library.data.items.length === 0));
 
-  function clearFilters() {
-    setMonth('');
-    setStatus('');
-    setStoreId('');
-    setCategoryId('');
-    setGroup('');
-    setSearch('');
-  }
+  const setMonth = (value: string) => applyFilters({ month: value });
+  const clearFilters = () => applyFilters(NO_FILTERS);
 
   const storeFilter = (hideLabel: boolean) => (
     <Select
@@ -182,7 +241,7 @@ export function ReceiptsListPage() {
       placeholder="All stores"
       options={storeOptions}
       value={storeId}
-      onChange={(event) => setStoreId(event.target.value)}
+      onChange={(event) => applyFilters({ storeId: event.target.value })}
       className={hideLabel && !storeId ? 'receipts-all-stores' : undefined}
     />
   );
@@ -191,7 +250,7 @@ export function ReceiptsListPage() {
       label="Only to check"
       checked={status === 'needs_review'}
       onChange={(event) =>
-        setStatus(event.target.checked ? 'needs_review' : '')
+        applyFilters({ status: event.target.checked ? 'needs_review' : '' })
       }
     />
   );
@@ -334,10 +393,7 @@ export function ReceiptsListPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
-              setCategoryId('');
-              setGroup('');
-            }}
+            onClick={() => applyFilters({ categoryId: '', group: '' })}
           >
             Remove filter
           </Button>
@@ -426,7 +482,11 @@ export function ReceiptsListPage() {
                     row.status === 'failed';
                   return (
                     <li key={row.id}>
-                      <Link to={`/receipts/${row.id}`} className="receipts-row">
+                      <Link
+                        to={`/receipts/${row.id}`}
+                        state={{ list: searchParams.toString() }}
+                        className="receipts-row"
+                      >
                         <ReceiptThumbnail blank={!row.store} />
                         <div className="receipts-row-name min-w-0">
                           <p
@@ -580,10 +640,12 @@ export function ReceiptsListPage() {
             options={STATUS_OPTIONS}
             value={status}
             onChange={(event) => {
-              setStatus(
-                STATUS_OPTIONS.find(({ value }) => value === event.target.value)
-                  ?.value ?? '',
-              );
+              applyFilters({
+                status:
+                  STATUS_OPTIONS.find(
+                    ({ value }) => value === event.target.value,
+                  )?.value ?? '',
+              });
             }}
           />
           {onlyToCheck}

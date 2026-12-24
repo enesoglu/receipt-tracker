@@ -6,7 +6,13 @@ import {
   within,
 } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { MemoryRouter } from 'react-router';
+import {
+  createMemoryRouter,
+  Link,
+  MemoryRouter,
+  RouterProvider,
+  useLocation,
+} from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createAppQueryClient } from '../../api/query-client';
 import { QueryProvider } from '../../api/QueryProvider';
@@ -250,6 +256,86 @@ describe('ReceiptsListPage', () => {
       await screen.findByRole('heading', { name: '1+ matching receipts' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('₺2,840.95')).not.toBeInTheDocument();
+  });
+
+  it('keeps the month, filters and search in the address, so Back restores them', async () => {
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get('/api/v1/receipts', ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+        return HttpResponse.json({
+          items: [makeSummary('first')],
+          nextCursor: null,
+        });
+      }),
+    );
+    function Detail() {
+      const { state } = useLocation() as { state: { list: string } };
+      return <Link to={`/receipts?${state.list}`}>All receipts</Link>;
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/receipts', element: <ReceiptsListPage /> },
+        { path: '/receipts/:id', element: <Detail /> },
+      ],
+      { initialEntries: ['/receipts?month=2026-11'] },
+    );
+    render(
+      <QueryProvider client={createAppQueryClient({ staleTime: 0 })}>
+        <RouterProvider router={router} />
+      </QueryProvider>,
+    );
+    const search = await screen.findByPlaceholderText('Search receipts');
+    for (const value of ['m', 'ma', 'market']) {
+      fireEvent.change(search, { target: { value } });
+    }
+    await waitFor(() =>
+      expect(router.state.location.search).toBe('?month=2026-11&q=market'),
+    );
+    // One request for the finished word, none for the letters on the way.
+    await waitFor(() => expect(queries.at(-1)?.get('q')).toBe('market'));
+    expect(queries.some((params) => params.get('q') === 'm')).toBe(false);
+    fireEvent.click(screen.getAllByLabelText('Only to check')[0]);
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        '?month=2026-11&status=needs_review&q=market',
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole('link', { name: /Home shopping/ }));
+    expect(
+      await screen.findByRole('link', { name: 'All receipts' }),
+    ).toHaveAttribute(
+      'href',
+      '/receipts?month=2026-11&status=needs_review&q=market',
+    );
+    await router.navigate(-1);
+
+    expect(await screen.findByPlaceholderText('Search receipts')).toHaveValue(
+      'market',
+    );
+    expect(screen.getAllByLabelText('Only to check')[0]).toBeChecked();
+  });
+
+  it('empties the search box when the address loses its search', async () => {
+    server.use(
+      http.get('/api/v1/receipts', () =>
+        HttpResponse.json({ items: [makeSummary('first')], nextCursor: null }),
+      ),
+    );
+    const router = createMemoryRouter(
+      [{ path: '/receipts', element: <ReceiptsListPage /> }],
+      { initialEntries: ['/receipts?q=market'] },
+    );
+    render(
+      <QueryProvider client={createAppQueryClient({ staleTime: 0 })}>
+        <RouterProvider router={router} />
+      </QueryProvider>,
+    );
+    const search = await screen.findByPlaceholderText('Search receipts');
+    expect(search).toHaveValue('market');
+    await router.navigate('/receipts');
+    await waitFor(() => expect(search).toHaveValue(''));
   });
 
   it('filters by month, status, store, search text and loads next cursor page', async () => {
