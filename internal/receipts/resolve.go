@@ -12,6 +12,7 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
 	"github.com/enesoglu/receipt-tracker/internal/matching"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 // ReviewEntry contains an open flag and the receipt and line it describes.
@@ -48,19 +49,19 @@ type (
 
 // ListFlags returns the user's open flags in receipt creation order.
 func (s *Service) ListFlags(ctx context.Context, userID uuid.UUID, limit int, cursor string) (ReviewPage, error) {
-	size, err := pageLimit(limit)
+	size, err := paging.Limit(limit)
 	if err != nil {
 		return ReviewPage{}, err
 	}
-	scope := cursorScope("review", userID, nil)
+	scope := paging.Scope("review", userID, nil)
 	p := sqlc.PageReviewFlagIDsParams{UserID: userID, PageLimit: size + 1}
 	if cursor != "" {
-		after, err := decodeCursor(cursor, scope)
+		after, err := paging.Decode(cursor, scope)
 		if err != nil {
 			return ReviewPage{}, err
 		}
-		if after.Secondary == nil {
-			return ReviewPage{}, apperr.New(apperr.Invalid, "invalid review cursor")
+		if after.Created.IsZero() || after.Secondary == nil {
+			return ReviewPage{}, paging.CursorError()
 		}
 		p.HasAfter = true
 		p.AfterReceipt = after.Created
@@ -112,7 +113,7 @@ func (s *Service) ListFlags(ctx context.Context, userID uuid.UUID, limit int, cu
 	}
 	if more {
 		last := rows[len(rows)-1]
-		value := encodeCursor(pageCursor{Version: 1, Scope: scope, ID: last.ID, Created: last.ReceiptCreatedAt, Secondary: &last.FlagCreatedAt})
+		value := paging.Cursor{Scope: scope, ID: last.ID, Created: last.ReceiptCreatedAt, Secondary: &last.FlagCreatedAt}.Encode()
 		page.NextCursor = &value
 	}
 	return page, nil

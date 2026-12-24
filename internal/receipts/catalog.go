@@ -8,6 +8,7 @@ import (
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 // Named is a category with the number of products using it.
@@ -26,14 +27,14 @@ type (
 
 // ListCategories returns only userID's categories and their product counts.
 func (s *Service) ListCategories(ctx context.Context, userID uuid.UUID, limit int, cursor string) (NamedPage, error) {
-	size, err := pageLimit(limit)
+	size, err := paging.Limit(limit)
 	if err != nil {
 		return NamedPage{}, err
 	}
-	scope := cursorScope("categories", userID, nil)
+	scope := paging.Scope("categories", userID, nil)
 	p := sqlc.PageOwnedCategoriesParams{UserID: userID, PageLimit: size + 1}
 	if cursor != "" {
-		after, err := decodeCursor(cursor, scope)
+		after, err := paging.Decode(cursor, scope)
 		if err != nil {
 			return NamedPage{}, err
 		}
@@ -55,7 +56,7 @@ func (s *Service) ListCategories(ctx context.Context, userID uuid.UUID, limit in
 	}
 	if more {
 		last := rows[len(rows)-1]
-		value := encodeCursor(pageCursor{Version: 1, Scope: scope, ID: last.ID, Name: last.Name, Created: last.CreatedAt})
+		value := paging.Cursor{Scope: scope, ID: last.ID, Name: last.Name}.Encode()
 		page.NextCursor = &value
 	}
 	return page, nil

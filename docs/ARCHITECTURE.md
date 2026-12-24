@@ -67,6 +67,7 @@ cmd/server/                 main: wiring only
 internal/
   config/                   environment configuration
   apperr/                   error kinds shared by all packages
+  paging/                   page limits and next-page cursors shared by all lists
   db/migrations/            goose SQL migrations
   db/queries/<domain>.sql   sqlc queries, one file per domain
   db/sqlc/                  generated (committed)

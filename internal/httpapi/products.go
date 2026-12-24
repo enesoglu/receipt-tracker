@@ -7,6 +7,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 	"github.com/enesoglu/receipt-tracker/internal/products"
 )
 
@@ -48,7 +49,7 @@ func (h productsHandlers) ListProducts(ctx context.Context, request ListProducts
 	}
 	if p.Limit != nil {
 		if *p.Limit == 0 {
-			return nil, apperr.New(apperr.Invalid, "limit must be between 1 and 100").WithField("limit", "must be between 1 and 100")
+			return nil, paging.LimitError()
 		}
 		f.Limit = *p.Limit
 	}

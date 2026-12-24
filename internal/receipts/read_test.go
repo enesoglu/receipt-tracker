@@ -11,6 +11,7 @@ import (
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 // pageRows returns n page rows with distinct keys in list order.
@@ -72,7 +73,7 @@ func TestCollectPage_SkipsReceiptsDeletedAfterThePageQuery(t *testing.T) {
 			}
 			// The next page starts after the page's last row even when
 			// that row is gone, so nothing is repeated or skipped.
-			cursor, err := decodeCursor(*page.NextCursor, scope)
+			cursor, err := paging.Decode(*page.NextCursor, scope)
 			if err != nil {
 				t.Fatal(err)
 			}

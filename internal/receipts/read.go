@@ -1,8 +1,10 @@
 package receipts
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 // Summary is the receipt information shown in a list.
@@ -119,7 +122,7 @@ func loadDetail(ctx context.Context, q *sqlc.Queries, userID, receiptID uuid.UUI
 
 // List returns a cursor page with every query scoped to userID.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, error) {
-	limit, err := pageLimit(f.Limit)
+	limit, err := paging.Limit(f.Limit)
 	if err != nil {
 		return Page{}, err
 	}
@@ -151,9 +154,12 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, e
 	}
 	scope := receiptScope(userID, f)
 	if f.Cursor != "" {
-		cursor, err := decodeCursor(f.Cursor, scope)
+		cursor, err := paging.Decode(f.Cursor, scope)
 		if err != nil {
 			return Page{}, err
+		}
+		if cursor.Created.IsZero() {
+			return Page{}, paging.CursorError()
 		}
 		p.HasAfter = true
 		p.AfterDate = cursor.Date
@@ -193,10 +199,22 @@ func collectPage(rows []sqlc.PageReceiptIDsRow, limit int32, scope string, load 
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		cursor := encodeCursor(pageCursor{Version: 1, Scope: scope, Date: last.PurchasedOn, Created: last.CreatedAt, ID: last.ID})
+		cursor := paging.Cursor{Scope: scope, Date: last.PurchasedOn, Created: last.CreatedAt, ID: last.ID}.Encode()
 		page.NextCursor = &cursor
 	}
 	return page, nil
+}
+
+func receiptScope(userID uuid.UUID, f Filter) string {
+	ids := slices.Clone(f.IDs)
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	return paging.Scope("receipts", userID, struct {
+		IDs           []uuid.UUID
+		Status, Month string
+		Store         uuid.NullUUID
+		Category      uuid.NullUUID
+		Group, Search string
+	}{ids, f.Status, f.Month, f.StoreID, f.CategoryID, f.Group, f.Search})
 }
 
 func validStatus(s string) bool {
