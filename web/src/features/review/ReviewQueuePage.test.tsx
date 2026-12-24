@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createAppQueryClient } from '../../api/query-client';
 import { QueryProvider } from '../../api/QueryProvider';
+import { queryKeys } from '../../api/query-keys';
 import type { components } from '../../api/schema.gen';
+import { Dialog } from '../../components/ui/Dialog';
 import {
   mockReceipt,
   mockReceiptPage,
@@ -31,8 +33,7 @@ function makeEntry(
   };
 }
 
-function renderReviewPage() {
-  const client = createAppQueryClient({ staleTime: 0 });
+function renderReviewPage(client = createAppQueryClient({ staleTime: 0 })) {
   return render(
     <MemoryRouter initialEntries={['/review']}>
       <QueryProvider client={client}>
@@ -333,10 +334,9 @@ describe('ReviewQueuePage', () => {
     renderReviewPage();
 
     // 1. uncertain_match (ambiguous_code) + live preview when switching to new product
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 8')).toBeInTheDocument(),
-    );
-    // The receipt context shows the printed identity beside the image preview.
+    await waitFor(() => expect(screen.getByText('1 of 8')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Receipt context'));
+    fireEvent.click(screen.getByText('What this changes'));
     await waitFor(() =>
       expect(screen.getByText('T112026000000000')).toBeInTheDocument(),
     );
@@ -350,70 +350,56 @@ describe('ReviewQueuePage', () => {
         /product code is shared by more than one existing product/i,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /Links "Ekmek" to existing product "Ekmek 350 g"/i,
-    );
+    expect(
+      screen.getByText(/Links "Ekmek" to existing product "Ekmek 350 g"/i),
+    ).toBeVisible();
 
     fireEvent.click(screen.getByLabelText(/None of these/i));
     const nameInput = screen.getByLabelText(/New product name/i);
     fireEvent.change(nameInput, { target: { value: 'Village loaf 500 g' } });
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /Creates a new product named "Village loaf 500 g"/i,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Apply choice' }));
+    expect(
+      screen.getByText(/Creates a new product named "Village loaf 500 g"/i),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Create product' }));
 
     // 2. low_confidence
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 7')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 7')).toBeInTheDocument());
     fireEvent.click(
       screen.getByRole('button', { name: 'Confirm as extracted' }),
     );
 
     // 3. new_store
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 6')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 6')).toBeInTheDocument());
     expect(screen.getByText('Migros Jet Şişli')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm new store' }));
 
     // 4. missing_field
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 5')).toBeInTheDocument(),
-    );
-    fireEvent.change(screen.getByLabelText(/Enter purchase date/i), {
+    await waitFor(() => expect(screen.getByText('1 of 5')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Date'), {
       target: { value: '2026-11-05' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save field' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save date' }));
 
     // 5. line_math
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 4')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 4')).toBeInTheDocument());
     fireEvent.click(
       screen.getByRole('button', { name: 'Accept printed total' }),
     );
 
     // 6. sum_mismatch
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 3')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 3')).toBeInTheDocument());
     expect(
       screen.getByRole('link', { name: 'Open receipt to edit lines or total' }),
     ).toHaveAttribute('href', `/receipts/${receiptId}`);
     fireEvent.click(screen.getByRole('button', { name: 'Accept difference' }));
 
     // 7. code_conflict (choose second option nameProduct)
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 2')).toBeInTheDocument());
     fireEvent.click(screen.getByLabelText(/White loaf 350 g/i));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply choice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this product' }));
 
     // 8. possible_duplicate
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     expect(
       screen.getByRole('link', { name: 'Inspect matching receipt' }),
     ).toHaveAttribute('href', '/receipts/0193a1b2-0000-7000-8000-000000000199');
@@ -466,7 +452,7 @@ describe('ReviewQueuePage', () => {
     ]);
   });
 
-  it('supports n and c keyboard shortcuts when unfocused and ignores them while typing in an input', async () => {
+  it('keeps the active flag across refetches and only handles unguarded shortcuts', async () => {
     const resolved: string[] = [];
     let queue: ReviewFlagEntry[] = [
       makeEntry('0193a1b2-0000-7000-8000-000000000911', {
@@ -506,6 +492,131 @@ describe('ReviewQueuePage', () => {
       ),
     ];
 
+    const client = createAppQueryClient({ staleTime: 0 });
+    let finishResolution!: () => void;
+    const pendingResolution = new Promise<void>((resolve) => {
+      finishResolution = resolve;
+    });
+    server.use(
+      http.get('/api/v1/review-flags', () =>
+        HttpResponse.json({
+          items: queue,
+          nextCursor: null,
+          totalOpen: queue.length,
+        }),
+      ),
+      http.post('/api/v1/review-flags/:flagId/resolve', async ({ params }) => {
+        const flagId = String(params.flagId);
+        resolved.push(flagId);
+        await pendingResolution;
+        queue = queue.filter((entry) => entry.flag.id !== flagId);
+        return HttpResponse.json({
+          ...mockReceipt,
+          openFlagCount: queue.length,
+        });
+      }),
+    );
+
+    renderReviewPage(client);
+
+    await waitFor(() => expect(screen.getByText('1 of 2')).toBeInTheDocument());
+    expect(
+      screen.getByRole('link', { name: 'Back to receipts' }),
+    ).toHaveAttribute('href', '/receipts');
+
+    const guards = [
+      { repeat: true },
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+    ];
+    for (const guard of guards) {
+      for (const key of ['n', 'p', 'c']) {
+        expect(fireEvent.keyDown(document.body, { key, ...guard })).toBe(true);
+      }
+    }
+    const modal = render(
+      <Dialog open title="Another dialog" onClose={() => {}} />,
+    );
+    for (const key of ['n', 'p', 'c']) {
+      expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+    }
+    modal.unmount();
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+
+    // Pressing "n" advances to Flag 2 of 2.
+    fireEvent.keyDown(document.body, { key: 'n' });
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+
+    // Pressing "p" goes back, and both directions wrap around.
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    // Typing "c", "n" or "p" inside an input must NOT resolve or skip.
+    const storeInput = screen.getByLabelText(/Correct store/i);
+    storeInput.focus();
+    fireEvent.keyDown(storeInput, { key: 'c' });
+    fireEvent.keyDown(storeInput, { key: 'n' });
+    fireEvent.keyDown(storeInput, { key: 'p' });
+    expect(resolved).toHaveLength(0);
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+
+    fireEvent.change(storeInput, {
+      target: { value: 'My unsaved correction' },
+    });
+    queue = [makeEntry('new-flag', queue[0].flag), ...queue];
+    await client.invalidateQueries({ queryKey: queryKeys.reviewFlags.all });
+    expect(await screen.findByText('3 of 3')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Correct store/i)).toHaveValue(
+      'My unsaved correction',
+    );
+    queue = queue.slice(1);
+    await client.invalidateQueries({ queryKey: queryKeys.reviewFlags.all });
+    expect(await screen.findByText('2 of 2')).toBeInTheDocument();
+
+    storeInput.blur();
+    fireEvent.keyDown(document.body, { key: 'c' });
+    await waitFor(() =>
+      expect(resolved).toEqual(['0193a1b2-0000-7000-8000-000000000912']),
+    );
+    for (const key of ['n', 'p', 'c']) {
+      expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+    }
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    finishResolution();
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: 'Back to receipts' }));
+    expect(
+      screen.getByRole('heading', { name: 'Receipts page target' }),
+    ).toBeInTheDocument();
+  });
+
+  it('moves on to the next flag after one is resolved', async () => {
+    let queue: ReviewFlagEntry[] = ['first', 'second', 'third'].map((id) =>
+      makeEntry(
+        id,
+        {
+          id,
+          receiptId: BASE_RECEIPT_SUMMARY.id,
+          lineItemId: null,
+          kind: 'low_confidence',
+          detail: { field: 'store', confidence: 0.68 },
+          resolvedAt: null,
+          resolution: null,
+          createdAt: '2026-11-02T16:05:31Z',
+        },
+        null,
+      ),
+    );
+    const resolved: string[] = [];
     server.use(
       http.get('/api/v1/review-flags', () =>
         HttpResponse.json({
@@ -515,9 +626,8 @@ describe('ReviewQueuePage', () => {
         }),
       ),
       http.post('/api/v1/review-flags/:flagId/resolve', ({ params }) => {
-        const flagId = String(params.flagId);
-        resolved.push(flagId);
-        queue = queue.filter((entry) => entry.flag.id !== flagId);
+        resolved.push(String(params.flagId));
+        queue = queue.filter((entry) => entry.flag.id !== params.flagId);
         return HttpResponse.json({
           ...mockReceipt,
           openFlagCount: queue.length,
@@ -525,46 +635,14 @@ describe('ReviewQueuePage', () => {
       }),
     );
 
-    renderReviewPage();
-
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument(),
-    );
-
-    // Pressing "n" advances to Flag 2 of 2.
+    renderReviewPage(createAppQueryClient({ staleTime: 0 }));
+    await screen.findByText('1 of 3');
     fireEvent.keyDown(document.body, { key: 'n' });
-    expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
-
-    // Pressing "p" goes back, and both directions wrap around.
-    fireEvent.keyDown(document.body, { key: 'p' });
-    expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
-    expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Next flag (N)' }));
-    expect(screen.getByText('Flag 1 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Previous flag (P)' }));
-
-    // Typing "c", "n" or "p" inside an input must NOT resolve or skip.
-    const storeInput = screen.getByLabelText(/Correct store/i);
-    storeInput.focus();
-    fireEvent.keyDown(storeInput, { key: 'c' });
-    fireEvent.keyDown(storeInput, { key: 'n' });
-    fireEvent.keyDown(storeInput, { key: 'p' });
-    expect(resolved).toHaveLength(0);
-    expect(screen.getByText('Flag 2 of 2')).toBeInTheDocument();
-
-    // Pressing "c" outside inputs confirms the active low_confidence flag.
-    storeInput.blur();
     fireEvent.keyDown(document.body, { key: 'c' });
-    await waitFor(() =>
-      expect(resolved).toEqual(['0193a1b2-0000-7000-8000-000000000912']),
-    );
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
-    expect(
-      screen.getByRole('button', { name: 'Previous flag (P)' }),
-    ).toBeDisabled();
+    expect(await screen.findByText('2 of 2')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'c' });
+    expect(await screen.findByText('1 of 1')).toBeInTheDocument();
+    expect(resolved).toEqual(['second', 'third']);
   });
 
   it('links a line without remembering a misread name', async () => {
@@ -615,23 +693,26 @@ describe('ReviewQueuePage', () => {
     renderReviewPage();
 
     const remember = await screen.findByLabelText(
-      'Remember "EKMFK" as a name of this product',
+      'Use this answer for the same text next time',
     );
     expect(remember).toBeChecked();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'remembers this store item name for future receipts',
-    );
+    fireEvent.click(screen.getByText('What this changes'));
+    expect(
+      screen.getByText(/remembers this store item name for future receipts/),
+    ).toBeVisible();
 
     fireEvent.click(remember);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Links "EKMFK" to existing product "Ekmek 350 g" for this receipt only.',
-    );
+    expect(
+      screen.getByText(
+        'Links "EKMFK" to existing product "Ekmek 350 g" for this receipt only.',
+      ),
+    ).toBeVisible();
 
     // A new product has no choice to make here.
     fireEvent.click(screen.getByLabelText(/None of these/i));
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Ekmek 350 g/i));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply choice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this product' }));
 
     await waitFor(() =>
       expect(submitted).toEqual({
@@ -677,9 +758,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     const totalInput = screen.getByLabelText(/Correct total/i);
     expect(totalInput).toHaveAttribute('type', 'text');
     fireEvent.change(totalInput, { target: { value: '129,4' } });
@@ -721,9 +800,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     const totalInput = screen.getByLabelText(/Correct total/i);
     fireEvent.change(totalInput, { target: { value: '1.234,56' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
@@ -773,9 +850,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
 
     // A malformed line total is stopped before it is sent.
     fireEvent.change(screen.getByLabelText(/Line total/i), {
@@ -855,7 +930,7 @@ describe('ReviewQueuePage', () => {
     );
 
     // Resolve the flag itself to move to the next flagged line.
-    fireEvent.click(screen.getByRole('button', { name: 'Apply choice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this product' }));
 
     expect(
       await screen.findByText('Model suggestion for "SUT 1LT TAM YAGLI"'),
@@ -951,9 +1026,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     // The correction input starts from the name the receipt printed.
     const nameInput = screen.getByLabelText(/Correct store name/i);
     expect(nameInput).toHaveValue('Migros Jet Şişli');
@@ -1006,9 +1079,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     fireEvent.keyDown(document.body, { key: 'c' });
 
     await waitFor(() => expect(submitted).toHaveLength(1));
@@ -1046,9 +1117,7 @@ describe('ReviewQueuePage', () => {
 
     renderReviewPage();
 
-    await waitFor(() =>
-      expect(screen.getByText('Flag 1 of 1')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     expect(screen.getByLabelText(/Correct store name/i)).toHaveValue(
       'Example Market',
     );

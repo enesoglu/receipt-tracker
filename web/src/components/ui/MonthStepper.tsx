@@ -4,6 +4,7 @@ export interface MonthStepperProps {
   onChange: (month: string) => void;
   min?: string;
   max?: string;
+  compact?: boolean;
 }
 
 const monthLabel = new Intl.DateTimeFormat('en', {
@@ -13,7 +14,13 @@ const monthLabel = new Intl.DateTimeFormat('en', {
 });
 
 /** Moves a calendar month at a time without applying a local time offset. */
-export function MonthStepper({ value, onChange, min, max }: MonthStepperProps) {
+export function MonthStepper({
+  value,
+  onChange,
+  min,
+  max,
+  compact = false,
+}: MonthStepperProps) {
   const date = new Date(`${value}-01T00:00:00Z`);
 
   function step(offset: number) {
@@ -26,14 +33,14 @@ export function MonthStepper({ value, onChange, min, max }: MonthStepperProps) {
     <div
       role="group"
       aria-label="Month"
-      className="inline-flex items-center text-quiet"
+      className={`inline-flex items-center text-quiet ${compact ? '-ml-4' : ''}`}
     >
       <button
         type="button"
         aria-label="Previous month"
         disabled={min !== undefined && value <= min}
         onClick={() => step(-1)}
-        className="grid size-11 shrink-0 place-items-center disabled:opacity-50"
+        className={`grid size-11 shrink-0 place-items-center disabled:opacity-50 ${compact ? '-mr-1.5' : ''}`}
       >
         <svg
           viewBox="0 0 16 16"
@@ -46,7 +53,10 @@ export function MonthStepper({ value, onChange, min, max }: MonthStepperProps) {
           <path d="m10 2-6 6 6 6" />
         </svg>
       </button>
-      <span aria-live="polite" className="font-medium">
+      <span
+        aria-live="polite"
+        className={`font-medium ${compact ? '-mx-1.5' : ''}`}
+      >
         {monthLabel.format(date)}
       </span>
       <button
@@ -54,7 +64,7 @@ export function MonthStepper({ value, onChange, min, max }: MonthStepperProps) {
         aria-label="Next month"
         disabled={max !== undefined && value >= max}
         onClick={() => step(1)}
-        className="grid size-11 shrink-0 place-items-center disabled:opacity-50"
+        className={`grid size-11 shrink-0 place-items-center disabled:opacity-50 ${compact ? '-ml-1.5' : ''}`}
       >
         <svg
           viewBox="0 0 16 16"

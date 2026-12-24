@@ -81,7 +81,7 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
           href={chain.portalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-accent underline underline-offset-2"
+          className="inline-flex min-h-11 items-center self-start font-medium text-accent underline underline-offset-2"
         >
           Open {portalHost(chain.portalUrl)}
         </a>

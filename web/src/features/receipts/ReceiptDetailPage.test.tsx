@@ -42,7 +42,71 @@ afterAll(() => {
   server.close();
 });
 
+async function editDetails() {
+  const actions = await screen.findAllByRole('button', {
+    name: 'Edit details',
+  });
+  fireEvent.click(actions[0]);
+  await screen.findByRole('heading', { name: 'Edit details' });
+}
+
 describe('ReceiptDetailPage', () => {
+  it('distinguishes non-TRY currencies and uses the lira sign for both total and subtotal', async () => {
+    const receipt = {
+      ...mockReceipt,
+      currency: 'CAD',
+      total: '129.40',
+      subtotal: '84.50',
+    };
+    server.use(
+      http.get('/api/v1/receipts/:receiptId', () => HttpResponse.json(receipt)),
+    );
+    const { unmount } = renderDetailPage(receipt.id);
+    expect(
+      await screen.findByRole('heading', { name: 'CA$129.40' }),
+    ).toBeInTheDocument();
+    await editDetails();
+    expect(screen.getByText('CA$84.50')).toBeInTheDocument();
+    unmount();
+
+    receipt.currency = 'TRY';
+    renderDetailPage(receipt.id);
+    expect(
+      await screen.findByRole('heading', { name: '₺129.40' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Receipt information'));
+    expect(screen.getByText(/Subtotal ₺84\.50/)).toBeVisible();
+  });
+
+  it('opens the collapsed currency field with a visible error on save', async () => {
+    renderDetailPage(mockReceipt.id);
+    await editDetails();
+    const summary = screen.getByText(/^Currency/, { selector: 'summary' });
+    fireEvent.click(summary);
+    fireEvent.change(screen.getByLabelText('Currency'), {
+      target: { value: '' },
+    });
+    fireEvent.click(summary);
+    expect(summary.parentElement).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      screen.getByText(/Enter a three-letter currency code/),
+    ).toBeVisible();
+    expect(summary.parentElement).toHaveAttribute('open');
+  });
+
+  it('identifies the suggested product in the inline question and confirmation', async () => {
+    renderDetailPage(mockReceipt.id);
+    expect(
+      await screen.findByRole('button', { name: 'Yes, same as Ekmek 350 g' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Printed as.*Same product as before\?.*Suggested product: Ekmek 350 g/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('shows the receipt creation day from its timestamp, not a string slice', async () => {
     const receipt: Receipt = {
       ...mockReceipt,
@@ -56,6 +120,7 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(receipt.id);
 
+    fireEvent.click(await screen.findByText('Receipt information'));
     await waitFor(() =>
       expect(screen.getByText(/Created Nov 20, 2026/)).toBeInTheDocument(),
     );
@@ -164,7 +229,7 @@ describe('ReceiptDetailPage', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { level: 1, name: 'Home shopping' }),
+        screen.getByRole('heading', { level: 1, name: '₺129.40' }),
       ).toBeInTheDocument(),
     );
 
@@ -179,11 +244,12 @@ describe('ReceiptDetailPage', () => {
     ).not.toBeInTheDocument();
 
     expect(
-      screen.getByText('Extractor confidence was 62% for store.'),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole('link', { name: 'View other receipt' }),
     ).toHaveAttribute('href', '/receipts/0193a1b2-0000-7000-8000-000000000199');
+    await editDetails();
+    expect(
+      screen.getByText('Extractor confidence was 62% for store.'),
+    ).toBeVisible();
   });
 
   it('shows Download original link when image has original and preserves edits on 422 fieldErrors', async () => {
@@ -243,9 +309,10 @@ describe('ReceiptDetailPage', () => {
       ),
     );
 
-    const titleInput = screen.getByLabelText(/Title/i);
-    const dateInput = screen.getByLabelText(/Purchase date/i);
-    const timeInput = screen.getByLabelText(/Purchase time/i);
+    await editDetails();
+    const titleInput = screen.getByLabelText('Note');
+    const dateInput = screen.getByLabelText('Date');
+    const timeInput = screen.getByLabelText('Time');
     const totalInput = screen.getByLabelText(/^Total/i);
 
     expect(dateInput).toHaveAttribute('type', 'date');
@@ -255,7 +322,7 @@ describe('ReceiptDetailPage', () => {
     fireEvent.change(dateInput, { target: { value: '2026-11-10' } });
     fireEvent.change(totalInput, { target: { value: '-10.00' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(
@@ -271,7 +338,7 @@ describe('ReceiptDetailPage', () => {
 
     failNextSave = false;
     fireEvent.change(totalInput, { target: { value: '142.50' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
@@ -298,22 +365,18 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(mockReceipt.id);
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { level: 1, name: 'Home shopping' }),
-      ).toBeInTheDocument(),
-    );
+    await editDetails();
 
     fireEvent.change(screen.getByLabelText('Subtotal'), {
       target: { value: '84,5' },
     });
-    fireEvent.change(screen.getByLabelText('Tax total'), {
+    fireEvent.change(screen.getByLabelText('Tax'), {
       target: { value: '10,' },
     });
     fireEvent.change(screen.getByLabelText(/^Total/i), {
       target: { value: '351,9' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
@@ -340,15 +403,12 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(mockReceipt.id);
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { level: 1, name: 'Home shopping' }),
-      ).toBeInTheDocument(),
-    );
+    await editDetails();
 
     const totalInput = screen.getByLabelText(/^Total/i);
-    fireEvent.change(totalInput, { target: { value: '1.234,56' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.change(totalInput, { target: { value: '12.345' } });
+    expect(totalInput).not.toHaveClass('text-transparent!');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(
       await screen.findByText(
@@ -359,7 +419,7 @@ describe('ReceiptDetailPage', () => {
       screen.getByText('Check the highlighted fields.'),
     ).toBeInTheDocument();
     expect(saves).toBe(0);
-    expect(totalInput).toHaveValue('1.234,56');
+    expect(totalInput).toHaveValue('12.345');
   });
 
   it('round-trips identity fields with server field errors and clearing', async () => {
@@ -407,7 +467,8 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(mockReceipt.id);
 
-    const invoiceInput = await screen.findByLabelText(/Invoice number/i);
+    await editDetails();
+    const invoiceInput = screen.getByLabelText(/Invoice number/i);
     expect(invoiceInput).toHaveValue('T112026000000000');
     expect(screen.getByLabelText(/^ETTN/i)).toHaveValue(
       '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
@@ -418,7 +479,7 @@ describe('ReceiptDetailPage', () => {
 
     // The server rejects the typed value and names the field.
     fireEvent.change(invoiceInput, { target: { value: 'not a printed no!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(
@@ -438,7 +499,7 @@ describe('ReceiptDetailPage', () => {
     fireEvent.change(screen.getByLabelText(/Seller tax number/i), {
       target: { value: '1234567891' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
@@ -450,14 +511,17 @@ describe('ReceiptDetailPage', () => {
     });
 
     // Emptying a box clears the column: the update carries null.
-    fireEvent.change(invoiceInput, { target: { value: '' } });
+    await editDetails();
+    fireEvent.change(screen.getByLabelText(/Invoice number/i), {
+      target: { value: '' },
+    });
     fireEvent.change(screen.getByLabelText(/^ETTN/i), {
       target: { value: '' },
     });
     fireEvent.change(screen.getByLabelText(/Seller tax number/i), {
       target: { value: '' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
@@ -467,7 +531,8 @@ describe('ReceiptDetailPage', () => {
       ettn: null,
       sellerTaxNumber: null,
     });
-    expect(invoiceInput).toHaveValue('');
+    await editDetails();
+    expect(screen.getByLabelText(/Invoice number/i)).toHaveValue('');
   });
 
   it('shows the branch name beside the store and saves edits and clearing', async () => {
@@ -491,32 +556,38 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(mockReceipt.id);
 
-    const branchInput = await screen.findByLabelText(/Branch name/i);
+    await editDetails();
+    const branchInput = screen.getByLabelText('Branch');
     expect(branchInput).toHaveValue('Çankaya');
 
     // A typed branch round-trips trimmed into the update request.
     fireEvent.change(branchInput, { target: { value: ' Kızılay ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
     );
     expect(savedPayload).toMatchObject({ branchName: 'Kızılay' });
-    expect(branchInput).toHaveValue('Kızılay');
+    await editDetails();
+    expect(screen.getByLabelText('Branch')).toHaveValue('Kızılay');
 
     // An emptied box saves null: the branch is data, never a guess.
-    fireEvent.change(branchInput, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.change(screen.getByLabelText('Branch'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByText('Receipt details saved.')).toBeInTheDocument(),
     );
     expect(savedPayload).toMatchObject({ branchName: null });
-    expect(branchInput).toHaveValue('');
+    await editDetails();
+    expect(screen.getByLabelText('Branch')).toHaveValue('');
   });
 
   it('supports adding, editing with validation recovery, and deleting line items', async () => {
     let receiptState = structuredClone(mockReceipt);
+    let deleteAttempts = 0;
 
     server.use(
       http.get('/api/v1/receipts/:receiptId', () =>
@@ -571,6 +642,17 @@ describe('ReceiptDetailPage', () => {
       http.delete(
         '/api/v1/receipts/:receiptId/line-items/:lineItemId',
         ({ params }) => {
+          if (++deleteAttempts === 1) {
+            return HttpResponse.json(
+              {
+                type: 'about:blank',
+                title: 'Service unavailable',
+                detail: 'Deletion was unavailable.',
+                status: 503,
+              },
+              { status: 503 },
+            );
+          }
           receiptState = {
             ...receiptState,
             lineItems: receiptState.lineItems.filter(
@@ -591,11 +673,11 @@ describe('ReceiptDetailPage', () => {
     );
 
     // Add a new line item.
-    fireEvent.click(screen.getByRole('button', { name: 'Add line item' }));
-    fireEvent.change(screen.getByLabelText(/Item name/i), {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Olive oil' },
     });
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '240.00' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
@@ -604,11 +686,12 @@ describe('ReceiptDetailPage', () => {
       expect(screen.getByText('Olive oil')).toBeInTheDocument(),
     );
 
-    // Inline edit shows the message before submit and saves on valid input.
+    // The item editor shows the message before submit and saves on valid input.
     fireEvent.click(screen.getByRole('button', { name: 'Edit Olive oil' }));
-    const editTotalInput = screen.getByLabelText(/Line total/i);
-    fireEvent.change(editTotalInput, { target: { value: 'bad' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+    const editTotalInput = screen.getByLabelText('Total');
+    fireEvent.change(editTotalInput, { target: { value: '12.345' } });
+    expect(editTotalInput).not.toHaveClass('text-transparent!');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(
       await screen.findByText(
@@ -618,22 +701,35 @@ describe('ReceiptDetailPage', () => {
     expect(
       screen.getByText('Check the highlighted fields.'),
     ).toBeInTheDocument();
-    expect(editTotalInput).toHaveValue('bad');
-    expect(
-      screen.getByRole('button', { name: 'Save line' }),
-    ).toBeInTheDocument();
+    expect(editTotalInput).toHaveValue('12.345');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
 
     fireEvent.change(editTotalInput, { target: { value: '255,50' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: 'Save line' }),
+        screen.queryByRole('button', { name: 'Save' }),
       ).not.toBeInTheDocument(),
     );
 
-    // Delete line item.
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Olive oil' }));
+    // Undo keeps the original line; confirming removes it.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Olive oil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Item marked for deletion',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    expect(
+      await screen.findByText('Deletion was unavailable.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Olive oil');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+    expect(
+      screen.queryByText('Deletion was unavailable.'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
     await waitFor(() =>
       expect(screen.queryByText('Olive oil')).not.toBeInTheDocument(),
     );
@@ -659,6 +755,7 @@ describe('ReceiptDetailPage', () => {
 
     renderDetailPage(base.id);
 
+    await editDetails();
     await waitFor(() =>
       expect(screen.getByLabelText(/^Total/i)).toHaveValue('129.40'),
     );
@@ -681,7 +778,7 @@ describe('ReceiptDetailPage', () => {
     );
     expect(screen.getByLabelText('Store')).toHaveValue('Fresh Market');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(savedPayload).not.toBeNull());
     expect(savedPayload).toMatchObject({
@@ -713,10 +810,11 @@ describe('ReceiptDetailPage', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { level: 1, name: 'Home shopping' }),
+        screen.getByRole('heading', { level: 1, name: '₺129.40' }),
       ).toBeInTheDocument(),
     );
 
+    fireEvent.click(screen.getByLabelText('More receipt actions'));
     fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
     expect(
       screen.getByRole('dialog', { name: 'Reprocess receipt?' }),
@@ -728,11 +826,18 @@ describe('ReceiptDetailPage', () => {
       /Reprocessing queued/i,
     );
 
+    fireEvent.click(screen.getByLabelText('More receipt actions'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete receipt' }));
     expect(
-      screen.getByRole('dialog', { name: 'Delete receipt?' }),
+      screen.getByRole('dialog', { name: 'Delete this receipt?' }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    const keep = screen.getByRole('button', { name: 'Keep it' });
+    expect(keep).toHaveFocus();
+    fireEvent.click(keep);
+    expect(deleted).toBe(false);
+    fireEvent.click(screen.getByLabelText('More receipt actions'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete receipt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(deleted).toBe(true));
     await waitFor(() =>
