@@ -132,7 +132,7 @@ export function ReceiptDetailsForm({
       : formatMoney(
           normaliseDecimal(values[name]),
           values.currency,
-          'en-GB',
+          'en-US',
           '',
           'narrowSymbol',
         );

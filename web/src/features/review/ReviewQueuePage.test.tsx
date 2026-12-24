@@ -645,6 +645,56 @@ describe('ReviewQueuePage', () => {
     expect(resolved).toEqual(['second', 'third']);
   });
 
+  it('cannot resolve a flag twice while the queue is still refreshing', async () => {
+    const entry = makeEntry(
+      'first',
+      {
+        id: 'first',
+        receiptId: BASE_RECEIPT_SUMMARY.id,
+        lineItemId: null,
+        kind: 'low_confidence',
+        detail: { field: 'store', confidence: 0.68 },
+        resolvedAt: null,
+        resolution: null,
+        createdAt: '2026-11-02T16:05:31Z',
+      },
+      null,
+    );
+    let resolves = 0;
+    let finishRefresh = () => {};
+    const refresh = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    });
+    server.use(
+      http.get('/api/v1/review-flags', async () => {
+        if (resolves > 0) await refresh;
+        const items = resolves > 0 ? [] : [entry];
+        return HttpResponse.json({
+          items,
+          nextCursor: null,
+          totalOpen: items.length,
+        });
+      }),
+      http.post('/api/v1/review-flags/:flagId/resolve', () => {
+        resolves += 1;
+        return HttpResponse.json(mockReceipt);
+      }),
+    );
+    renderReviewPage(createAppQueryClient({ staleTime: 0 }));
+    await screen.findByText('1 of 1');
+    fireEvent.keyDown(document.body, { key: 'c' });
+    await waitFor(() => expect(resolves).toBe(1));
+    // Long enough for the answer to arrive; the queue is still on its way.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    fireEvent.keyDown(document.body, { key: 'c' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(resolves).toBe(1);
+    finishRefresh();
+    expect(
+      await screen.findByText('Review queue is clear'),
+    ).toBeInTheDocument();
+  });
+
   it('links a line without remembering a misread name', async () => {
     const flagId = '0193a1b2-0000-7000-8000-000000000921';
     let queue = [
