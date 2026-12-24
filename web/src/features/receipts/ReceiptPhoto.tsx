@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 
 interface ReceiptPhotoProps {
   receipt: Pick<Receipt, 'id' | 'title' | 'images'>;
-  mode: 'detail' | 'edit' | 'review';
+  mode: 'detail' | 'edit' | 'review' | 'compare';
 }
 
 /** Shows the stored receipt and opens its full-size view without changing the file. */
@@ -49,6 +49,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
     });
   }
 
+  const isPlain = mode === 'review' || mode === 'compare';
   const rotate = (
     <Button
       variant="secondary"
@@ -80,7 +81,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
 
   return (
     <section aria-label="Receipt image" className="min-w-0">
-      {mode !== 'review' ? (
+      {!isPlain ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -113,17 +114,17 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
         </button>
       ) : null}
       <div
-        className={`group relative overflow-hidden rounded-dialog bg-line/40 ${mode === 'detail' ? 'hidden lg:block lg:p-15' : mode === 'edit' ? 'hidden p-4 lg:block lg:px-17.5' : 'p-4 lg:px-17.5'}`}
+        className={`relative overflow-hidden rounded-dialog bg-line/40 ${mode === 'detail' ? 'hidden lg:block lg:p-15' : mode === 'edit' ? 'hidden p-4 lg:block lg:px-17.5' : 'p-4 lg:px-17.5'}`}
       >
         <div
-          className={`grid gap-4 *:min-h-0 ${mode === 'detail' ? 'h-170' : mode === 'review' ? 'h-67 lg:h-192' : 'h-72 lg:h-192'}`}
+          className={`grid gap-4 *:min-h-0 ${mode === 'detail' ? 'h-170' : mode === 'compare' ? 'h-67 lg:h-120' : mode === 'review' ? 'h-67 lg:h-192' : 'h-72 lg:h-192'}`}
         >
           {renderImages(false)}
         </div>
-        {mode === 'review' ? (
+        {isPlain ? (
           <button
             type="button"
-            className="absolute right-1 bottom-1 grid size-11 place-items-center text-title text-quiet lg:opacity-0 lg:focus:opacity-100 lg:group-hover:opacity-100"
+            className="absolute right-1 bottom-1 grid size-11 place-items-center text-title text-ink"
             aria-label="Zoom in"
             onClick={() => setOpen(true)}
           >
