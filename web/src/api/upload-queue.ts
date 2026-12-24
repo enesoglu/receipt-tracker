@@ -162,6 +162,8 @@ const PRUNE_OWNERLESS_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export class UploadQueue {
   private draining = false;
+  /** The item being sent right now, which a resume must leave alone. */
+  private sending: string | null = null;
   /**
    * The user whose items this queue works on, or null when nobody is
    * signed in: then nothing is listed, sent or enqueued.
@@ -293,6 +295,7 @@ export class UploadQueue {
   async resume(now = Date.now()): Promise<void> {
     for (const item of await this.store.list()) {
       if (this.owns(item)) {
+        if (item.id === this.sending) continue;
         if (item.state === 'uploading' || item.state === 'needs_signin') {
           await this.put({ ...item, state: 'pending', error: null });
         } else if (
@@ -337,6 +340,7 @@ export class UploadQueue {
         // drain stops instead of sending it.
         const item = firstPending(await this.list());
         if (!item) return;
+        this.sending = item.id;
         await this.put({ ...item, state: 'uploading', error: null });
         try {
           // A scanned item sends its warped scan as the file, with the
@@ -392,6 +396,7 @@ export class UploadQueue {
       }
     } finally {
       this.draining = false;
+      this.sending = null;
     }
   }
 

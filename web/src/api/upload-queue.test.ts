@@ -391,6 +391,29 @@ describe('upload queue', () => {
     expect(items[0]?.id).toBe('pending-1');
   });
 
+  it('resume leaves the photo that is being sent alone', async () => {
+    let finish = () => {};
+    const sender = vi.fn<UploadSender>(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ outcome: 'created', receiptId: 'rec-1', error: null });
+        }),
+    );
+    const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
+    const sent = queue.enqueue([photo('a.jpg')]);
+    await vi.waitFor(() => expect(sender).toHaveBeenCalledTimes(1));
+
+    await queue.resume();
+
+    expect((await queue.list())[0]?.state).toBe('uploading');
+    finish();
+    await sent;
+    expect((await queue.list())[0]?.state).toBe('done');
+    expect(sender).toHaveBeenCalledTimes(1);
+  });
+
   it('resume retries an interrupted upload and prunes day-old uploaded items', async () => {
     const day = 24 * 60 * 60 * 1000;
     const now = 1_000_000_000_000;

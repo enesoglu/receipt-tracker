@@ -46,8 +46,9 @@ function oldestFirst(items: readonly UploadItem[]): UploadItem[] {
  * invalidates the receipt caches once the queue lands new receipts. The
  * queue only ever shows and sends the signed-in user's items, so the
  * user id from `useMe` — already cached by AuthGate — is handed to the
- * queue as its owner before anything is resumed. The queue itself lives
- * in `api/` so the service worker can share it without React.
+ * queue as its owner before anything is resumed. The app shell retries
+ * when the connection returns. The queue itself lives in `api/` so the
+ * service worker can share it without React.
  */
 export function useUploadQueue(
   getQueue: () => Promise<UploadQueue> = getUploadQueue,
@@ -105,7 +106,6 @@ export function useUploadQueue(
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
-    let stopOnlineRetry: (() => void) | null = null;
     void getQueueRef.current().then((queue) => {
       if (!active) return;
       queueRef.current = queue;
@@ -122,14 +122,6 @@ export function useUploadQueue(
           });
         },
       });
-      // The browser reports connectivity is back: try the pending files
-      // again now instead of waiting for the next app open.
-      const handleOnline = () => {
-        void queue.resume();
-      };
-      window.addEventListener('online', handleOnline);
-      stopOnlineRetry = () =>
-        window.removeEventListener('online', handleOnline);
       // Resume-on-open: interrupted attempts are retried, photos uploaded
       // over a day ago are pruned, and whatever is pending is sent.
       void queue.resume().then(async () => {
@@ -148,7 +140,6 @@ export function useUploadQueue(
     return () => {
       active = false;
       unsubscribe?.();
-      stopOnlineRetry?.();
       queueRef.current = null;
     };
   }, [refresh]);

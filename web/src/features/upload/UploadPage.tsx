@@ -560,7 +560,7 @@ export function UploadPage() {
       {needsSignin ? (
         <ErrorState
           title="Sign in required"
-          message="Your session expired. Sign in again; queued photos resume when you return to this page."
+          message="Your session expired. Sign in again and the queued photos are sent."
         />
       ) : null}
 

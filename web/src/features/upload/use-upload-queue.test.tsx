@@ -130,28 +130,6 @@ describe('useUploadQueue', () => {
     expect(resumeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('retries pending uploads when connectivity returns', async () => {
-    const store = new MemoryUploadStore();
-    await store.put(seededItem({ id: 'waiting', state: 'pending' }));
-    const queue = new UploadQueue(store, reportingSender);
-    const resumeSpy = vi.spyOn(queue, 'resume');
-    const { Wrapper } = createWrapper();
-
-    const { result } = renderHook(
-      () => useUploadQueue(() => Promise.resolve(queue)),
-      { wrapper: Wrapper },
-    );
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(resumeSpy).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      window.dispatchEvent(new Event('online'));
-    });
-
-    // The mount resume plus the connectivity-triggered retry.
-    await waitFor(() => expect(resumeSpy).toHaveBeenCalledTimes(2));
-  });
-
   it('invalidates receipt caches when a new receipt lands', async () => {
     const store = new MemoryUploadStore();
     const queue = new UploadQueue(store, reportingSender);

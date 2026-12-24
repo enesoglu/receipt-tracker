@@ -624,7 +624,7 @@ describe('UploadPage', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Sign in required');
     expect(alert).toHaveTextContent(
-      'Your session expired. Sign in again; queued photos resume when you return to this page.',
+      'Your session expired. Sign in again and the queued photos are sent.',
     );
     expect(screen.getByText('signed-out.jpg')).toBeInTheDocument();
   });

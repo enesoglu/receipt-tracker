@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../api/client';
 import { createAppQueryClient } from '../../api/query-client';
 import { QueryProvider } from '../../api/QueryProvider';
+import { getUploadQueue } from '../../api/upload-queue';
 import { AppShell } from './AppShell';
 
 const sampleUser = {
@@ -82,6 +83,17 @@ describe('AppShell', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Open review items')).toHaveTextContent('4'),
     );
+  });
+
+  it('resumes waiting uploads on any page', async () => {
+    const queue = await getUploadQueue();
+    const setOwner = vi.spyOn(queue, 'setOwner');
+    const resume = vi.spyOn(queue, 'resume');
+
+    renderShell('/receipts');
+
+    await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+    expect(setOwner).toHaveBeenCalledWith(sampleUser.id);
   });
 
   it('toggles the mobile menu and signs out', async () => {
