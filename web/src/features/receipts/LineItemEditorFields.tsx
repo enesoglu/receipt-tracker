@@ -34,7 +34,7 @@ export function LineItemEditorFields({
       : formatMoney(
           normaliseDecimal(value),
           currency,
-          'en-GB',
+          'en-US',
           '',
           'narrowSymbol',
         );

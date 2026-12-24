@@ -11,7 +11,8 @@ import { FlagResolutionCard } from './FlagResolutionCard';
 /** Interactive queue to review and resolve open extraction and matching flags. */
 export function ReviewQueuePage() {
   const [params] = useSearchParams();
-  const flagsQuery = useReviewFlags();
+  // The largest page, so a link to one flag finds it in a long queue too.
+  const flagsQuery = useReviewFlags({ limit: 100 });
   const [selected, setSelected] = useState(() => ({
     id: params.get('flag'),
     index: 0,

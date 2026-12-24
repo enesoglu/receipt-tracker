@@ -123,7 +123,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   const [matchError, setMatchError] = useState<string | null>(null);
   const editingItem = receipt.lineItems.find((item) => item.id === editingId);
   const money = (value: string | null) =>
-    formatMoney(value, receipt.currency, 'en-GB', '—', 'narrowSymbol');
+    formatMoney(value, receipt.currency, 'en-US', '—', 'narrowSymbol');
 
   function startEdit(item: LineItem) {
     setAdding(false);
