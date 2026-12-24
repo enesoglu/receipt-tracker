@@ -7,6 +7,11 @@ SELECT * FROM receipts WHERE user_id = @user_id AND id = @receipt_id;
 -- name: ListReceiptLines :many
 SELECT * FROM line_items WHERE user_id = @user_id AND receipt_id = @receipt_id ORDER BY position;
 
+-- name: ListReceiptProducts :many
+SELECT * FROM products p
+WHERE p.user_id = @user_id AND EXISTS (
+ SELECT 1 FROM line_items l WHERE l.user_id = @user_id AND l.receipt_id = @receipt_id AND l.product_id = p.id);
+
 -- name: InsertReviewLine :one
 INSERT INTO line_items (id, user_id, receipt_id, position, raw_name, name, quantity, quantity_unit,
  unit_price, line_total, product_code, confidence, created_at, updated_at)

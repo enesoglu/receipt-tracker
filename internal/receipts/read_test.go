@@ -1,6 +1,7 @@
 package receipts
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -8,9 +9,12 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
+	"github.com/enesoglu/receipt-tracker/internal/db/dbtest"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/extract"
 	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
@@ -105,5 +109,61 @@ func TestCollectPage_OtherLoadErrorsFailThePage(t *testing.T) {
 	})
 	if !errors.Is(err, outage) || errors.Is(err, apperr.NotFound) {
 		t.Fatalf("collectPage error = %v, want the load error", err)
+	}
+}
+
+// countingDB counts the queries a read sends.
+type countingDB struct {
+	*pgxpool.Pool
+	queries int
+}
+
+func (db *countingDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	db.queries++
+	return db.Pool.Query(ctx, sql, args...)
+}
+
+func (db *countingDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	db.queries++
+	return db.Pool.QueryRow(ctx, sql, args...)
+}
+
+func TestGet_QueryCountDoesNotGrowWithTheLines(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	user := resolutionUser(t, q, "query-count@example.com")
+	db := &countingDB{Pool: pool}
+	service := New(db, func() time.Time { return now })
+	names := []string{"BREAD", "MILK", "SOAP", "BREAD", "OLIVES"}
+	counts := map[int]int{}
+	for _, size := range []int{1, len(names)} {
+		result := storeResult("Synthetic Market", "", .9)
+		for _, name := range names[:size] {
+			result.Lines = append(result.Lines, extract.Line{Name: extract.Field[string]{Value: name, Confidence: .9, Found: true}, Confidence: .9})
+		}
+		id := queuedReceipt(t, q, user, now)
+		if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+			t.Fatal(err)
+		}
+		db.queries = 0
+		d, err := service.Get(t.Context(), user, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts[size] = db.queries
+		var got []string
+		for _, l := range d.Lines {
+			if l.Product == nil {
+				t.Fatalf("line %q has no product", l.Item.Name)
+			}
+			got = append(got, l.Product.CanonicalName)
+		}
+		if diff := cmp.Diff(names[:size], got); diff != "" {
+			t.Errorf("products by line (-want +got):\n%s", diff)
+		}
+	}
+	if counts[1] != counts[len(names)] {
+		t.Errorf("queries = %d for one line and %d for %d lines, want the same", counts[1], counts[len(names)], len(names))
 	}
 }

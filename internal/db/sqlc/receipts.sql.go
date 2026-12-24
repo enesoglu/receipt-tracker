@@ -591,6 +591,47 @@ func (q *Queries) ListReceiptLines(ctx context.Context, arg ListReceiptLinesPara
 	return items, nil
 }
 
+const listReceiptProducts = `-- name: ListReceiptProducts :many
+SELECT id, user_id, canonical_name, category_id, size_value, size_unit, created_at, updated_at, price_basis FROM products p
+WHERE p.user_id = $1 AND EXISTS (
+ SELECT 1 FROM line_items l WHERE l.user_id = $1 AND l.receipt_id = $2 AND l.product_id = p.id)
+`
+
+type ListReceiptProductsParams struct {
+	UserID    uuid.UUID
+	ReceiptID uuid.UUID
+}
+
+func (q *Queries) ListReceiptProducts(ctx context.Context, arg ListReceiptProductsParams) ([]Product, error) {
+	rows, err := q.db.Query(ctx, listReceiptProducts, arg.UserID, arg.ReceiptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Product{}
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.CanonicalName,
+			&i.CategoryID,
+			&i.SizeValue,
+			&i.SizeUnit,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PriceBasis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReceiptSuggestions = `-- name: ListReceiptSuggestions :many
 SELECT s.id, s.user_id, s.receipt_id, s.line_item_id, s.raw_name, s.status, s.suggested_name, s.suggested_category_id, s.model, s.prompt_version, s.created_at, s.decided_at, c.name AS category_name
 FROM line_suggestions s

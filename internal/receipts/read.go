@@ -96,12 +96,22 @@ func loadDetail(ctx context.Context, q *sqlc.Queries, userID, receiptID uuid.UUI
 	if err != nil {
 		return Detail{}, err
 	}
+	// One query for all lines: a review page loads up to 50 receipts.
+	products, err := q.ListReceiptProducts(ctx, sqlc.ListReceiptProductsParams{UserID: userID, ReceiptID: receiptID})
+	if err != nil {
+		return Detail{}, err
+	}
+	byID := make(map[uuid.UUID]sqlc.Product, len(products))
+	for _, p := range products {
+		byID[p.ID] = p
+	}
 	for _, l := range lines {
 		line := Line{Item: l}
 		if l.ProductID.Valid {
-			product, err := q.GetReviewProduct(ctx, sqlc.GetReviewProductParams{UserID: userID, ProductID: l.ProductID.UUID})
-			if err != nil {
-				return Detail{}, err
+			product, found := byID[l.ProductID.UUID]
+			if !found {
+				// Merged away between the two queries.
+				return Detail{}, pgx.ErrNoRows
 			}
 			line.Product = &product
 		}
