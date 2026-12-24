@@ -3,7 +3,7 @@ import type { components } from '../../api/schema.gen';
 import { formatDateValue } from '../../components/ui/format';
 
 export const CHART_SERIES_COLORS = [
-  'var(--color-accent)',
+  'var(--color-accent-text)',
   'var(--color-success)',
   'var(--color-warning)',
   'var(--color-danger)',

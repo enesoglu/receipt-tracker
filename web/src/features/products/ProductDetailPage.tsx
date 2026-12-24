@@ -19,14 +19,16 @@ import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { formatQuantity } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
-import { Money } from '../../components/ui/Money';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
+import { useOutsidePress } from '../../components/ui/useOutsidePress';
 import { ProductEditForm } from './ProductEditForm';
 import { ProductPriceHistoryCard } from './ProductPriceHistoryCard';
+import './product-detail.css';
 
 type ProductCodeRow = components['schemas']['ProductCode'];
 
@@ -70,6 +72,13 @@ export function ProductDetailPage() {
   const categoriesQuery = useCategories({ limit: 100 });
   const mergeMutation = useMergeProducts(productId ?? '');
   const splitMutation = useSplitProduct(productId ?? '');
+  const [editOpen, setEditOpen] = useState(false);
+  useOutsidePress((pressed) => {
+    for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+      '.alias-menu[open]',
+    ))
+      if (!menu.contains(pressed)) menu.open = false;
+  });
 
   const [statusMessage, setStatusMessage] = useState<{
     productId: string;
@@ -132,7 +141,7 @@ export function ProductDetailPage() {
             action={
               <Link
                 to="/products"
-                className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
+                className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
               >
                 Back to products
               </Link>
@@ -185,22 +194,13 @@ export function ProductDetailPage() {
         : candidate.canonicalName,
     }));
 
-  const descriptionSummary = product.lastPurchase ? (
-    <>
-      {product.purchaseCount}{' '}
-      {product.purchaseCount === 1 ? 'purchase' : 'purchases'} · Last{' '}
-      <Money
-        value={product.lastPurchase.unitPrice}
-        currency={product.lastPurchase.currency}
-      />{' '}
-      {product.lastPurchase.store
-        ? `at ${product.lastPurchase.store.name} on `
-        : 'on '}
-      <DateText value={product.lastPurchase.purchasedOn} />
-    </>
-  ) : (
-    `${product.purchaseCount} ${product.purchaseCount === 1 ? 'purchase' : 'purchases'}`
-  );
+  const descriptionSummary = [
+    product.sizeValue &&
+      `${formatQuantity(product.sizeValue)} ${product.sizeUnit ?? ''}`.trim(),
+    product.category?.name,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   function toggleAliasSelection(aliasId: string, checked: boolean) {
     setSelectedAliasIds((prev) =>
@@ -288,31 +288,48 @@ export function ProductDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Product"
-        title={product.canonicalName}
-        description={`${product.purchaseCount} ${product.purchaseCount === 1 ? 'purchase' : 'purchases'} recorded in catalog`}
-        actions={
-          <>
-            <Link
-              to="/products"
-              className="inline-flex items-center justify-center rounded-control border border-border bg-surface px-3 py-1.5 text-small font-medium text-ink hover:border-border-strong hover:bg-surface-subtle"
-            >
-              All products
-            </Link>
+    <div className="product-detail flex min-w-0 flex-col gap-6">
+      <header className="relative">
+        <Link
+          to="/products"
+          className="inline-flex min-h-11 items-center gap-2 font-medium text-quiet hover:underline"
+        >
+          <span aria-hidden="true" className="text-heading">
+            ‹
+          </span>{' '}
+          Products
+        </Link>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="break-words text-title font-extrabold tracking-headline lg:text-brand">
+              {product.canonicalName}
+            </h1>
+            <p className="mt-2 text-quiet lg:text-nav">
+              {descriptionSummary ? `${descriptionSummary}. ` : ''}
+              <span className="hidden sm:inline">
+                Bought {product.purchaseCount}{' '}
+                {product.purchaseCount === 1 ? 'time' : 'times'}.
+              </span>
+            </p>
+          </div>
+          <div className="product-detail-actions flex shrink-0 items-center gap-4">
             <Button
               variant="secondary"
-              size="sm"
+              className="product-edit-action"
+              onClick={() => setEditOpen(true)}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="secondary"
+              className="product-merge-action sm:w-34.5"
               onClick={handleOpenMergeDialog}
             >
-              Merge another product…
+              Merge
             </Button>
-          </>
-        }
-      />
-
-      <p className="text-small text-muted">{descriptionSummary}</p>
+          </div>
+        </div>
+      </header>
 
       {activeStatus ? (
         <div
@@ -346,122 +363,181 @@ export function ProductDetailPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card
-          title="Product details"
-          description="Edit the canonical display name, category, and normalised package size."
-        >
-          <ProductEditForm
-            key={`${product.id}:${product.updatedAt}`}
-            product={product}
-            categoryOptions={categoryOptions}
-            onSaveNotice={(text) => {
-              setStatusMessage({ productId: product.id, text });
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Edit product"
+        footer={
+          <Button
+            variant="secondary"
+            className="product-mobile-merge"
+            onClick={() => {
+              setEditOpen(false);
+              handleOpenMergeDialog();
             }}
-          />
-        </Card>
-
-        <Card
-          title="Product codes"
-          description="Barcodes and store-specific SKUs linked to this product."
-        >
-          {product.codes.length === 0 ? (
-            <p className="text-small text-muted">
-              No product codes recorded for this product yet.
-            </p>
-          ) : (
-            <Table
-              caption="Linked product codes"
-              columns={codeColumns}
-              rows={product.codes}
-              rowKey={(row) => row.id}
-            />
-          )}
-        </Card>
-      </div>
-
-      <Card
-        title="Aliases"
-        description="Receipt spellings matched to this product. Tick aliases to split them off into a new product, or remove one that was read wrongly."
+          >
+            Merge another product
+          </Button>
+        }
       >
-        <div className="flex flex-col gap-5">
-          {product.aliases.length === 0 ? (
-            <p className="text-small text-muted">
-              No receipt aliases remain on this product.
-            </p>
-          ) : (
-            <>
-              <ul className="divide-y divide-border rounded-card border border-border">
-                {product.aliases.map((alias) => {
-                  const checked = aliasIdsSet.has(alias.id);
-                  return (
-                    <li
-                      key={alias.id}
-                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <Checkbox
-                        label={alias.rawName}
-                        description={`Normalised: ${alias.normalizedName}`}
-                        checked={checked}
-                        onChange={(event) => {
-                          toggleAliasSelection(alias.id, event.target.checked);
-                        }}
-                      />
-                      <div className="flex flex-wrap items-center gap-2 pl-6 sm:pl-0">
-                        <Badge variant="neutral">
-                          {alias.store?.name ?? 'Any store'}
-                        </Badge>
-                        <span className="text-caption font-mono tabular-nums text-muted">
-                          Seen {alias.seenCount}
-                        </span>
-                        <span className="text-caption text-muted">
-                          <DateText value={alias.lastSeenAt} />
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove alias ${alias.rawName}`}
-                          onClick={() => {
-                            setRemoveAliasError(null);
-                            setAliasToRemove(alias);
+        <ProductEditForm
+          key={`${product.id}:${product.updatedAt}`}
+          product={product}
+          categoryOptions={categoryOptions}
+          onSaveNotice={(text) => {
+            setStatusMessage({ productId: product.id, text });
+            setEditOpen(false);
+          }}
+        />
+      </Dialog>
+
+      <ProductPriceHistoryCard
+        productId={product.id}
+        lastPurchase={product.lastPurchase}
+        printedAs={
+          <section className="min-w-0">
+            <h2 className="mb-2 text-heading font-bold">Printed as</h2>
+            {product.aliases.length === 0 ? (
+              <p className="text-small text-muted">
+                No receipt aliases remain on this product.
+              </p>
+            ) : (
+              <>
+                <ul className="divide-y divide-line border-y border-line">
+                  {product.aliases.map((alias) => {
+                    const checked = aliasIdsSet.has(alias.id);
+                    return (
+                      <li
+                        key={alias.id}
+                        className="flex min-h-19 items-center justify-between gap-2 py-2"
+                      >
+                        <div className="min-w-0 break-words">
+                          <p className="font-semibold">{alias.rawName}</p>
+                          <p className="text-small text-quiet">
+                            {alias.store?.name ?? 'Any store'},{' '}
+                            {alias.seenCount === 1
+                              ? 'once'
+                              : `${alias.seenCount} times`}
+                          </p>
+                        </div>
+                        <details
+                          className="alias-menu relative"
+                          onBlur={(event) => {
+                            if (
+                              event.relatedTarget &&
+                              !event.currentTarget.contains(event.relatedTarget)
+                            ) {
+                              event.currentTarget.open = false;
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (
+                              event.key === 'Escape' &&
+                              event.currentTarget.open
+                            ) {
+                              event.preventDefault();
+                              event.currentTarget.open = false;
+                              event.currentTarget
+                                .querySelector('summary')
+                                ?.focus();
+                            }
                           }}
                         >
-                          Remove
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                          <summary
+                            aria-label={`Actions for ${alias.rawName}`}
+                            className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center text-heading text-quiet"
+                          >
+                            …
+                          </summary>
+                          <div className="absolute right-0 z-10 flex w-64 flex-col gap-2 rounded-control border-2 border-ink bg-paper p-3">
+                            <Checkbox
+                              label={`Select ${alias.rawName} for split`}
+                              description={`Normalised: ${alias.normalizedName}`}
+                              checked={checked}
+                              onChange={(event) => {
+                                toggleAliasSelection(
+                                  alias.id,
+                                  event.target.checked,
+                                );
+                              }}
+                            />
+                            <p className="text-small text-quiet">
+                              Last seen <DateText value={alias.lastSeenAt} />
+                            </p>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Remove alias ${alias.rawName}`}
+                              onClick={(event) => {
+                                const menu =
+                                  event.currentTarget.closest('details');
+                                if (menu) {
+                                  menu.querySelector('summary')?.focus();
+                                  menu.open = false;
+                                }
+                                setRemoveAliasError(null);
+                                setAliasToRemove(alias);
+                              }}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-              <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-subtle p-4 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <Input
-                    label="New product name"
-                    placeholder="Name for the split product"
-                    maxLength={200}
-                    value={splitName}
-                    onChange={(event) => {
-                      setSplitName(event.target.value);
-                    }}
-                  />
-                </div>
-                <Button
-                  variant="secondary"
-                  disabled={
-                    selectedAliases.length === 0 || splitName.trim() === ''
-                  }
-                  onClick={handleOpenSplitDialog}
-                >
-                  Split selected aliases…
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </Card>
-
-      <ProductPriceHistoryCard productId={product.id} />
+                {selectedAliases.length > 0 ? (
+                  <div className="flex flex-wrap items-end gap-3 py-3">
+                    <div className="flex-1">
+                      <Input
+                        label="New product name"
+                        placeholder="Name for the split product"
+                        maxLength={200}
+                        value={splitName}
+                        onChange={(event) => {
+                          setSplitName(event.target.value);
+                        }}
+                      />
+                    </div>
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        selectedAliases.length === 0 || splitName.trim() === ''
+                      }
+                      onClick={handleOpenSplitDialog}
+                    >
+                      Split selected aliases…
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+            <details>
+              <summary className="flex min-h-13 cursor-pointer list-none flex-wrap items-center justify-between gap-2 py-2">
+                <span>Codes</span>
+                <span className="min-w-0 break-all text-quiet">
+                  {product.codes[0]?.code ?? 'None'}
+                </span>
+              </summary>
+              {product.codes.length === 0 ? (
+                <p className="text-small text-quiet">
+                  No product codes recorded for this product yet.
+                </p>
+              ) : (
+                <Table
+                  className="product-reference-table"
+                  caption="Linked product codes"
+                  columns={codeColumns}
+                  rows={product.codes}
+                  rowKey={(row) => row.id}
+                />
+              )}
+            </details>
+          </section>
+        }
+      />
 
       <Dialog
         open={mergeDialogOpen}

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import {
   useCreateStore,
   useDeleteStore,
@@ -9,7 +10,6 @@ import {
   type Store,
 } from '../../api/stores';
 import { formatApiError, getErrorMessage } from '../../api/errors';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { DateText } from '../../components/ui/DateText';
@@ -21,6 +21,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Select, type SelectOption } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
+import { useOutsidePress } from '../../components/ui/useOutsidePress';
 
 const STORE_PAGE_LIMIT = 100;
 const MAX_STORE_NAME_LENGTH = 200;
@@ -57,6 +58,13 @@ export function StoresPage() {
   const deleteStore = useDeleteStore();
 
   const [newName, setNewName] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [actionsStoreId, setActionsStoreId] = useState<string | null>(null);
+  useOutsidePress((pressed) => {
+    // Another row's button switches the menu itself.
+    if (!pressed.parentElement?.closest('[data-store-menu]'))
+      setActionsStoreId(null);
+  });
   const [createFieldError, setCreateFieldError] = useState<string | null>(null);
   const [createSubmitError, setCreateSubmitError] = useState<string | null>(
     null,
@@ -112,6 +120,7 @@ export function StoresPage() {
     try {
       const created = await createStore.mutateAsync({ name: trimmed });
       setNewName('');
+      setCreateOpen(false);
       setCursorHistory([undefined]);
       setStatusMessage(`Store "${created.name}" created.`);
     } catch (error) {
@@ -215,27 +224,38 @@ export function StoresPage() {
     {
       key: 'name',
       header: 'Store',
-      cell: (row) => <span className="font-medium text-ink">{row.name}</span>,
+      cell: (row) => (
+        <>
+          <span className="block break-words text-nav font-bold">
+            {row.name}
+          </span>
+          {row.receiptCount === 0 ? (
+            <span className="text-small text-quiet">
+              Not used in a receipt yet
+            </span>
+          ) : null}
+        </>
+      ),
     },
     {
       key: 'receiptCount',
       header: 'Receipts',
       cell: (row) => (
-        <Badge
-          variant={row.receiptCount > 0 ? 'accent' : 'neutral'}
-          className="whitespace-nowrap"
-        >
-          {formatReceiptCount(row.receiptCount)}
-        </Badge>
+        <>
+          <span aria-hidden="true" className="tabular-nums">
+            {row.receiptCount}
+          </span>
+          <span className="sr-only">
+            {formatReceiptCount(row.receiptCount)}
+          </span>
+        </>
       ),
     },
     {
       key: 'vkn',
       header: 'Tax number',
       cell: (row) => (
-        <span
-          className={`font-mono tabular-nums ${row.vkn === null ? 'text-muted' : 'text-ink'}`}
-        >
+        <span className="break-all tabular-nums text-quiet">
           {row.vkn ?? 'Unknown'}
         </span>
       ),
@@ -245,66 +265,128 @@ export function StoresPage() {
       header: 'Actions',
       align: 'right',
       cell: (row) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-expanded={expandedStoreId === row.id}
-            aria-label={`Details for ${row.name}`}
-            onClick={() => {
-              setExpandedStoreId((prev) => (prev === row.id ? null : row.id));
+        <div
+          className="relative"
+          data-store-menu
+          onBlur={(event) => {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            ) {
+              setActionsStoreId((id) => (id === row.id ? null : id));
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && actionsStoreId === row.id) {
+              event.preventDefault();
+              setActionsStoreId(null);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}
+        >
+          <button
+            type="button"
+            aria-label={`Actions for ${row.name}`}
+            aria-expanded={actionsStoreId === row.id}
+            className="min-h-11 min-w-11 text-heading font-bold"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setActionsStoreId(actionsStoreId === row.id ? null : row.id);
             }}
           >
-            {expandedStoreId === row.id ? 'Hide details' : 'Details'}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Rename ${row.name}`}
-            onClick={() => openRenameDialog(row)}
-          >
-            Rename
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Merge into ${row.name}`}
-            onClick={() => openMergeDialog(row)}
-          >
-            Merge…
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            aria-label={`Delete ${row.name}`}
-            disabled={row.receiptCount > 0}
-            onClick={() => openDeleteDialog(row)}
-          >
-            Delete
-          </Button>
+            …
+          </button>
+          {actionsStoreId === row.id ? (
+            <div className="absolute right-0 z-10 flex w-60 flex-col rounded-control border-2 border-ink bg-paper p-2 text-left text-body">
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left hover:underline"
+                aria-label={`Rename ${row.name}`}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openRenameDialog(row);
+                }}
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left hover:underline"
+                aria-label={`Merge into ${row.name}`}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openMergeDialog(row);
+                }}
+              >
+                Merge with another
+              </button>
+              <Link
+                className="flex min-h-11 items-center px-3 hover:underline"
+                to={`/receipts?${new URLSearchParams({ storeId: row.id })}`}
+              >
+                Show receipts
+              </Link>
+              <Button
+                variant="ghost"
+                className="justify-start font-normal"
+                size="sm"
+                aria-expanded={expandedStoreId === row.id}
+                aria-label={`Details for ${row.name}`}
+                onClick={() => {
+                  setExpandedStoreId((prev) =>
+                    prev === row.id ? null : row.id,
+                  );
+                  setActionsStoreId(null);
+                }}
+              >
+                {expandedStoreId === row.id ? 'Hide details' : 'Details'}
+              </Button>
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left text-error hover:underline disabled:opacity-50"
+                aria-label={`Delete ${row.name}`}
+                disabled={row.receiptCount > 0}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openDeleteDialog(row);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          ) : null}
         </div>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8 lg:pt-4">
       <PageHeader
-        eyebrow="Organization"
+        display
         title="Stores"
-        description="Create, rename, merge, and remove the shops your receipts name — one store per chain, branches stay on the receipt."
+        actions={
+          <Button
+            variant="secondary"
+            className="lg:w-37.5"
+            onClick={() => setCreateOpen(true)}
+          >
+            Add store
+          </Button>
+        }
       />
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-card border border-success/30 bg-success-soft px-4 py-3 text-small font-medium text-success"
-        >
+        <div role="status" className="text-small font-medium text-ink">
           {statusMessage}
         </div>
       ) : null}
 
-      <Card
+      <Dialog
+        open={createOpen}
+        onClose={() => {
+          if (!createStore.isPending) setCreateOpen(false);
+        }}
         title="Add store"
         description="Store names are unique (case-insensitive) and up to 200 characters. The seller tax number is machine-assigned."
       >
@@ -346,10 +428,10 @@ export function StoresPage() {
             </Button>
           </div>
         </form>
-      </Card>
+      </Dialog>
 
       {storesQuery.isPending ? (
-        <div className="flex items-center justify-center rounded-card border border-border bg-surface p-10">
+        <div className="flex items-center justify-center py-10">
           <Spinner showLabel label="Loading stores…" />
         </div>
       ) : storesQuery.isError ? (
@@ -368,6 +450,7 @@ export function StoresPage() {
       ) : (
         <section aria-label="Store list" className="flex flex-col gap-4">
           <Table
+            className="overflow-x-visible border-t-0 [&_td]:h-20 [&_td]:px-1 [&_th]:px-1 sm:[&_td]:text-body sm:[&_td]:px-0 sm:[&_th]:px-0"
             caption="Stores ordered by name"
             columns={columns}
             rows={stores}

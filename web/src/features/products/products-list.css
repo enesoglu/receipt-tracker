@@ -1,0 +1,5 @@
+@media (width >= 64rem) {
+  .product-columns {
+    grid-template-columns: 36.6% 20.1% 9.45% minmax(0, 1fr);
+  }
+}

@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { components } from '../../api/schema.gen';
 import { mockUser, resetMockState, setMockAuthMode } from '../../mocks/data';
 import { server } from '../../mocks/server';
+import { ThemeDot } from '../shell/ThemeDot';
 import { SettingsPage } from './SettingsPage';
 
 function makeTestQueryClient(): QueryClient {
@@ -29,6 +30,7 @@ function renderSettingsPage() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/settings']}>
+        <ThemeDot />
         <SettingsPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -55,18 +57,27 @@ describe('SettingsPage', () => {
   it('applies appearance choices immediately and remembers them in the browser', async () => {
     renderSettingsPage();
 
-    const theme = screen.getByRole('combobox', { name: 'Theme' });
-    expect(theme).toHaveValue('system');
+    expect(screen.getByRole('radio', { name: 'Device' })).toBeChecked();
 
-    for (const choice of ['dark', 'light', 'system']) {
-      fireEvent.change(theme, { target: { value: choice } });
+    for (const [label, choice] of [
+      ['Dark', 'dark'],
+      ['Light', 'light'],
+      ['Device', 'system'],
+    ]) {
+      const radio = screen.getByRole('radio', { name: label });
+      fireEvent.click(radio);
 
-      expect(theme).toHaveValue(choice);
+      await waitFor(() => expect(radio).toBeChecked());
       expect(document.documentElement.dataset.theme).toBe(choice);
       expect(localStorage.getItem('receipt-tracker-theme')).toBe(choice);
     }
 
-    await screen.findByText('Azure Document Intelligence');
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle theme' }));
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked(),
+    );
+    expect(localStorage.getItem('receipt-tracker-theme')).toBe('dark');
   });
 
   it('renders loading and error retry recovery for settings, usage, and storage', async () => {
@@ -136,8 +147,8 @@ describe('SettingsPage', () => {
       fireEvent.click(button);
     }
 
-    expect(await screen.findByLabelText('Default currency')).toHaveValue('TRY');
-    expect(screen.getByText('137 / 500 pages used')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Currency')).toHaveValue('TRY');
+    expect(screen.getByText('137 of 500 pages used')).toBeInTheDocument();
     expect(screen.getAllByText('Connected').length).toBeGreaterThanOrEqual(1);
     expect(await screen.findByText('Online')).toBeInTheDocument();
   });
@@ -161,9 +172,7 @@ describe('SettingsPage', () => {
 
     renderSettingsPage();
 
-    const toggle = await screen.findByLabelText(
-      'Suggest line names and categories',
-    );
+    const toggle = await screen.findByLabelText('Suggest names and categories');
     expect(toggle).toBeChecked();
     expect(await screen.findByText('Online')).toBeInTheDocument();
 
@@ -204,9 +213,7 @@ describe('SettingsPage', () => {
     expect(
       screen.getByText(/this instance has no suggestion endpoint configured/i),
     ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Suggest line names and categories'),
-    ).toBeChecked();
+    expect(screen.getByLabelText('Suggest names and categories')).toBeChecked();
 
     unmount();
     server.resetHandlers();
@@ -257,9 +264,7 @@ describe('SettingsPage', () => {
 
     renderSettingsPage();
 
-    const toggle = await screen.findByLabelText(
-      'Suggest line names and categories',
-    );
+    const toggle = await screen.findByLabelText('Suggest names and categories');
     expect(toggle).not.toBeChecked();
     expect(await screen.findByText('Off')).toBeInTheDocument();
     expect(
@@ -272,7 +277,7 @@ describe('SettingsPage', () => {
       await screen.findByRole('heading', { name: 'Could not save settings' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByLabelText('Suggest line names and categories'),
+      screen.getByLabelText('Suggest names and categories'),
     ).not.toBeChecked();
 
     await waitFor(() => expect(statusCalls).toBe(0));
@@ -281,8 +286,8 @@ describe('SettingsPage', () => {
   it('validates and saves default currency and default receipt title', async () => {
     renderSettingsPage();
 
-    const currencyInput = await screen.findByLabelText('Default currency');
-    const titleInput = screen.getByLabelText('Default receipt title');
+    const currencyInput = await screen.findByLabelText('Currency');
+    const titleInput = screen.getByLabelText('Note');
     expect(currencyInput).toHaveValue('TRY');
     expect(titleInput).toHaveValue('Home shopping');
 
@@ -306,10 +311,8 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByText('Receipt defaults saved.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Default currency')).toHaveValue('EUR');
-    expect(screen.getByLabelText('Default receipt title')).toHaveValue(
-      'Weekly groceries',
-    );
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR');
+    expect(screen.getByLabelText('Note')).toHaveValue('Weekly groceries');
   });
 
   it('shows monthly extraction quota and exhausted-quota alert when usage reaches limit', async () => {
@@ -327,7 +330,9 @@ describe('SettingsPage', () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText('500 / 500 pages used')).toBeInTheDocument();
+    expect(
+      await screen.findByText('500 of 500 pages used'),
+    ).toBeInTheDocument();
     expect(screen.getByText('0 pages remaining')).toBeInTheDocument();
     expect(
       screen.getByText(/Monthly page quota is exhausted\./i),
@@ -336,8 +341,8 @@ describe('SettingsPage', () => {
     const progress = screen.getByRole('progressbar', {
       name: 'Monthly extraction usage',
     });
-    expect(progress).toHaveAttribute('aria-valuenow', '500');
-    expect(progress).toHaveAttribute('aria-valuemax', '500');
+    expect(progress).toHaveAttribute('value', '500');
+    expect(progress).toHaveAttribute('max', '500');
   });
 
   it('supports connected Drive status and disconnecting through confirmation dialog', async () => {
@@ -346,6 +351,7 @@ describe('SettingsPage', () => {
     expect(
       await screen.findByRole('button', { name: 'Disconnect' }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Storage details'));
     const connectLink = screen.getByRole('link', {
       name: 'Connect Google Drive',
     });
