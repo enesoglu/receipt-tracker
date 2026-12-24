@@ -226,8 +226,7 @@ per receipt later without a schema change.
    derived server-side into a `chain` object on the `Receipt` response:
    `belgeno` prefers the invoice number and falls back to the canonical
    ETTN, `tarih` is `DD-MM-YYYY`, and `tutar` passes the canonical total
-   string through unchanged. The portal endpoint and verification flag stay
-   server-side; the client opens only the landing page and copies values —
+   string through unchanged. The client opens only the landing page and copies values —
    no automated lookup, captcha solving, or client money/date formatting.
 
    **Store resolution.** The printed store name and the seller VKN
