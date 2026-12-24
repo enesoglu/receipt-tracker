@@ -27,6 +27,7 @@ import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
 import { ReceiptThumbnail } from './ReceiptThumbnail';
 import {
+  formatByteSize,
   MAX_BATCH_FILES,
   UPLOAD_FILE_ACCEPT,
   validateUploadFile,
@@ -48,6 +49,7 @@ const ScannerOverlay = lazy(() =>
 interface UploadRow {
   key: string;
   fileName: string;
+  sizeBytes: number | undefined;
   label: string;
   variant: BadgeVariant;
   detail: string | null;
@@ -61,6 +63,7 @@ interface UploadRow {
 interface RejectedFile {
   localId: string;
   fileName: string;
+  sizeBytes?: number;
   errorMessage: string;
 }
 
@@ -72,12 +75,13 @@ function percentOf(progress: UploadProgress | undefined): number | null {
 /** Merges one queued item with its server-side pipeline stage. */
 function describeQueueItem(
   item: UploadItem,
-  stages: ReadonlyMap<string, PipelineItem>,
+  stages: ReadonlyMap<string, PipelineItem | null>,
   progress: ReadonlyMap<string, UploadProgress>,
 ): UploadRow {
   const base = {
     key: item.id,
     fileName: item.fileName,
+    sizeBytes: item.sizeBytes,
   };
   if (item.state === 'uploading') {
     const sent = progress.get(item.id);
@@ -143,13 +147,24 @@ function describeQueueItem(
     };
   }
   const stage = item.receiptId ? stages.get(item.receiptId) : undefined;
-  switch (stage?.stage ?? 'queued') {
+  if (!stage) {
+    return {
+      ...base,
+      label: stage === null ? 'Deleted' : 'Uploaded',
+      variant: 'neutral',
+      detail: null,
+      percent: null,
+      receiptId: null,
+      linkLabel: null,
+    };
+  }
+  switch (stage.stage) {
     case 'queued':
       return {
         ...base,
         label: 'Queued',
         variant: 'neutral',
-        detail: stage?.queuePosition
+        detail: stage.queuePosition
           ? `Position ${stage.queuePosition} in the extraction queue.`
           : 'Waiting for extraction.',
         percent: null,
@@ -211,7 +226,7 @@ function describeQueueItem(
         ...base,
         label: 'Failed',
         variant: 'danger',
-        detail: stage?.failureReason ?? 'Extraction failed.',
+        detail: stage.failureReason ?? 'Extraction failed.',
         percent: null,
         receiptId: item.receiptId,
         linkLabel: null,
@@ -304,12 +319,16 @@ export function UploadPage({
   );
 
   const stageById = useMemo(() => {
-    const map = new Map<string, PipelineItem>();
-    for (const entry of pipelineQuery.data?.items ?? []) {
-      map.set(entry.receiptId, entry);
+    const map = new Map<string, PipelineItem | null>();
+    if (pipelineQuery.data) {
+      // Only a requested ID omitted from a response is known to be gone.
+      for (const id of trackedIds) map.set(id, null);
+      for (const entry of pipelineQuery.data.items) {
+        map.set(entry.receiptId, entry);
+      }
     }
     return map;
-  }, [pipelineQuery.data]);
+  }, [pipelineQuery.data, trackedIds]);
 
   const stagesActive = useMemo(
     () => !pipelineQuery.isError && hasUnsettledStages(pipelineQuery.data),
@@ -352,6 +371,7 @@ export function UploadPage({
         rejected.push({
           localId: `rejected-${nextLocalSeqRef.current++}`,
           fileName: file.name,
+          sizeBytes: file.size,
           errorMessage,
         });
       } else {
@@ -425,12 +445,17 @@ export function UploadPage({
     }
 
     const usage = usageQuery.data;
+    const pagesLeft = Math.max(0, usage.pagesLimit - usage.pagesUsed);
     return (
       <div className="text-small text-quiet">
         <p>
+          {pagesLeft} {pagesLeft === 1 ? 'page' : 'pages'} left this month
+        </p>
+        <p>
           {usage.pagesUsed} of {usage.pagesLimit} pages used this month
         </p>
-        {usage.pagesUsed >= usage.pagesLimit ? (
+        <p>{usage.provider === 'fake' ? 'Fake extractor' : 'Azure OCR'}</p>
+        {pagesLeft === 0 ? (
           <p>Quota reached. New uploads wait until next month.</p>
         ) : null}
       </div>
@@ -440,6 +465,7 @@ export function UploadPage({
   const rejectedRows: UploadRow[] = rejectedFiles.map((entry) => ({
     key: entry.localId,
     fileName: entry.fileName,
+    sizeBytes: entry.sizeBytes,
     label: 'Failed',
     variant: 'danger',
     detail: entry.errorMessage,
@@ -518,6 +544,8 @@ export function UploadPage({
         ) : null}
       </header>
 
+      <div className="upload-usage">{renderUsage()}</div>
+
       <div
         role="region"
         aria-label="Receipt photo drop area"
@@ -566,6 +594,10 @@ export function UploadPage({
           </Button>
         </div>
       </div>
+      <p className="text-small text-quiet lg:mt-3">
+        Photos are stored on this device before sending, so an interrupted
+        upload continues where it left off.
+      </p>
 
       {batchLimitError ? (
         <ErrorState title="Selection size limit" message={batchLimitError} />
@@ -602,9 +634,16 @@ export function UploadPage({
                 <>
                   <ReceiptThumbnail />
                   <div className="min-w-0">
-                    <p className="wrap-break-word font-bold lg:text-nav lg:font-semibold">
-                      {row.fileName}
-                    </p>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <p className="min-w-0 wrap-break-word font-bold lg:text-nav lg:font-semibold">
+                        {row.fileName}
+                      </p>
+                      {row.sizeBytes !== undefined ? (
+                        <span className="text-small text-quiet tabular-nums">
+                          {formatByteSize(row.sizeBytes)}
+                        </span>
+                      ) : null}
+                    </div>
                     {row.detail ? (
                       <p
                         className={`text-small ${row.variant === 'danger' ? 'text-error' : 'text-quiet'}`}
@@ -693,14 +732,11 @@ export function UploadPage({
         <p className="upload-queue text-quiet">No files uploaded yet</p>
       ) : null}
 
-      {!showFirstReceipt ? (
+      {canClear ? (
         <footer className="upload-usage">
-          {renderUsage()}
-          {canClear ? (
-            <Button variant="ghost" size="sm" onClick={handleClearSettled}>
-              Clear list
-            </Button>
-          ) : null}
+          <Button variant="ghost" size="sm" onClick={handleClearSettled}>
+            Clear list
+          </Button>
         </footer>
       ) : null}
 
