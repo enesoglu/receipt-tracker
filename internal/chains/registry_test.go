@@ -92,16 +92,16 @@ func TestAll_DemonstratedAndInspectedPortals(t *testing.T) {
 		all[chain.ID] = chain
 	}
 	bim := all["bim"].EArchive
-	if !bim.Verified || bim.Captcha != CaptchaNone || bim.Endpoint == "" || len(bim.Fields) != 3 {
+	if bim.Captcha != CaptchaNone || len(bim.Fields) != 3 {
 		t.Errorf("BİM portal = %+v, want the demonstrated lookup with three fields and no captcha", bim)
 	}
 	a101 := all["a101"].EArchive
-	if a101.Verified || a101.Captcha != CaptchaTurnstile || a101.Endpoint == "" || len(a101.Fields) != 4 {
+	if a101.Captcha != CaptchaTurnstile || len(a101.Fields) != 4 {
 		t.Errorf("A101 portal = %+v, want the inspected Turnstile-guarded form with four fields", a101)
 	}
 	for _, id := range []string{"sok", "migros"} {
 		portal := all[id].EArchive
-		if portal.Verified || portal.Captcha != CaptchaImage || portal.Endpoint != "" || len(portal.Fields) != 0 {
+		if portal.Captcha != CaptchaImage || len(portal.Fields) != 0 {
 			t.Errorf("%s portal = %+v, want an image-captcha landing page with no recorded fields", id, portal)
 		}
 	}

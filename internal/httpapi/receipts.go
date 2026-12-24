@@ -328,9 +328,8 @@ func chainResponse(r sqlc.Receipt) *ReceiptChain {
 	return chainLookup(r, chain)
 }
 
-// chainLookup builds the panel data from a resolved chain. Endpoint and
-// Verified stay server-side: the client only opens the portal and copies
-// values, it never POSTs or shows a verification badge.
+// chainLookup builds the panel data from a resolved chain. The client only
+// opens the portal and copies values.
 func chainLookup(r sqlc.Receipt, chain chains.Chain) *ReceiptChain {
 	eArchive := chain.EArchive
 	fields := make([]ReceiptChainField, 0, len(eArchive.Fields))

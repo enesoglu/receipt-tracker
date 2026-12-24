@@ -10,10 +10,6 @@
 // never anything from a particular person's receipt.
 package chains
 
-// Version is the content revision of the registry. Bump it whenever an
-// entry changes, so logs and tests can tell seed generations apart.
-const Version = 1
-
 // CaptchaKind names the challenge a portal puts in front of a lookup.
 type CaptchaKind string
 
@@ -25,24 +21,18 @@ const (
 )
 
 // LookupField is one wire field of a portal lookup: the name the form POST
-// carries, what the user enters into it, and the format the portal expects
-// on the wire.
+// carries and what the user enters into it.
 type LookupField struct {
 	Name        string
 	Description string
-	Format      string
 }
 
 // EArchive is what is known about one chain's e-archive invoice portal.
-// Endpoint and Fields are empty when only the landing page was observed.
-// Verified is true only when a full lookup was demonstrated, never for a
-// wire format merely read out of the portal's own page code.
+// Fields is empty when only the landing page was observed.
 type EArchive struct {
 	PortalURL string
-	Endpoint  string
 	Fields    []LookupField
 	Captcha   CaptchaKind
-	Verified  bool
 }
 
 // Chain is one retail chain. VKNs are the seller tax numbers printed on
@@ -71,17 +61,15 @@ func All() []Chain {
 			Keywords: []string{"a 101"},
 			EArchive: &EArchive{
 				PortalURL: "https://fatura.a101.com.tr/",
-				Endpoint:  "Viewer/FaturaGetir",
 				Fields: []LookupField{
-					{Name: "belgeno", Description: "Document number, ETTN or invoice number", Format: "printed"},
-					{Name: "tarih", Description: "Invoice date", Format: "DD-MM-YYYY"},
-					{Name: "tutar", Description: "Total paid", Format: "decimal, dot separator"},
-					{Name: "recaptcha", Description: "Cloudflare Turnstile token", Format: "token"},
+					{Name: "belgeno", Description: "Document number, ETTN or invoice number"},
+					{Name: "tarih", Description: "Invoice date"},
+					{Name: "tutar", Description: "Total paid"},
+					{Name: "recaptcha", Description: "Cloudflare Turnstile token"},
 				},
 				Captcha: CaptchaTurnstile,
 				// Static inspection of the page code only: the probe stopped
 				// at the challenge and no lookup was submitted.
-				Verified: false,
 			},
 		},
 		{
@@ -91,15 +79,13 @@ func All() []Chain {
 			Keywords: []string{"bim"},
 			EArchive: &EArchive{
 				PortalURL: "https://arsiv.bim.com.tr/",
-				Endpoint:  "Viewer/FaturaGetir",
 				Fields: []LookupField{
-					{Name: "belgeno", Description: "Invoice number, ETTN or barcode/reference", Format: "printed"},
-					{Name: "tarih", Description: "Invoice date", Format: "DD-MM-YYYY"},
-					{Name: "tutar", Description: "Total paid", Format: "decimal, comma replaced by a dot"},
+					{Name: "belgeno", Description: "Invoice number, ETTN or barcode/reference"},
+					{Name: "tarih", Description: "Invoice date"},
+					{Name: "tutar", Description: "Total paid"},
 				},
 				Captcha: CaptchaNone,
 				// A full lookup was demonstrated against a real invoice.
-				Verified: true,
 			},
 		},
 		{
@@ -109,7 +95,6 @@ func All() []Chain {
 			EArchive: &EArchive{
 				PortalURL: "https://earsiv.sokmarket.com.tr/",
 				Captcha:   CaptchaImage,
-				Verified:  false,
 			},
 		},
 		{
@@ -119,7 +104,6 @@ func All() []Chain {
 			EArchive: &EArchive{
 				PortalURL: "https://earsiv.migros.com.tr/",
 				Captcha:   CaptchaImage,
-				Verified:  false,
 			},
 		},
 	}
