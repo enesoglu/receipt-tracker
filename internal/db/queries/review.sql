@@ -40,3 +40,8 @@ INSERT INTO match_rejections (user_id,product_id,normalized_name,store_id,create
 SELECT @user_id,p.id,@normalized_name,sqlc.narg(store_id)::uuid,@now
 FROM products p WHERE p.user_id = @user_id AND p.id = @product_id
 ON CONFLICT (product_id,normalized_name,store_id) DO NOTHING;
+
+-- Matching skips a rejected name at every store, so all stores are cleared.
+-- name: ForgetReviewRejections :exec
+DELETE FROM match_rejections
+WHERE user_id = @user_id AND product_id = @product_id AND normalized_name = @normalized_name;

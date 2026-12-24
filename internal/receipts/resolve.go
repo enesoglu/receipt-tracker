@@ -296,6 +296,12 @@ func (s *Service) resolveProduct(ctx context.Context, q *unit, userID uuid.UUID,
 	if err := learn(ctx, q, userID, before.Receipt.StoreID, productID, line); err != nil {
 		return err
 	}
+	if r.Action == "same_product" && !r.SkipName {
+		// The answer overrules an earlier "different product" for this name.
+		if err := q.ForgetReviewRejections(ctx, sqlc.ForgetReviewRejectionsParams{UserID: userID, ProductID: productID, NormalizedName: matching.Normalize(line.Name).Key}); err != nil {
+			return err
+		}
+	}
 	method := "user"
 	return q.SetLineMatch(ctx, sqlc.SetLineMatchParams{UserID: userID, LineID: line.ID, ProductID: uuid.NullUUID{UUID: productID, Valid: true}, MatchStatus: "confirmed", MatchMethod: &method, Now: s.now().UTC()})
 }
