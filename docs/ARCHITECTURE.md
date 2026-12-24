@@ -571,7 +571,9 @@ availability not guaranteed.
 saves the lines, when it saved at least one eligible line and the user has
 not switched suggestions off (`user_settings.llm_suggestions_enabled`,
 default on; the feature is off for everyone while `LLM_BASE_URL` is
-unset). The job sends the store name when present, the user's real
+unset). The job checks the switch again when it runs and before it re-arms,
+so switching suggestions off also stops the jobs already waiting. The job
+sends the store name when present, the user's real
 category names and the numbered raw line texts — nothing else — and stores
 one `pending` `line_suggestions` row per line, recording the model and the
 prompt version. It never writes products, aliases or line items, and it

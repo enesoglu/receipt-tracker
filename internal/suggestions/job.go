@@ -62,11 +62,16 @@ func NewJob(db database, suggester Suggester, model string, callBudget time.Dura
 // Handle asks the model about the receipt's eligible lines and stores
 // the validated answers. Each chunk is stored in its own transaction, so
 // a later failure keeps what earlier chunks already wrote, and the next
-// run regenerates only the lines still missing an answer.
+// run regenerates only the lines still missing an answer. Nothing is sent
+// for a user who has switched suggestions off.
 func (j *Job) Handle(ctx context.Context, job jobs.Job) error {
 	var payload jobs.SuggestLines
 	if err := json.Unmarshal(job.Payload, &payload); err != nil {
 		return jobs.Permanent(fmt.Errorf("decode suggest_lines payload: %w", err))
+	}
+	// The user may have switched suggestions off while the job waited.
+	if enabled, err := j.enabled(ctx, payload.UserID); err != nil || !enabled {
+		return err
 	}
 	lines, err := j.queries.ListSuggestibleLines(ctx, sqlc.ListSuggestibleLinesParams{UserID: payload.UserID, ReceiptID: payload.ReceiptID})
 	if err != nil {
@@ -103,6 +108,20 @@ func (j *Job) Handle(ctx context.Context, job jobs.Job) error {
 	}
 	j.logger.Info("line suggestions generated", "user_id", payload.UserID, "receipt_id", payload.ReceiptID, "lines", stored)
 	return nil
+}
+
+// enabled reports whether the user has suggestions switched on. Unlike
+// [SettingsEnroller] it returns a read failure, so the job is retried
+// instead of being dropped.
+func (j *Job) enabled(ctx context.Context, userID uuid.UUID) (bool, error) {
+	settings, err := j.queries.GetOwnedSettings(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load suggestion setting: %w", err)
+	}
+	return settings.LlmSuggestionsEnabled, nil
 }
 
 // suggestChunk runs one call for one chunk of lines and stores its
@@ -173,6 +192,9 @@ func (j *Job) GiveUp(ctx context.Context, job jobs.Job, _ string) error {
 	if err := json.Unmarshal(job.Payload, &payload); err != nil {
 		// Nothing can be re-armed for a payload Handle already refused.
 		return nil //nolint:nilerr // The payload was already refused by Handle.
+	}
+	if enabled, err := j.enabled(ctx, payload.UserID); err != nil || !enabled {
+		return err
 	}
 	lines, err := j.queries.ListSuggestibleLines(ctx, sqlc.ListSuggestibleLinesParams{UserID: payload.UserID, ReceiptID: payload.ReceiptID})
 	if err != nil {

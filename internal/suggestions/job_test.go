@@ -377,6 +377,29 @@ func TestJob_RefusedFailsAndArmsOneSuccessor(t *testing.T) {
 	}
 }
 
+func TestJob_SwitchedOffWhileWaitingSendsNothing(t *testing.T) {
+	pool, q, user, receipt, clock := newJobFixture(t)
+	insertLine(t, q, user, receipt, 0, "SYNTH MILK 1L")
+	if _, err := q.UpdateOwnedSettings(t.Context(), sqlc.UpdateOwnedSettingsParams{UserID: user, DefaultCurrency: "TRY", DefaultReceiptTitle: "Receipt", LlmSuggestionsEnabled: false, Now: clock()}); err != nil {
+		t.Fatal(err)
+	}
+	suggester := &fakeSuggester{suggest: answerBare}
+	job := NewJob(pool, suggester, "test-model", time.Hour, discardLogger(), clock)
+	waiting := jobs.Job{ID: uuid.New(), Kind: jobs.KindSuggestLines, Payload: suggestPayload(t, user, receipt), Attempt: jobs.MaxAttempts}
+	if err := job.Handle(t.Context(), waiting); err != nil {
+		t.Fatal(err)
+	}
+	if suggester.calls != 0 {
+		t.Errorf("calls = %d, want none: the user switched suggestions off", suggester.calls)
+	}
+	if err := job.GiveUp(t.Context(), waiting, "suggestion endpoint is unreachable"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, "SELECT count(*) FROM jobs WHERE kind = 'suggest_lines'"); n != 0 {
+		t.Errorf("successor jobs = %d, want none: the user switched suggestions off", n)
+	}
+}
+
 func TestJob_GiveUpWithoutEligibleLinesArmsNoSuccessor(t *testing.T) {
 	pool, _, user, receipt, clock := newJobFixture(t)
 	job := NewJob(pool, &fakeSuggester{suggest: answerAll}, "test-model", time.Hour, discardLogger(), clock)
