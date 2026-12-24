@@ -129,7 +129,7 @@ export function ProductCandidateChooser({
   return (
     <form onSubmit={handleFormSubmit} className="flex flex-col gap-4">
       {flag.kind === 'code_conflict' ? (
-        <p className="text-small text-quiet">
+        <p className="text-small text-pretty text-quiet wrap-anywhere">
           Code <strong>{flag.detail.code}</strong> belongs to one product while
           the printed item name matches another. Choose which product this line
           represents.
@@ -155,17 +155,15 @@ export function ProductCandidateChooser({
                 onChange={() => setSelectedKey(key)}
                 className="size-6 shrink-0 accent-accent-text"
               />
-              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-nav font-semibold text-ink">
-                    {candidate.canonicalName}
-                  </span>
-                  <span className="text-small text-quiet">
-                    {roleLabel ? `${roleLabel} · ` : ''}
-                    {scorePercent}% similar
-                    {sizeLabel ? ` · Size ${sizeLabel}` : ''}
-                  </span>
-                </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
+                <span className="text-nav font-semibold text-ink">
+                  {candidate.canonicalName}
+                </span>
+                <span className="text-small text-quiet">
+                  {roleLabel ? `${roleLabel} · ` : ''}
+                  {scorePercent}% similar
+                  {sizeLabel ? ` · Size ${sizeLabel}` : ''}
+                </span>
               </div>
             </label>
           );
@@ -210,7 +208,11 @@ export function ProductCandidateChooser({
         </div>
       )}
 
-      <p role="status" aria-live="polite" className="text-small text-quiet">
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-small text-pretty text-quiet wrap-anywhere"
+      >
         {previewText}
       </p>
 

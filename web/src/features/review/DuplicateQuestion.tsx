@@ -19,7 +19,7 @@ export function DuplicateQuestion({
         >
           Keep both receipts
         </Button>
-        <p className="min-w-0 text-quiet">
+        <p className="min-w-0 text-pretty text-quiet">
           To delete one, open it and choose Delete in its menu.
         </p>
       </div>
