@@ -167,6 +167,38 @@ func (q *Queries) InsertReviewFlag(ctx context.Context, arg InsertReviewFlagPara
 	return err
 }
 
+const listReceiptsFlaggedAsDuplicateOf = `-- name: ListReceiptsFlaggedAsDuplicateOf :many
+SELECT DISTINCT receipt_id FROM review_flags
+WHERE user_id = $1 AND kind = 'possible_duplicate' AND resolved_at IS NULL
+ AND detail->>'otherReceiptId' = $2::text
+ORDER BY receipt_id
+`
+
+type ListReceiptsFlaggedAsDuplicateOfParams struct {
+	UserID         uuid.UUID
+	OtherReceiptID string
+}
+
+func (q *Queries) ListReceiptsFlaggedAsDuplicateOf(ctx context.Context, arg ListReceiptsFlaggedAsDuplicateOfParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listReceiptsFlaggedAsDuplicateOf, arg.UserID, arg.OtherReceiptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var receipt_id uuid.UUID
+		if err := rows.Scan(&receipt_id); err != nil {
+			return nil, err
+		}
+		items = append(items, receipt_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pageReviewFlagIDs = `-- name: PageReviewFlagIDs :many
 SELECT f.id,r.created_at AS receipt_created_at,f.created_at AS flag_created_at
 FROM review_flags f JOIN receipts r ON r.user_id = $1 AND r.id = f.receipt_id

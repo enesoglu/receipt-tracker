@@ -22,6 +22,12 @@ WHERE user_id = @user_id AND id = @flag_id AND resolution IN ('accepted', 'confi
 INSERT INTO review_flags (id,user_id,receipt_id,line_item_id,kind,detail,created_at,resolved_at,resolution)
 VALUES (@id,@user_id,@receipt_id,sqlc.narg(line_item_id),@kind,@detail,@created_at,sqlc.narg(resolved_at),sqlc.narg(resolution));
 
+-- name: ListReceiptsFlaggedAsDuplicateOf :many
+SELECT DISTINCT receipt_id FROM review_flags
+WHERE user_id = @user_id AND kind = 'possible_duplicate' AND resolved_at IS NULL
+ AND detail->>'otherReceiptId' = @other_receipt_id::text
+ORDER BY receipt_id;
+
 -- name: GetOwnedReviewFlag :one
 SELECT * FROM review_flags WHERE user_id = @user_id AND id = @flag_id;
 
