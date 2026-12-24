@@ -58,9 +58,9 @@ export function SpendingPage() {
   const exclusionNotice =
     excludedReceipts > 0 ? (
       <p role="status" className="text-small text-quiet md:text-body">
-        {excludedReceipts}{' '}
-        {excludedReceipts === 1 ? 'receipt is' : 'receipts are'} excluded from
-        these totals.
+        {excludedReceipts} {excludedReceipts === 1 ? 'receipt' : 'receipts'}{' '}
+        without a date or total {excludedReceipts === 1 ? 'is' : 'are'} not
+        counted in any month.
       </p>
     ) : null;
   const monthReceiptsHref = `/receipts?month=${encodeURIComponent(activeMonth ?? toMonth)}`;

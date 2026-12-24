@@ -210,8 +210,8 @@ describe('ReceiptsListPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('uses the report exclusions across pages and replaces the total when filtering', async () => {
-    const row = makeSummary('first');
+  it('counts only listed receipts as left out and replaces the total when filtering', async () => {
+    const row = makeSummary('first', { total: null });
     server.use(
       http.get('/api/v1/receipts', () =>
         HttpResponse.json({ items: [row], nextCursor: 'next' }),
@@ -238,7 +238,11 @@ describe('ReceiptsListPage', () => {
         name: /Monthly spending:.*2,840.95/,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/3 are not counted yet/)).toBeInTheDocument();
+    // The report's 3 excluded receipts belong to the whole library.
+    expect(
+      screen.getByText(/At least 1 is not counted yet/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/3 are not counted/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Search receipts'), {
       target: { value: 'market' },
     });
