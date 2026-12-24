@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
@@ -241,7 +242,7 @@ function pipelineItem(
   return { receiptId, stage, queuePosition, failureReason };
 }
 
-function renderUploadPage() {
+function renderUploadPage(firstReceipt = false) {
   const client = createAppQueryClient({ staleTime: 0 });
   // AuthGate has /me answered before this screen can mount; seed it the
   // same way so the queue knows its owner from the first render.
@@ -249,7 +250,7 @@ function renderUploadPage() {
   return render(
     <MemoryRouter initialEntries={['/upload']}>
       <QueryProvider client={client}>
-        <UploadPage />
+        <UploadPage firstReceipt={firstReceipt} />
       </QueryProvider>
     </MemoryRouter>,
   );
@@ -339,6 +340,41 @@ describe('UploadPage', () => {
     expect(
       screen.getByText('137 of 500 pages used this month'),
     ).toBeInTheDocument();
+    expect(screen.getByText('363 pages left this month')).toBeVisible();
+    expect(screen.getByText('Azure OCR')).toBeVisible();
+    expect(screen.getByText(/^Photos are stored on this device/)).toBeVisible();
+  });
+
+  it('shows the extraction allowance and device storage note on the first-receipt screen', async () => {
+    server.use(
+      http.get('/api/v1/usage', () =>
+        HttpResponse.json({ ...mockUsage, provider: 'fake', pagesUsed: 499 }),
+      ),
+    );
+
+    renderUploadPage(true);
+
+    expect(
+      screen.getByRole('heading', { name: 'Add your first receipt' }),
+    ).toBeVisible();
+    expect(await screen.findByText('1 page left this month')).toBeVisible();
+    expect(screen.getByText('Fake extractor')).toBeVisible();
+    expect(screen.getByText(/^Photos are stored on this device/)).toBeVisible();
+  });
+
+  it('shows zero pages left and the quota warning when the allowance is exceeded', async () => {
+    server.use(
+      http.get('/api/v1/usage', () =>
+        HttpResponse.json({ ...mockUsage, pagesUsed: 501 }),
+      ),
+    );
+
+    renderUploadPage();
+
+    expect(await screen.findByText('0 pages left this month')).toBeVisible();
+    expect(
+      screen.getByText('Quota reached. New uploads wait until next month.'),
+    ).toBeVisible();
   });
 
   it('resumes the durable queue on mount and lists every item state', async () => {
@@ -409,6 +445,7 @@ describe('UploadPage', () => {
     await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument());
     const viewLink = screen.getByRole('link', { name: /^View receipt:/ });
     expect(viewLink).toHaveAttribute('href', '/receipts/rec-created');
+    expect(within(viewLink).getByText('2.0 KB')).toBeVisible();
 
     const duplicateLink = screen.getByRole('link', {
       name: /^View existing receipt:/,
@@ -452,6 +489,7 @@ describe('UploadPage', () => {
     expect(
       screen.getByText('File exceeds the 15 MB size limit.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('16.00 MB')).toBeVisible();
     expect(screen.getAllByText('Failed')).toHaveLength(2);
     expect(screen.getAllByText('Waiting')).toHaveLength(2);
   });
@@ -546,36 +584,51 @@ describe('UploadPage', () => {
     expect(pollCount).toBe(3);
   });
 
-  it('stops polling when a created receipt is missing from the pipeline response', async () => {
-    vi.useFakeTimers();
-    fake.queue.seed([
-      makeItem({
-        id: 'q-1',
-        fileName: 'vanished.jpg',
-        state: 'done',
-        receiptId: 'rec-gone',
-        outcome: 'created',
-      }),
-    ]);
+  it.each([false, true])(
+    'shows a missing receipt as deleted and stops polling (previously queued: %s)',
+    async (wasQueued) => {
+      vi.useFakeTimers();
+      fake.queue.seed([
+        makeItem({
+          id: 'q-1',
+          fileName: 'vanished.jpg',
+          state: 'done',
+          receiptId: 'rec-gone',
+          outcome: 'created',
+        }),
+      ]);
 
-    let pollCount = 0;
-    server.use(
-      http.get('/api/v1/pipeline', ({ request }) => {
-        expect(new URL(request.url).searchParams.get('ids')).toBe('rec-gone');
-        pollCount += 1;
-        return HttpResponse.json({ items: [] });
-      }),
-    );
+      let pollCount = 0;
+      server.use(
+        http.get('/api/v1/pipeline', ({ request }) => {
+          expect(new URL(request.url).searchParams.get('ids')).toBe('rec-gone');
+          pollCount += 1;
+          if (wasQueued && pollCount === 1) {
+            return HttpResponse.json({
+              items: [pipelineItem('rec-gone', 'queued', 1)],
+            });
+          }
+          return HttpResponse.json({ items: [] });
+        }),
+      );
 
-    renderUploadPage();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(pollCount).toBe(1);
-    expect(screen.getByText('vanished.jpg')).toBeInTheDocument();
+      renderUploadPage();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(pollCount).toBe(1);
+      expect(screen.getByText('vanished.jpg')).toBeInTheDocument();
+      if (wasQueued) {
+        expect(screen.getByText('Queued')).toBeVisible();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(pollCount).toBe(2);
+      }
+      expect(screen.getByText('Deleted')).toBeVisible();
+      expect(screen.queryByText('Queued')).not.toBeInTheDocument();
 
-    // A receipt that cannot be found must not hold the poller open forever.
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(pollCount).toBe(1);
-  });
+      // A receipt that cannot be found must not hold the poller open forever.
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(pollCount).toBe(wasQueued ? 2 : 1);
+    },
+  );
 
   it('tracks at most the most recent hundred receipts because the endpoint caps ids', async () => {
     const seeded = Array.from({ length: 101 }, (_, index) =>
@@ -604,6 +657,10 @@ describe('UploadPage', () => {
     await waitFor(() => expect(receivedIds).toHaveLength(100));
     expect(receivedIds[0]).toBe('rec-1');
     expect(receivedIds[99]).toBe('rec-100');
+    await waitFor(() =>
+      expect(screen.getAllByText('Deleted')).toHaveLength(100),
+    );
+    expect(screen.getByText('Uploaded')).toBeVisible();
   });
 
   it('explains when uploads wait for a fresh sign-in', async () => {
