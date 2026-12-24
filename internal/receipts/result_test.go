@@ -202,3 +202,30 @@ func TestApplyResult_UnreadableLinesNeverShareAProduct(t *testing.T) {
 		t.Errorf("aliases = %d, want none: the placeholder is not a name", n)
 	}
 }
+
+func TestApplyResult_SizeTheColumnCannotHoldIsLeftOut(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	user := resolutionUser(t, q, "tiny-size@example.com")
+	service := New(pool, func() time.Time { return now })
+	result := storeResult("Synthetic Market", "", .9)
+	for _, name := range []string{"SAFFRON 0,0004 KG", "PEPPER 0,005 KG"} {
+		result.Lines = append(result.Lines, extract.Line{Name: extract.Field[string]{Value: name, Confidence: .9, Found: true}, Confidence: .9})
+	}
+	id := queuedReceipt(t, q, user, now)
+	if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+		t.Fatalf("one tiny size failed the whole receipt: %v", err)
+	}
+	d, err := service.Get(t.Context(), user, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tiny, small := d.Lines[0].Product, d.Lines[1].Product
+	if tiny == nil || tiny.SizeValue.Valid || tiny.SizeUnit != nil {
+		t.Errorf("product = %+v, want one without a size", tiny)
+	}
+	if small == nil || !small.SizeValue.Valid || small.SizeValue.Decimal.String() != "0.005" {
+		t.Errorf("product = %+v, want the size 0.005", small)
+	}
+}
