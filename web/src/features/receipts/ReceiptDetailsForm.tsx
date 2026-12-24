@@ -71,7 +71,8 @@ export function ReceiptDetailsForm({
   const updateReceipt = useUpdateReceipt(receipt.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const currencyDetails = useRef<HTMLDetailsElement>(null);
-  const [values, setValues] = useState(() => toFormValues(receipt));
+  const [draft, setDraft] = useState<Partial<FormValues>>({});
+  const values = { ...toFormValues(receipt), ...draft };
   const [error, setError] = useState<ReturnType<typeof formatApiError> | null>(
     null,
   );
@@ -92,8 +93,10 @@ export function ReceiptDetailsForm({
       error: [name, ...keys]
         .map((key) => error?.fieldErrors[key])
         .find(Boolean),
-      onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-        setValues({ ...values, [name]: event.target.value }),
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+        const value = event.target.value;
+        setDraft((previous) => ({ ...previous, [name]: value }));
+      },
     };
   }
 

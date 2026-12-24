@@ -19,7 +19,7 @@ interface LineItemEditorFieldsProps {
   values: LineItemFormValues;
   currency: string;
   fieldErrors: Record<string, string>;
-  onChange: (next: LineItemFormValues) => void;
+  onChange: (change: Partial<LineItemFormValues>) => void;
 }
 
 export function LineItemEditorFields({
@@ -46,9 +46,7 @@ export function LineItemEditorFields({
           required
           value={values.name}
           error={pickFieldError(fieldErrors, 'name')}
-          onChange={(event) =>
-            onChange({ ...values, name: event.target.value })
-          }
+          onChange={(event) => onChange({ name: event.target.value })}
         />
       </div>
       <Input
@@ -57,9 +55,7 @@ export function LineItemEditorFields({
         placeholder="e.g. 2"
         value={values.quantity}
         error={pickFieldError(fieldErrors, 'quantity')}
-        onChange={(event) =>
-          onChange({ ...values, quantity: event.target.value })
-        }
+        onChange={(event) => onChange({ quantity: event.target.value })}
       />
       <Input
         label="Unit"
@@ -67,9 +63,7 @@ export function LineItemEditorFields({
         list="receipt-line-units"
         value={values.quantityUnit}
         error={pickFieldError(fieldErrors, 'quantityUnit', 'quantity_unit')}
-        onChange={(event) =>
-          onChange({ ...values, quantityUnit: event.target.value })
-        }
+        onChange={(event) => onChange({ quantityUnit: event.target.value })}
       />
       <datalist id="receipt-line-units">
         {['ad', 'kg', 'g', 'l', 'ml'].map((unit) => (
@@ -83,9 +77,7 @@ export function LineItemEditorFields({
         placeholder="e.g. 12.50"
         value={values.unitPrice}
         error={pickFieldError(fieldErrors, 'unitPrice', 'unit_price')}
-        onChange={(event) =>
-          onChange({ ...values, unitPrice: event.target.value })
-        }
+        onChange={(event) => onChange({ unitPrice: event.target.value })}
       />
       <Input
         label="Total"
@@ -95,9 +87,7 @@ export function LineItemEditorFields({
         placeholder="e.g. 25.00"
         value={values.lineTotal}
         error={pickFieldError(fieldErrors, 'lineTotal', 'line_total')}
-        onChange={(event) =>
-          onChange({ ...values, lineTotal: event.target.value })
-        }
+        onChange={(event) => onChange({ lineTotal: event.target.value })}
       />
       <details
         open={
@@ -115,9 +105,7 @@ export function LineItemEditorFields({
           placeholder="Optional barcode or PLU"
           value={values.productCode}
           error={pickFieldError(fieldErrors, 'productCode', 'product_code')}
-          onChange={(event) =>
-            onChange({ ...values, productCode: event.target.value })
-          }
+          onChange={(event) => onChange({ productCode: event.target.value })}
         />
       </details>
     </div>
