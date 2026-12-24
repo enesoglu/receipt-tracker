@@ -148,9 +148,7 @@ describe('ProductPriceHistoryCard', () => {
     );
 
     renderPriceHistoryCard();
-    fireEvent.click(
-      screen.getByText('Price history filters and store summaries'),
-    );
+    fireEvent.click(screen.getByText('Date and store filters'));
     expect(
       await screen.findByRole('option', { name: store.name }),
     ).toBeInTheDocument();
@@ -158,6 +156,10 @@ describe('ProductPriceHistoryCard', () => {
       target: { value: store.id },
     });
     await waitFor(() => expect(storeFilters.at(-1)).toBe(store.id));
+    const summary = screen
+      .getByText('Date and store filters')
+      .closest('summary');
+    expect(summary).toHaveTextContent('All dates · Later Market');
   });
 
   it('shows the comparable per-kilogram price of a kg product', async () => {
@@ -184,6 +186,24 @@ describe('ProductPriceHistoryCard', () => {
     }
 
     expect(screen.getByText(/basis prices per kilogram/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Min, max and latest prices by store'));
+    const storeSummary = screen.getByRole('table', {
+      name: 'TRY store summary',
+    });
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Min' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Max' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Latest' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('row', {
+        name: /Synthetic Market.*50\.00.*100\.00.*100\.00/,
+      }),
+    ).toBeVisible();
   });
 
   it('hides the basis column of an item product', async () => {

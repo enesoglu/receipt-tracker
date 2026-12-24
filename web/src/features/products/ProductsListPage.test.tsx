@@ -170,6 +170,10 @@ describe('ProductsListPage', () => {
   it('lists products, searches by query and alias, and filters by category', async () => {
     renderProductsList();
 
+    expect(screen.getByLabelText('Search')).toHaveAttribute(
+      'placeholder',
+      'Product name or alias',
+    );
     const ayranLink = await screen.findByRole('link', { name: 'Ayran 1 l' });
     expect(ayranLink).toHaveAttribute(
       'href',

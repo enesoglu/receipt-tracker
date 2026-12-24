@@ -121,7 +121,7 @@ export function SpendingPage() {
               />
             </h3>
           ) : null}
-          <ul className="md:divide-y md:divide-line md:border-y md:border-line">
+          <ul className="divide-y divide-line border-y border-line">
             {currencyGroup.groups.map((group, index) => {
               const amount = chartRows[index].amountNumeric;
               const uncategorized = group.kind === 'uncategorised';
@@ -141,7 +141,7 @@ export function SpendingPage() {
                       className={`min-w-0 break-words font-bold group-hover:underline md:col-span-2 md:text-nav ${uncategorized ? 'text-quiet' : ''}`}
                     >
                       {name}
-                      <span className="hidden text-small font-normal text-quiet lg:block">
+                      <span className="block text-small font-normal text-quiet">
                         {group.itemCount}{' '}
                         {group.itemCount === 1 ? 'item' : 'items'}
                       </span>
@@ -157,20 +157,22 @@ export function SpendingPage() {
                         }}
                       />
                     </span>
-                    <span className="sr-only text-right text-quiet md:not-sr-only">
-                      {formatSharePercentage(group.share)}
-                    </span>
-                    <span className="col-start-2 row-start-1 min-w-0 break-words text-right font-bold md:col-span-2 md:col-start-auto md:row-start-auto md:text-nav">
-                      <Money
-                        narrow
-                        value={group.amount}
-                        currency={currencyGroup.currency}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="ml-4 hidden text-quiet md:inline"
-                      >
-                        ›
+                    <span className="col-start-2 row-start-1 grid min-w-0 items-center text-right md:col-span-3 md:col-start-auto md:row-start-auto md:grid-cols-3">
+                      <span className="min-w-0 break-words font-bold md:order-last md:col-span-2 md:text-nav">
+                        <Money
+                          narrow
+                          value={group.amount}
+                          currency={currencyGroup.currency}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="ml-4 hidden text-quiet md:inline"
+                        >
+                          ›
+                        </span>
+                      </span>
+                      <span className="text-small text-quiet md:text-body">
+                        {formatSharePercentage(group.share)}
                       </span>
                     </span>
                   </Link>
@@ -186,6 +188,46 @@ export function SpendingPage() {
   return (
     <div className="flex min-w-0 flex-col gap-3 md:gap-5">
       <h1 className="sr-only">Spending</h1>
+      <details
+        className="border-b border-line"
+        open={rangeError ? true : undefined}
+      >
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold">
+          <span>Date range</span>
+          {fromMonth && toMonth ? (
+            <span className="ml-2 font-normal text-quiet">
+              {formatDateValue(fromMonth, 'month')} –{' '}
+              {formatDateValue(toMonth, 'month')}
+            </span>
+          ) : null}
+        </summary>
+        <div className="flex flex-wrap items-end gap-4 pb-3">
+          <Input
+            label="From month"
+            type="month"
+            value={fromMonth}
+            onChange={(event) => setFromMonth(event.target.value)}
+          />
+          <Input
+            label="To month"
+            type="month"
+            value={toMonth}
+            onChange={(event) => setToMonth(event.target.value)}
+          />
+          {isCustomRange ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setFromMonth(defaultRange.from);
+                setToMonth(defaultRange.to);
+                setUserSelectedMonth(null);
+              }}
+            >
+              Reset to last 12 months
+            </Button>
+          ) : null}
+        </div>
+      </details>
       {rangeError ? (
         <ErrorState title="Invalid month range" message={rangeError} />
       ) : spendingQuery.isPending ? (
@@ -241,6 +283,18 @@ export function SpendingPage() {
                   exclusionNotice={index === 0 ? exclusionNotice : undefined}
                 />
               ))}
+              {activeMonth ? (
+                <details className="border-y border-line">
+                  <summary className="min-h-11 cursor-pointer py-3 font-semibold">
+                    Monthly totals and receipt counts
+                  </summary>
+                  <SpendingTotals
+                    groups={currencyGroups}
+                    activeMonth={activeMonth}
+                    onSelectMonth={setUserSelectedMonth}
+                  />
+                </details>
+              ) : null}
               <section
                 aria-label={`Breakdown for ${formatDateValue(activeMonth, 'month')}`}
               >
@@ -270,47 +324,6 @@ export function SpendingPage() {
           )}
         </>
       )}
-      <details className="text-quiet" open={rangeError ? true : undefined}>
-        <summary className="min-h-11 cursor-pointer py-3 font-semibold">
-          Spending details
-        </summary>
-        {activeMonth && currencyGroups.length > 0 ? (
-          <SpendingTotals
-            groups={currencyGroups}
-            activeMonth={activeMonth}
-            onSelectMonth={setUserSelectedMonth}
-            chartMonths={chartMonths}
-            onChangeChartMonths={setChartMonths}
-            receiptsHref={monthReceiptsHref}
-          />
-        ) : null}
-        <div className="flex flex-wrap items-end gap-4">
-          <Input
-            label="From month"
-            type="month"
-            value={fromMonth}
-            onChange={(event) => setFromMonth(event.target.value)}
-          />
-          <Input
-            label="To month"
-            type="month"
-            value={toMonth}
-            onChange={(event) => setToMonth(event.target.value)}
-          />
-          {isCustomRange ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setFromMonth(defaultRange.from);
-                setToMonth(defaultRange.to);
-                setUserSelectedMonth(null);
-              }}
-            >
-              Reset to last 12 months
-            </Button>
-          ) : null}
-        </div>
-      </details>
     </div>
   );
 }

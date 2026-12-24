@@ -232,6 +232,28 @@ describe('SpendingPage', () => {
     expect(
       screen.getByRole('region', { name: 'EUR monthly spending' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('15 receipts across 3 months')).toBeVisible();
+    expect(screen.getByText('1 receipt across 3 months')).toBeVisible();
+    const showReceipts = screen.getByRole('link', { name: 'Show receipts' });
+    expect(showReceipts.closest('details')).toBeNull();
+    expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-11');
+    const chartPeriod = screen.getByRole('group', { name: 'Chart period' });
+    expect(chartPeriod.closest('details')).toBeNull();
+    const year = within(chartPeriod).getByRole('button', { name: 'Year' });
+    fireEvent.click(year);
+    expect(year).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(
+      within(chartPeriod).getByRole('button', { name: '6 months' }),
+    );
+
+    fireEvent.click(screen.getByText('Monthly totals and receipt counts'));
+    const monthlyTable = screen.getByRole('table', {
+      name: 'TRY monthly totals',
+    });
+    const november = within(monthlyTable).getByRole('row', {
+      name: /Nov 2026/,
+    });
+    expect(within(november).getByRole('cell', { name: '9' })).toBeVisible();
 
     const expectedDefault = getDefaultMonthRange();
     expect(requestedSpendingQueries[0]).toEqual({
@@ -254,6 +276,8 @@ describe('SpendingPage', () => {
       'href',
       '/receipts?month=2026-11&categoryId=0193a1b2-0000-7000-8000-000000000020',
     );
+    expect(within(categoryReceiptLinks[0]).getByText(/items?$/)).toBeVisible();
+    expect(within(categoryReceiptLinks[0]).getByText('65.3%')).toBeVisible();
     expect(categoryReceiptLinks[1]).toHaveAttribute(
       'href',
       '/receipts?month=2026-11&group=uncategorised',
@@ -298,6 +322,7 @@ describe('SpendingPage', () => {
 
     // Selecting the September bar drills into that month's store breakdown.
     fireEvent.click(september);
+    expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-09');
     expect(
       await screen.findByRole('region', { name: 'Breakdown for Sep 2026' }),
     ).toBeInTheDocument();
@@ -378,6 +403,7 @@ describe('SpendingPage', () => {
     expect(await screen.findByText('100.0%')).toBeInTheDocument();
 
     // Setting From month after To month blocks invalid query and shows inline alert.
+    fireEvent.click(screen.getByText('Date range'));
     fireEvent.change(screen.getByLabelText('From month'), {
       target: { value: '2026-12' },
     });
