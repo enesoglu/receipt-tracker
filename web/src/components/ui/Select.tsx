@@ -13,6 +13,7 @@ export interface SelectOption {
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
+  hideLabel?: boolean;
   options?: readonly SelectOption[];
   placeholder?: string;
   error?: string;
@@ -24,6 +25,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 /** Labelled native select control with option list, hint, and error state. */
 export function Select({
   label,
+  hideLabel = false,
   options,
   placeholder,
   error,
@@ -43,7 +45,10 @@ export function Select({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={selectId} className="text-small font-medium text-ink">
+      <label
+        htmlFor={selectId}
+        className={hideLabel ? 'sr-only' : 'text-small font-medium text-ink'}
+      >
         {label}
       </label>
       <select

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
-import { receiptImageUrl, useReceipt } from '../../api/receipts';
+import { useReceipt } from '../../api/receipts';
 import {
   useResolveReviewFlag,
   type ReviewFlagEntry,
@@ -9,12 +9,14 @@ import {
 } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { useReceiptSuggestions } from '../../api/suggestions';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { DateText } from '../../components/ui/DateText';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { formatDateValue, formatMoney } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
+import { Progress } from '../../components/ui/Progress';
+import { Spinner } from '../../components/ui/Spinner';
 import {
   decimalMessage,
   normaliseDecimal,
@@ -26,11 +28,19 @@ import {
   formatReviewFlagSummary,
 } from '../receipts/flag-reasons';
 import { LineSuggestionBlock } from '../receipts/LineSuggestionBlock';
+import { ReceiptPhoto } from '../receipts/ReceiptPhoto';
+import '../receipts/receipt-layout.css';
 import { LineEditForm } from './LineEditForm';
 import { ProductCandidateChooser } from './ProductCandidateChooser';
 import { type LineEditValues } from './review-form-values';
 
 type LineItemInput = components['schemas']['LineItemInput'];
+
+function localDate(daysAgo: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  return date.toLocaleDateString('sv-SE');
+}
 
 function toNullable(value: string): string | null {
   const trimmed = value.trim();
@@ -170,9 +180,17 @@ export function FlagResolutionCard({
   const shortcutConfirmRef = useRef<(() => void) | null>(null);
 
   const summary = formatReviewFlagSummary(flag);
+  const isMatch =
+    flag.kind === 'uncertain_match' || flag.kind === 'code_conflict';
+  const isMissingDate =
+    flag.kind === 'missing_field' && flag.detail.field === 'purchased_on';
+  const heading = isMatch
+    ? 'Same product as before?'
+    : isMissingDate
+      ? 'When was this?'
+      : summary.label;
   const statusMeta = formatReceiptStatus(receipt.status);
   const receiptDetail = receiptDetailQuery.data;
-  const images = receiptDetail?.images ?? [];
   // The queue entry carries only a summary, so the printed identity comes
   // from the same detail fetch that supplies the image preview.
   const identityFacts = [
@@ -252,8 +270,16 @@ export function FlagResolutionCard({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
       if (isEditableTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (resolveMutation.isPending) return;
 
       const key = event.key.toLowerCase();
@@ -380,7 +406,7 @@ export function FlagResolutionCard({
                 event.preventDefault();
                 submitHeaderCorrection('store');
               }}
-              className="flex flex-col gap-3 rounded-control border border-border bg-surface-subtle p-4"
+              className="flex flex-col gap-3"
             >
               <Input
                 label="Correct store name"
@@ -439,13 +465,25 @@ export function FlagResolutionCard({
                       },
                 );
               }}
-              className="flex flex-col gap-3 rounded-control border border-border bg-surface-subtle p-4"
+              className="flex flex-col gap-4"
             >
               <Input
-                label={`Enter ${fieldLabel.toLowerCase()}`}
+                label={
+                  isMissingDate ? 'Date' : `Enter ${fieldLabel.toLowerCase()}`
+                }
                 required
                 type={field === 'purchased_on' ? 'date' : 'text'}
                 placeholder={field === 'purchased_on' ? '' : '0.00'}
+                displayValue={
+                  isMissingDate
+                    ? formatDateValue(
+                        headerFieldValue,
+                        'long-date',
+                        'en-GB',
+                        '',
+                      )
+                    : undefined
+                }
                 error={headerFieldError ?? undefined}
                 value={headerFieldValue}
                 onChange={(event) => {
@@ -453,17 +491,45 @@ export function FlagResolutionCard({
                   setHeaderFieldError(null);
                 }}
               />
-              <div className="flex flex-wrap justify-end gap-2">
+              {isMissingDate ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setHeaderFieldValue(localDate(0))}
+                  >
+                    Today
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setHeaderFieldValue(localDate(1))}
+                  >
+                    Yesterday
+                  </Button>
+                </div>
+              ) : null}
+              <div
+                className={
+                  isMissingDate
+                    ? 'fixed inset-x-0 bottom-0 z-10 grid gap-3 bg-paper px-5 pt-4 pb-5 sm:static sm:mt-8 sm:p-0 lg:flex'
+                    : 'flex flex-wrap justify-end gap-2'
+                }
+              >
                 <Button
                   type="button"
                   variant="ghost"
                   loading={resolveMutation.isPending}
                   onClick={() => void submitResolution({ action: 'accept' })}
                 >
-                  Leave empty
+                  Leave it empty
                 </Button>
-                <Button type="submit" loading={resolveMutation.isPending}>
-                  Save field
+                <Button
+                  type="submit"
+                  loading={resolveMutation.isPending}
+                  className="min-h-15"
+                >
+                  {isMissingDate ? 'Save date' : 'Save field'}
                 </Button>
               </div>
             </form>
@@ -571,7 +637,7 @@ export function FlagResolutionCard({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Link
                 to={`/receipts/${receipt.id}`}
-                className="text-small font-medium text-accent underline underline-offset-2"
+                className="inline-flex min-h-11 items-center text-small font-medium text-accent underline underline-offset-2"
               >
                 Open receipt to edit lines or total
               </Link>
@@ -612,13 +678,13 @@ export function FlagResolutionCard({
             <div className="flex flex-wrap gap-4 rounded-control border border-warning bg-warning-soft p-4 text-small text-ink">
               <Link
                 to={`/receipts/${flag.detail.otherReceiptId}`}
-                className="font-medium text-accent underline underline-offset-2"
+                className="inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2"
               >
                 Inspect matching receipt
               </Link>
               <Link
                 to={`/receipts/${receipt.id}`}
-                className="font-medium text-accent underline underline-offset-2"
+                className="inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2"
               >
                 Open this receipt
               </Link>
@@ -642,146 +708,154 @@ export function FlagResolutionCard({
     }
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Badge variant="warning">{summary.label}</Badge>
-          <span className="text-small font-medium text-ink">
-            Flag {index + 1} of {totalInPage}
-            {totalOpen > totalInPage ? ` (${totalOpen} open total)` : ''}
-          </span>
-        </div>
+  const backArrow = (
+    <svg aria-hidden="true" viewBox="0 0 12 20" fill="none" className="h-5 w-3">
+      <path
+        d="m9 3-7 7 7 7"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+  const backClass =
+    '-mr-1 -ml-3 flex min-h-11 min-w-11 items-center pl-3 text-heading lg:sr-only lg:focus:not-sr-only';
 
-        <div className="flex flex-wrap gap-2">
+  return (
+    <div
+      className={`receipt-review-layout grid items-start gap-y-5 pt-5 pb-6 lg:gap-x-10 lg:gap-y-8 lg:pt-3 xl:gap-x-16 ${isMissingDate ? 'pb-38 sm:pb-6' : ''}`}
+    >
+      <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+        <div className="flex items-center justify-between gap-3 lg:-mt-3">
+          <div className="flex items-center">
+            {index === 0 ? (
+              <Link
+                to="/receipts"
+                aria-label="Back to receipts"
+                className={backClass}
+              >
+                {backArrow}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-label="Previous flag (P)"
+                className={backClass}
+                onClick={onPrevious}
+              >
+                {backArrow}
+              </button>
+            )}
+            <span className="text-quiet">
+              {index + 1} of {totalOpen}
+              {totalOpen > totalInPage ? ` (${totalInPage} shown)` : ''}
+            </span>
+          </div>
           <Button
-            variant="secondary"
-            size="sm"
-            disabled={!hasOthers}
-            onClick={onPrevious}
-          >
-            Previous flag (P)
-          </Button>
-          <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             disabled={!hasOthers}
             onClick={onNext}
+            className="-mr-3"
           >
-            Next flag (N)
+            Skip
           </Button>
         </div>
+        <Progress label="Review progress" value={index + 1} max={totalOpen} />
+        <h1 className="receipt-review-heading mt-4 lg:mt-6">{heading}</h1>
+        {isMatch ? null : (
+          <p className="mt-2 text-quiet">
+            {isMissingDate
+              ? 'The date could not be read from the photo.'
+              : summary.reason}
+          </p>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <Card
-          title="Receipt context"
-          description={
-            receipt.store?.name
-              ? `${receipt.store.name} · Uploaded receipt details`
-              : 'Uploaded receipt details'
-          }
-          actions={
-            <Link
-              to={`/receipts/${receipt.id}`}
-              className="text-small font-medium text-accent underline underline-offset-2"
-            >
-              Open receipt
-            </Link>
-          }
-        >
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-small">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-ink">{receipt.title}</span>
-                <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-              </div>
-              <div className="flex items-center gap-3 text-muted">
-                <DateText value={receipt.purchasedOn} />
-                <span className="font-medium text-ink">
-                  <Money value={receipt.total} currency={receipt.currency} />
-                </span>
-              </div>
+      <div className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        {receiptDetail ? (
+          <ReceiptPhoto receipt={receiptDetail} mode="review" />
+        ) : receiptDetailQuery.isError ? (
+          <ErrorState
+            title="Could not load receipt photo"
+            message={getErrorMessage(receiptDetailQuery.error)}
+            onRetry={() => void receiptDetailQuery.refetch()}
+          />
+        ) : (
+          <Spinner label="Loading photo..." showLabel />
+        )}
+      </div>
+      <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
+        {lineItem ? (
+          <div>
+            <p className="text-small text-quiet">Printed on the receipt</p>
+            <div className="flex items-baseline justify-between gap-3 text-heading font-bold">
+              <span className="min-w-0 wrap-anywhere">
+                {lineItem.rawName || lineItem.name}
+              </span>
+              <span>
+                {formatMoney(
+                  lineItem.lineTotal,
+                  receipt.currency,
+                  'en-GB',
+                  '—',
+                  'narrowSymbol',
+                )}
+              </span>
             </div>
-
-            {lineItem ? (
-              <div className="rounded-control border border-border bg-surface-subtle p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-body font-medium text-ink">
-                    {lineItem.name}
-                  </span>
-                  <span className="text-body font-semibold text-ink">
-                    <Money
-                      value={lineItem.lineTotal}
-                      currency={receipt.currency}
-                    />
-                  </span>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">
-                  <span>
-                    Qty: {lineItem.quantity ?? '—'}
-                    {lineItem.quantityUnit ? ` ${lineItem.quantityUnit}` : ''}
-                  </span>
-                  <span>
-                    Unit price:{' '}
-                    {lineItem.unitPrice ? (
-                      <Money
-                        value={lineItem.unitPrice}
-                        currency={receipt.currency}
-                      />
-                    ) : (
-                      '—'
-                    )}
-                  </span>
-                  {lineItem.productCode ? (
-                    <span>Code: {lineItem.productCode}</span>
-                  ) : null}
-                  {lineItem.rawName && lineItem.rawName !== lineItem.name ? (
-                    <span>OCR: {lineItem.rawName}</span>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-
-            {lineSuggestion ? (
-              <LineSuggestionBlock suggestion={lineSuggestion} />
-            ) : null}
-
-            {identityFacts.length > 0 ? (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">
-                {identityFacts.map((fact) => (
-                  <span key={fact.label}>
-                    {fact.label}:{' '}
-                    <span className="font-medium text-ink">{fact.value}</span>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {images.length > 0 ? (
-              <img
-                src={receiptImageUrl(receipt.id, images[0].id)}
-                alt={`${receipt.title || 'Receipt'} image preview`}
-                className="max-h-80 min-h-40 w-full rounded-control border border-border bg-surface-subtle object-contain"
-              />
-            ) : null}
           </div>
-        </Card>
-
-        <Card title="Resolution" description={summary.reason}>
-          <div className="flex flex-col gap-4">
-            {errorText ? (
-              <p
-                role="alert"
-                className="rounded-control border border-danger bg-danger-soft px-3 py-2 text-small text-danger"
-              >
-                {errorText}
-              </p>
-            ) : null}
-
-            {renderFlagControls()}
-          </div>
-        </Card>
+        ) : null}
+        {lineSuggestion ? (
+          <LineSuggestionBlock suggestion={lineSuggestion} />
+        ) : null}
+        {errorText ? (
+          <p role="alert" className="text-small text-error">
+            {errorText}
+          </p>
+        ) : null}
+        {renderFlagControls()}
+        {!isMatch ? (
+          <Link
+            to={`/receipts/${receipt.id}`}
+            className="inline-flex min-h-11 items-center underline"
+          >
+            Open receipt
+          </Link>
+        ) : null}
+        <details className="border-t border-line text-small text-quiet">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between font-semibold">
+            Receipt context <span aria-hidden="true">+</span>
+          </summary>
+          {isMatch ? <p className="mb-2">{summary.reason}</p> : null}
+          <p>
+            {[receipt.store?.name, receipt.title, statusMeta.label]
+              .filter(Boolean)
+              .join(' · ')}{' '}
+            · <DateText value={receipt.purchasedOn} /> ·{' '}
+            <Money value={receipt.total} currency={receipt.currency} />
+          </p>
+          {lineItem ? (
+            <p className="mt-2">
+              {lineItem.name} · Qty: {lineItem.quantity ?? '—'}{' '}
+              {lineItem.quantityUnit} · Unit price:{' '}
+              <Money value={lineItem.unitPrice} currency={receipt.currency} />
+              {lineItem.productCode ? ` · Code: ${lineItem.productCode}` : ''}
+            </p>
+          ) : null}
+          {identityFacts.map((fact) => (
+            <p key={fact.label} className="mt-2 wrap-anywhere">
+              {fact.label}:{' '}
+              <span className="font-medium text-ink">{fact.value}</span>
+            </p>
+          ))}
+          <Link
+            to="/receipts"
+            className="inline-flex min-h-11 items-center underline sm:hidden"
+          >
+            Browse receipts
+          </Link>
+        </details>
       </div>
     </div>
   );

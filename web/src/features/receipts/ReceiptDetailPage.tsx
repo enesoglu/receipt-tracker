@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
@@ -10,6 +11,8 @@ import { ReceiptDetailContent } from './ReceiptDetailContent';
 export function ReceiptDetailPage() {
   const { receiptId } = useParams();
   const receiptQuery = useReceipt(receiptId);
+  const [editingReceipt, setEditingReceipt] = useState<string | null>(null);
+  const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
 
   if (!receiptId) {
     return (
@@ -48,7 +51,7 @@ export function ReceiptDetailPage() {
         action={
           <Link
             to="/receipts"
-            className="text-small font-medium text-accent underline underline-offset-2"
+            className="inline-flex min-h-11 items-center text-small font-medium text-accent underline underline-offset-2"
           >
             Back to receipts
           </Link>
@@ -63,6 +66,17 @@ export function ReceiptDetailPage() {
       // cannot save values from before that change over the newer ones.
       key={`${receiptQuery.data.id}:${receiptQuery.data.updatedAt}`}
       receipt={receiptQuery.data}
+      editing={editingReceipt === receiptId}
+      saved={savedReceipt === receiptId}
+      onEdit={() => {
+        setSavedReceipt(null);
+        setEditingReceipt(receiptId);
+      }}
+      onCancel={() => setEditingReceipt(null)}
+      onSave={() => {
+        setSavedReceipt(receiptId);
+        setEditingReceipt(null);
+      }}
       isRefreshing={receiptQuery.isFetching}
       onRefresh={() => {
         void receiptQuery.refetch();

@@ -71,6 +71,18 @@ describe('AppShell', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps More open for a press inside it when the browser does not focus the target', () => {
+    renderShell('/receipts', 4);
+    const summary = screen.getByText('More');
+    const more = summary.closest('details');
+    more?.setAttribute('open', '');
+    fireEvent.blur(summary, { relatedTarget: null });
+    fireEvent.pointerDown(screen.getByRole('link', { name: 'Stores' }));
+    expect(more).toHaveAttribute('open');
+    fireEvent.pointerDown(document.body);
+    expect(more).not.toHaveAttribute('open');
+  });
+
   it('renders primary header links, More destinations, and the inline review count', async () => {
     renderShell('/receipts', 4);
 

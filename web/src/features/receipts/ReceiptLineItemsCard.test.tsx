@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createAppQueryClient } from '../../api/query-client';
 import { QueryProvider } from '../../api/QueryProvider';
@@ -10,9 +11,11 @@ import { ReceiptLineItemsCard } from './ReceiptLineItemsCard';
 function renderLineItemsCard() {
   const client = createAppQueryClient({ staleTime: 0 });
   return render(
-    <QueryProvider client={client}>
-      <ReceiptLineItemsCard receipt={mockReceipt} />
-    </QueryProvider>,
+    <MemoryRouter>
+      <QueryProvider client={client}>
+        <ReceiptLineItemsCard receipt={mockReceipt} />
+      </QueryProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -45,17 +48,17 @@ describe('ReceiptLineItemsCard', () => {
 
     renderLineItemsCard();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add line item' }));
-    fireEvent.change(screen.getByLabelText(/Item name/i), {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Olive oil' },
     });
     fireEvent.change(screen.getByLabelText(/Quantity/i), {
       target: { value: '2,5' },
     });
-    fireEvent.change(screen.getByLabelText(/Unit price/i), {
+    fireEvent.change(screen.getByLabelText('Price each'), {
       target: { value: '5,5' },
     });
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '13,75' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
@@ -84,11 +87,11 @@ describe('ReceiptLineItemsCard', () => {
 
     renderLineItemsCard();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add line item' }));
-    fireEvent.change(screen.getByLabelText(/Item name/i), {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Olive oil' },
     });
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '1.234,56' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
@@ -102,7 +105,7 @@ describe('ReceiptLineItemsCard', () => {
       screen.getByText('Check the highlighted fields.'),
     ).toBeInTheDocument();
     expect(created).toHaveLength(0);
-    expect(screen.getByLabelText(/Line total/i)).toHaveValue('1.234,56');
+    expect(screen.getByLabelText('Total')).toHaveValue('1.234,56');
   });
 
   it('rejects a blank line total and a non-positive quantity', async () => {
@@ -120,12 +123,12 @@ describe('ReceiptLineItemsCard', () => {
 
     renderLineItemsCard();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add line item' }));
-    fireEvent.change(screen.getByLabelText(/Item name/i), {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Olive oil' },
     });
     // Spaces pass the browser's required check but still carry no number.
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '   ' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
@@ -140,7 +143,7 @@ describe('ReceiptLineItemsCard', () => {
     fireEvent.change(screen.getByLabelText(/Quantity/i), {
       target: { value: '-2' },
     });
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '13.75' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
@@ -170,10 +173,10 @@ describe('ReceiptLineItemsCard', () => {
     renderLineItemsCard();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Ayran 1 l' }));
-    fireEvent.change(screen.getByLabelText(/Line total/i), {
+    fireEvent.change(screen.getByLabelText('Total'), {
       target: { value: '84,5' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updated).toHaveLength(1));
     expect(updated[0]).toMatchObject({ lineTotal: '84.5' });
@@ -194,7 +197,7 @@ describe('ReceiptLineItemsCard', () => {
       </QueryProvider>,
     );
 
-    expect(screen.getByText('Qty: 2 ad')).toBeInTheDocument();
+    expect(screen.getByText('2 pieces')).toBeInTheDocument();
     expect(screen.queryByText(/Qty: 2\.000/)).not.toBeInTheDocument();
 
     fireEvent.click(

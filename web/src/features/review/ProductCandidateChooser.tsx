@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { type ReviewFlagEntry, type ReviewResolution } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { Button } from '../../components/ui/Button';
-import { Checkbox } from '../../components/ui/Checkbox';
 import { Input } from '../../components/ui/Input';
+import { Switch } from '../../components/ui/Switch';
 
 type MatchCandidate = components['schemas']['MatchCandidate'];
 
@@ -135,41 +136,34 @@ export function ProductCandidateChooser({
         </p>
       ) : null}
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-small font-medium text-ink">
-          Product options
-        </legend>
+      <fieldset className="divide-y divide-line border-y border-line">
+        <legend className="sr-only">Product options</legend>
 
         {candidates.map(({ key, roleLabel, candidate }) => {
-          const checked = selectedKey === key;
           const sizeLabel = formatCandidateSize(candidate);
           const scorePercent = Math.round(candidate.score * 100);
           return (
             <label
               key={key}
-              className={
-                checked
-                  ? 'flex cursor-pointer items-start gap-3 rounded-control border border-accent bg-accent-soft p-3'
-                  : 'flex cursor-pointer items-start gap-3 rounded-control border border-border bg-surface p-3 hover:bg-surface-subtle'
-              }
+              className="flex min-h-20 cursor-pointer items-center gap-4 py-3"
             >
               <input
                 type="radio"
                 name={`candidate-${flag.id}`}
                 value={key}
-                checked={checked}
+                checked={selectedKey === key}
                 onChange={() => setSelectedKey(key)}
-                className="mt-1 h-4 w-4 accent-accent"
+                className="size-6 shrink-0 accent-accent-text"
               />
               <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-body font-medium text-ink">
+                  <span className="text-nav font-semibold text-ink">
                     {candidate.canonicalName}
                   </span>
                   <span className="text-small text-muted">
                     {roleLabel ? `${roleLabel} · ` : ''}
-                    {sizeLabel ? `Size ${sizeLabel} · ` : ''}
-                    {scorePercent}% name similarity
+                    {scorePercent}% similar
+                    {sizeLabel ? ` · Size ${sizeLabel}` : ''}
                   </span>
                 </div>
               </div>
@@ -177,28 +171,20 @@ export function ProductCandidateChooser({
           );
         })}
 
-        <label
-          className={
-            selectedKey === '__new__'
-              ? 'flex cursor-pointer items-start gap-3 rounded-control border border-accent bg-accent-soft p-3'
-              : 'flex cursor-pointer items-start gap-3 rounded-control border border-border bg-surface p-3 hover:bg-surface-subtle'
-          }
-        >
+        <label className="flex min-h-20 cursor-pointer items-center gap-4 py-3">
           <input
             type="radio"
             name={`candidate-${flag.id}`}
             value="__new__"
             checked={selectedKey === '__new__'}
             onChange={() => setSelectedKey('__new__')}
-            className="mt-1 h-4 w-4 accent-accent"
+            className="size-6 shrink-0 accent-accent-text"
           />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-body font-medium text-ink">
-              None of these — create a new product
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-nav font-semibold text-ink">
+              None of these
             </span>
-            <span className="text-small text-muted">
-              Create a separate product record for this item.
-            </span>
+            <span className="text-small text-muted">Create a new product</span>
           </div>
         </label>
       </fieldset>
@@ -211,31 +197,39 @@ export function ProductCandidateChooser({
           onChange={(event) => setCanonicalName(event.target.value)}
         />
       ) : (
-        <Checkbox
-          label={`Remember "${rawLineName}" as a name of this product`}
-          description="Untick when the receipt was read wrongly, so the misreading is not saved."
+        <Switch
+          label="Use this answer for the same text next time"
           checked={rememberName}
           onChange={(event) => setRememberName(event.target.checked)}
         />
       )}
 
-      <div
-        role="status"
-        aria-live="polite"
-        className="rounded-control border border-border bg-surface-subtle px-3 py-2 text-small text-ink"
-      >
-        <strong>Effect:</strong> {previewText}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-caption text-muted">
-          Shortcut: press <kbd className="font-mono font-semibold">C</kbd> to
-          apply
-        </span>
-        <Button type="submit" loading={isSubmitting}>
-          Apply choice
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <Button
+          type="submit"
+          loading={isSubmitting}
+          className="min-h-15 w-full max-w-75"
+        >
+          {selectedCandidate ? 'Use this product' : 'Create product'}
         </Button>
+        <Link
+          to={`/receipts/${entry.receipt.id}`}
+          className="inline-flex min-h-15 items-center justify-center rounded-control border-2 border-ink px-6 font-semibold"
+        >
+          Open receipt
+        </Link>
       </div>
+      <p className="hidden text-small text-quiet lg:block">
+        Press C to confirm, N for the next one, P for the previous one.
+      </p>
+      <details className="text-small text-quiet">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center">
+          What this changes
+        </summary>
+        <p role="status" aria-live="polite">
+          {previewText}
+        </p>
+      </details>
     </form>
   );
 }

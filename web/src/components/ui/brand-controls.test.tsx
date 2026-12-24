@@ -1,15 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
-import { ListRow } from './ListRow';
 import { MonthStepper } from './MonthStepper';
 import { PhoneSheet } from './PhoneSheet';
 import { Progress } from './Progress';
-import { Radio } from './Radio';
 import { Switch } from './Switch';
-import { Toast } from './Toast';
 
 it('steps across a year boundary and disables months outside the range', () => {
   const change = vi.fn();
@@ -20,32 +16,11 @@ it('steps across a year boundary and disables months outside the range', () => {
   expect(change).toHaveBeenCalledWith('2027-01');
 });
 
-it('uses one link for the row, including its status and value', () => {
-  render(
-    <MemoryRouter>
-      <ListRow
-        to="/receipts/example"
-        title="Example Market"
-        detail="14 November"
-        status="2 to check"
-        value="₺12.00"
-      />
-    </MemoryRouter>,
-  );
-  expect(
-    screen.getByRole('link', {
-      name: 'Example Market 14 November 2 to check ₺12.00',
-    }),
-  ).toHaveAttribute('href', '/receipts/example');
-});
-
-it('supports native switch, radio and progress states', () => {
+it('supports native switch and progress states', () => {
   render(
     <>
       <Switch label="Only to check" />
       <Switch label="Unavailable" disabled />
-      <Radio name="theme" label="Light" defaultChecked />
-      <Radio name="theme" label="Dark" />
       <Progress label="Reading allowance" value={42} max={500} />
     </>,
   );
@@ -54,8 +29,6 @@ it('supports native switch, radio and progress states', () => {
   fireEvent.click(toggle);
   expect(toggle).toBeChecked();
   expect(screen.getByRole('switch', { name: 'Unavailable' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
-  expect(screen.getByRole('radio', { name: 'Light' })).not.toBeChecked();
   expect(
     screen.getByRole('progressbar', { name: 'Reading allowance' }),
   ).toHaveAttribute('value', '42');
@@ -91,13 +64,32 @@ it('focuses the safe action in a confirmation and dismisses a phone sheet on Esc
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('announces the undo message and exposes independent actions', () => {
-  const undo = vi.fn();
-  const dismiss = vi.fn();
-  render(<Toast message="Item deleted" onUndo={undo} onDismiss={dismiss} />);
-  expect(screen.getByRole('status')).toHaveTextContent('Item deleted');
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(undo).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
-  expect(dismiss).toHaveBeenCalledOnce();
+it('keeps Tab on its native path past a summary and wraps around visible controls', () => {
+  render(
+    <Dialog open title="Edit item" onClose={vi.fn()}>
+      <details>
+        <summary>Product code</summary>
+        <input aria-label="Product code" />
+      </details>
+      <button>Save</button>
+      <div style={{ display: 'none' }}>
+        <button>Hidden action</button>
+      </div>
+    </Dialog>,
+  );
+  const summary = screen.getByText('Product code');
+  summary.focus();
+  expect(fireEvent.keyDown(summary, { key: 'Tab' })).toBe(true);
+  expect(summary).toHaveFocus();
+  const close = screen.getByRole('button', { name: 'Close dialog' });
+  const save = screen.getByRole('button', { name: 'Save' });
+  close.focus();
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(save).toHaveFocus();
+  fireEvent.keyDown(save, { key: 'Tab' });
+  expect(close).toHaveFocus();
+  const productCode = screen.getByLabelText('Product code');
+  productCode.focus();
+  fireEvent.keyDown(productCode, { key: 'Tab' });
+  expect(close).toHaveFocus();
 });

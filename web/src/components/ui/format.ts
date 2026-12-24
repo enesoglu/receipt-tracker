@@ -1,4 +1,13 @@
-export type DateDisplayFormat = 'date' | 'datetime' | 'month';
+export type DateDisplayFormat =
+  'date' | 'long-date' | 'day' | 'datetime' | 'month';
+
+/** Returns the current month in local calendar time as YYYY-MM. */
+export function currentMonthKey() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date());
+}
 
 /** formatMoney renders a decimal string with its two stored decimals and ISO 4217 currency. */
 export function formatMoney(
@@ -6,6 +15,8 @@ export function formatMoney(
   currency: string,
   locale = 'en-US',
   fallback = '—',
+  currencyDisplay: 'symbol' | 'narrowSymbol' = 'symbol',
+  fractionDigits = 2,
 ): string {
   if (value == null) return fallback;
   const trimmed = value.trim();
@@ -16,10 +27,12 @@ export function formatMoney(
     return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
-      // The API stores exactly two decimals; a currency's own minor unit must
+      currencyDisplay:
+        currency.toUpperCase() === 'TRY' ? currencyDisplay : 'symbol',
+      // By default the API's two decimals: a currency's own minor unit must
       // not drop (JPY) or add (KWD) digits to what was actually recorded.
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
     }).format(numeric);
   } catch {
     return `${trimmed} ${currency}`;
@@ -61,7 +74,7 @@ export function formatDateValue(
     }).format(new Date(Date.UTC(year, month - 1, 1)));
   }
 
-  if (format === 'date') {
+  if (format === 'date' || format === 'long-date' || format === 'day') {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
     if (match) {
       const year = Number(match[1]);
@@ -76,8 +89,8 @@ export function formatDateValue(
         return fallback;
       }
       return new Intl.DateTimeFormat(locale, {
-        year: 'numeric',
-        month: 'short',
+        year: format === 'day' ? undefined : 'numeric',
+        month: format === 'long-date' ? 'long' : 'short',
         day: 'numeric',
         timeZone: 'UTC',
       }).format(utcDate);

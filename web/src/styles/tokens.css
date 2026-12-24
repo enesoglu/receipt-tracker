@@ -9,6 +9,7 @@
   --color-fixed: #8c8c8c;
   --color-quiet: #6b6b6b;
   --color-line: #d9d9d9;
+  --color-chart-neutral: #d9d9d9;
   --color-edge: #8c8c8c;
   --color-error: #c4122a;
   --color-document: #ffffff;
@@ -58,6 +59,12 @@
   --text-menu--line-height: 1.1;
   --text-brand: 4.25rem;
   --text-brand--line-height: 1;
+  --text-page: 5.5rem;
+  --text-page--line-height: 1.05;
+  --text-total: 6rem;
+  --text-total--line-height: 1.05;
+  --text-figure: 3.25rem;
+  --text-figure--line-height: 1;
 
   --font-sans: 'Onest Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -120,6 +127,7 @@
   --color-fixed: #787878;
   --color-edge: #787878;
   --color-line: #303030;
+  --color-chart-neutral: #787878;
   --color-quiet: #a3a3a3;
   --color-error: #ff6b78;
   --color-surface-subtle: #181818;

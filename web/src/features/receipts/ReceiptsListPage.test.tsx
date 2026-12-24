@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -81,7 +87,7 @@ describe('flag-reasons', () => {
 });
 
 describe('ReceiptsListPage', () => {
-  it('renders loading, empty linking to /upload, and error retry states', async () => {
+  it('renders loading, first receipt actions, and error retry states', async () => {
     let attempts = 0;
     let resolvePending!: (response: Response) => void;
     let markStarted!: () => void;
@@ -142,12 +148,12 @@ describe('ReceiptsListPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     await waitFor(() =>
-      expect(screen.getByText('No receipts yet')).toBeInTheDocument(),
+      expect(
+        screen.getByRole('heading', { name: 'Add your first receipt' }),
+      ).toBeInTheDocument(),
     );
-    const emptyUploadLink = screen.getAllByRole('link', {
-      name: 'Upload receipts',
-    })[1];
-    expect(emptyUploadLink).toHaveAttribute('href', '/upload');
+    expect(screen.getByRole('button', { name: 'Choose photos' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Use camera' })).toBeEnabled();
   });
 
   it('applies drill-down filters from the URL to the receipts query', async () => {
@@ -177,6 +183,69 @@ describe('ReceiptsListPage', () => {
       expect(last.has('categoryId')).toBe(false);
       expect(last.has('group')).toBe(false);
     });
+  });
+
+  it('shows older receipts and their status when a store link omits the month', async () => {
+    const row = makeSummary('older', {
+      purchasedOn: '2024-01-12',
+      status: 'failed',
+      openFlagCount: 2,
+    });
+    server.use(
+      http.get('/api/v1/receipts', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const items =
+          !params.has('month') && params.get('storeId') === row.store?.id
+            ? [row]
+            : [];
+        return HttpResponse.json({ items, nextCursor: null });
+      }),
+    );
+    renderListPage(`/receipts?storeId=${row.store?.id}`);
+    expect(
+      await screen.findByRole('heading', { name: '1 matching receipt' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /2 to check.*Failed/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('uses the report exclusions across pages and replaces the total when filtering', async () => {
+    const row = makeSummary('first');
+    server.use(
+      http.get('/api/v1/receipts', () =>
+        HttpResponse.json({ items: [row], nextCursor: 'next' }),
+      ),
+      http.get('/api/v1/reports/monthly-spending', () =>
+        HttpResponse.json({
+          from: '2026-11',
+          to: '2026-11',
+          months: [
+            {
+              month: '2026-11',
+              totals: [
+                { amount: '2840.95', currency: 'TRY', receiptCount: 12 },
+              ],
+            },
+          ],
+          excludedReceipts: 3,
+        }),
+      ),
+    );
+    renderListPage('/receipts?month=2026-11');
+    expect(
+      await screen.findByRole('heading', {
+        name: /Monthly spending:.*2,840.95/,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/3 are not counted yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search receipts'), {
+      target: { value: 'market' },
+    });
+    expect(
+      await screen.findByRole('heading', { name: '1+ matching receipts' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('₺2,840.95')).not.toBeInTheDocument();
   });
 
   it('filters by month, status, store, search text and loads next cursor page', async () => {
@@ -248,49 +317,54 @@ describe('ReceiptsListPage', () => {
       }),
     );
 
-    renderListPage();
+    renderListPage('/receipts?month=all');
 
     await waitFor(() =>
       expect(
-        screen.getByRole('link', { name: 'Weekly groceries' }),
+        screen.getByRole('link', { name: /Weekly groceries/ }),
       ).toBeInTheDocument(),
     );
     expect(
-      screen.getByRole('link', { name: 'Weekly groceries' }),
+      screen.getByRole('link', { name: /Weekly groceries/ }),
     ).toHaveAttribute('href', `/receipts/${receiptA.id}`);
-    expect(screen.getByText('2 flags')).toBeInTheDocument();
+    expect(screen.getByText('2 to check')).toBeInTheDocument();
+    expect(screen.getByText('November 12, 2026')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
     await waitFor(() =>
       expect(
-        screen.getByRole('link', { name: 'Bakery stop' }),
+        screen.getByRole('link', { name: /Bakery stop/ }),
       ).toBeInTheDocument(),
     );
     expect(
-      screen.getByRole('link', { name: 'Weekly groceries' }),
+      screen.getByRole('link', { name: /Weekly groceries/ }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Load more' }),
     ).not.toBeInTheDocument();
 
-    // Apply all filters together
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const filters = within(
+      screen.getByRole('dialog', { name: 'Filter receipts' }),
+    );
     await waitFor(() =>
       expect(
-        screen.getByRole('option', { name: 'Corner Bakery' }),
+        filters.getByRole('option', { name: 'Corner Bakery' }),
       ).toBeInTheDocument(),
     );
 
-    fireEvent.change(screen.getByLabelText('Month'), {
+    fireEvent.change(filters.getByLabelText('Month'), {
       target: { value: '2026-10' },
     });
-    fireEvent.change(screen.getByLabelText('Status'), {
+    fireEvent.change(filters.getByLabelText('Status'), {
       target: { value: 'ready' },
     });
-    fireEvent.change(screen.getByLabelText('Store'), {
+    fireEvent.change(filters.getByLabelText('Store'), {
       target: { value: '0193a1b2-0000-7000-8000-000000000011' },
     });
-    fireEvent.change(screen.getByLabelText('Search'), {
+    fireEvent.click(filters.getByRole('button', { name: 'Done' }));
+    fireEvent.change(screen.getByPlaceholderText('Search receipts'), {
       target: { value: 'bakery' },
     });
 
@@ -302,17 +376,24 @@ describe('ReceiptsListPage', () => {
       expect(last?.get('q')).toBe('bakery');
     });
     expect(
-      screen.queryByRole('link', { name: 'Weekly groceries' }),
+      screen.queryByRole('link', { name: /Weekly groceries/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Bakery stop' }),
+      await screen.findByRole('link', { name: /Bakery stop/ }),
     ).toBeInTheDocument();
 
     // Clear filters shows initial receipts again
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const reopenedFilters = within(
+      screen.getByRole('dialog', { name: 'Filter receipts' }),
+    );
+    fireEvent.click(
+      reopenedFilters.getByRole('button', { name: 'Clear filters' }),
+    );
+    fireEvent.click(reopenedFilters.getByRole('button', { name: 'Done' }));
     await waitFor(() =>
       expect(
-        screen.getByRole('link', { name: 'Weekly groceries' }),
+        screen.getByRole('link', { name: /Weekly groceries/ }),
       ).toBeInTheDocument(),
     );
 

@@ -165,7 +165,7 @@ describe('App routing and authentication gate', () => {
 
   it.each([
     ['/receipts', 'Receipts'],
-    ['/upload', 'Upload receipts'],
+    ['/upload', 'Add receipts'],
     ['/review', 'Review queue'],
     ['/products', 'Products'],
     ['/spending', 'Spending'],
