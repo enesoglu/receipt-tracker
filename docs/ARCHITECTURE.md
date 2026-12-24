@@ -250,8 +250,8 @@ per receipt later without a schema change.
    to IndexedDB (`receipt-tracker-uploads`) before anything is sent and
    drained one file per request, so progress and failure are per file and
    a closed tab, a lost connection or a drained battery never loses a
-   photo: pending files resume on the next app open and when connectivity
-   returns, and production builds register a service worker (`/sw.js`)
+   photo: pending files resume on the next app open, whichever page it
+   opens on, and when connectivity returns, and production builds register a service worker (`/sw.js`)
    whose Background Sync (`receipt-uploads`) drains the queue without the
    page. Background finishing is best-effort — the browser may kill a long
    sync, so the queue always finishes on the next app open. A 401 marks

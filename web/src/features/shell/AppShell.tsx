@@ -6,6 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { primaryNavItems } from './navigation';
 import { ProcessingIndicator } from './ProcessingIndicator';
+import { useResumeUploads } from './use-resume-uploads';
 
 export interface AppShellProps {
   user: User;
@@ -17,6 +18,7 @@ export function AppShell({ user, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const reviewQuery = useReviewFlags({ limit: 1 });
   const logout = useLogout();
+  useResumeUploads(user.id);
 
   const openReviewCount = reviewQuery.data?.totalOpen ?? 0;
 
