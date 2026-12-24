@@ -84,7 +84,7 @@ func New(repo Repository, users Users, options Options, now func() time.Time) (*
 		return nil, err
 	}
 	if options.Client == nil {
-		options.Client = &http.Client{Timeout: 30 * time.Second}
+		options.Client = newClient(googleTimeout)
 	}
 	if options.Logger == nil {
 		options.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
