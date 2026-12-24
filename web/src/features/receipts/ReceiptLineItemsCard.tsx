@@ -261,16 +261,24 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                 unit && unit !== 'ad'
                   ? `${quantity} ${unit}${item.unitPrice ? ` × ${money(item.unitPrice)}` : ''}`
                   : `${quantity} ${quantity === '1' ? 'piece' : 'pieces'}`;
+              const productName = item.product?.canonicalName;
+              const matchLabel = productName
+                ? productName === item.name
+                  ? 'Matched'
+                  : `Product: ${productName}`
+                : 'Unmatched';
+              const detailsId = `receipt-line-${item.id}-details`;
               return (
                 <li key={item.id} className="border-b border-line">
                   <button
                     type="button"
                     aria-label={`Edit ${item.name}`}
+                    aria-describedby={detailsId}
                     onClick={() => startEdit(item)}
-                    className={`receipt-line-grid grid min-h-17.75 w-full cursor-pointer items-center gap-x-3 py-3 text-left hover:bg-line/20 ${match ? 'lg:min-h-11 lg:pt-4 lg:pb-0' : 'lg:min-h-15'}`}
+                    className={`receipt-line-grid group grid min-h-17.75 w-full cursor-pointer items-center gap-x-3 py-3 text-left ${match ? 'lg:min-h-11 lg:pt-4 lg:pb-0' : 'lg:min-h-15'}`}
                   >
                     <span className="min-w-0 wrap-anywhere">
-                      <span className="block font-semibold lg:text-nav">
+                      <span className="block font-semibold group-hover:underline lg:text-nav">
                         {item.name}
                       </span>
                       <span className="block text-small text-quiet lg:hidden">
@@ -287,6 +295,20 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                           mobileQuantity
                         ) : null}
                       </span>
+                      <span
+                        id={detailsId}
+                        className="flex flex-wrap gap-x-3 text-small text-quiet"
+                      >
+                        <span>{matchLabel}</span>
+                        {item.productCode ? (
+                          <span>Code: {item.productCode}</span>
+                        ) : null}
+                        {item.rawName && item.rawName !== item.name ? (
+                          <span className={match ? 'lg:sr-only' : undefined}>
+                            Printed as “{item.rawName}”
+                          </span>
+                        ) : null}
+                      </span>
                     </span>
                     <span className="hidden text-quiet lg:block">
                       {[quantity, unit === 'ad' ? null : unit]
@@ -296,8 +318,16 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                     <span className="hidden text-quiet lg:block">
                       {item.unitPrice ? money(item.unitPrice) : ''}
                     </span>
-                    <span className="font-bold lg:text-nav">
-                      {money(item.lineTotal)}
+                    <span>
+                      <span className="block font-bold lg:text-nav">
+                        {money(item.lineTotal)}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="hidden text-small text-quiet underline lg:block"
+                      >
+                        Edit
+                      </span>
                     </span>
                   </button>
                   {match ? (
@@ -377,12 +407,18 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
           {matchError}
         </p>
       ) : null}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-quiet">
-        {receipt.taxTotal !== null ? (
-          <div className="flex w-full justify-between gap-2">
-            <span>Tax</span>
-            <span>{money(receipt.taxTotal)}</span>
-          </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-quiet">
+        {receipt.subtotal !== null || receipt.taxTotal !== null ? (
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-small">
+            <div className="flex flex-wrap gap-x-2">
+              <dt>Subtotal</dt>
+              <dd>{money(receipt.subtotal)}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+              <dt>Tax</dt>
+              <dd>{money(receipt.taxTotal)}</dd>
+            </div>
+          </dl>
         ) : null}
         {!adding ? (
           <Button

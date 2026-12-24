@@ -75,7 +75,7 @@ describe('ReceiptDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('distinguishes non-TRY currencies and uses the lira sign for both total and subtotal', async () => {
+  it('shows subtotal beside tax and formats receipt amounts in their own currency', async () => {
     const receipt = {
       ...mockReceipt,
       currency: 'CAD',
@@ -89,6 +89,8 @@ describe('ReceiptDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'CA$129.40' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('CA$84.50', { selector: 'dd' })).toBeVisible();
+    expect(screen.getByText('CA$7.65', { selector: 'dd' })).toBeVisible();
     await editDetails();
     expect(screen.getByText('CA$84.50')).toBeInTheDocument();
     unmount();
@@ -98,8 +100,55 @@ describe('ReceiptDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: '₺129.40' }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Receipt information'));
-    expect(screen.getByText(/Subtotal ₺84\.50/)).toBeVisible();
+    expect(screen.getByText('₺84.50', { selector: 'dd' })).toBeVisible();
+    expect(screen.getByText('₺7.65', { selector: 'dd' })).toBeVisible();
+  });
+
+  it('shows missing details and an open total concern next to a way to edit', async () => {
+    const flag = {
+      id: '0193a1b2-0000-7000-8000-000000000393',
+      receiptId: mockReceipt.id,
+      kind: 'low_confidence',
+      lineItemId: null,
+      detail: { field: 'total', confidence: 0.55 },
+      resolvedAt: null,
+      resolution: null,
+      createdAt: mockReceipt.createdAt,
+    } as const;
+    const receipt: Receipt = {
+      ...mockReceipt,
+      store: null,
+      purchasedOn: null,
+      flags: [
+        flag,
+        {
+          ...flag,
+          id: '0193a1b2-0000-7000-8000-000000000394',
+          detail: { field: 'purchased_on', confidence: 0.43 },
+          resolvedAt: mockReceipt.updatedAt,
+        },
+      ],
+    };
+    server.use(
+      http.get('/api/v1/receipts/:receiptId', () => HttpResponse.json(receipt)),
+    );
+
+    renderDetailPage(receipt.id);
+
+    expect(await screen.findByText('Needs review')).toBeVisible();
+    const notices = within(
+      screen.getByRole('region', { name: 'Receipt details to check' }),
+    );
+    expect(notices.getByText('Store is missing.')).toBeVisible();
+    expect(notices.getByText('Purchase date is missing.')).toBeVisible();
+    expect(
+      notices.getByText('Extractor confidence was 55% for total.'),
+    ).toBeVisible();
+    expect(notices.queryByText(/43%/)).not.toBeInTheDocument();
+    fireEvent.click(notices.getByRole('button', { name: 'Edit details' }));
+    expect(screen.getByLabelText('Store')).toHaveValue('');
+    expect(screen.getByLabelText('Date')).toHaveValue('');
+    expect(screen.getByLabelText('Total')).toHaveValue('129.40');
   });
 
   it('opens the collapsed currency field with a visible error on save', async () => {
@@ -270,6 +319,9 @@ describe('ReceiptDetailPage', () => {
     expect(
       screen.getByRole('link', { name: 'View other receipt' }),
     ).toHaveAttribute('href', '/receipts/0193a1b2-0000-7000-8000-000000000199');
+    expect(
+      screen.getByText('Extractor confidence was 62% for store.'),
+    ).toBeVisible();
     await editDetails();
     expect(
       screen.getByText('Extractor confidence was 62% for store.'),

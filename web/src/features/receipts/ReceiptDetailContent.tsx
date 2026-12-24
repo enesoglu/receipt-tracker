@@ -14,6 +14,7 @@ import { EArchivePanel } from './EArchivePanel';
 import {
   formatReceiptStatus,
   formatReviewFlagSummary,
+  getOpenFlagsForField,
   type ReviewFlag,
 } from './flag-reasons';
 import { ReceiptDetailsForm } from './ReceiptDetailsForm';
@@ -62,6 +63,8 @@ export function ReceiptDetailContent({
   const waiting = ['queued', 'processing', 'waiting_quota'].includes(
     receipt.status,
   );
+  const statusLabel = formatReceiptStatus(receipt.status).label;
+  const title = receipt.title.trim() || 'Home shopping';
   const store = receipt.store?.name ?? 'Unknown store';
   const date = receipt.purchasedOn
     ? new Date(`${receipt.purchasedOn}T00:00:00Z`)
@@ -176,6 +179,25 @@ export function ReceiptDetailContent({
       .filter(Boolean)
       .join(', ');
 
+  const fields = [
+    ['store', !receipt.store && 'Store is missing.'],
+    ['purchased_on', !date && 'Purchase date is missing.'],
+    ['total', receipt.total === null && 'Total is missing.'],
+  ] as const;
+  const detailNotices = waiting
+    ? []
+    : fields.flatMap(([field, missing]) => {
+        const flags = getOpenFlagsForField(openFlags, field);
+        const notices = flags.map((flag) => ({
+          id: flag.id,
+          text: formatReviewFlagSummary(flag).reason,
+        }));
+        if (missing && !flags.some((flag) => flag.kind === 'missing_field')) {
+          notices.unshift({ id: field, text: missing });
+        }
+        return notices;
+      });
+
   return (
     <>
       <div
@@ -286,6 +308,26 @@ export function ReceiptDetailContent({
             <span className="lg:hidden">{location(true)}</span>
             <span className="hidden lg:inline">{location(false)}</span>
           </p>
+          {receipt.status !== 'ready' ? (
+            <p className="mt-1 text-small text-quiet">{statusLabel}</p>
+          ) : null}
+          {detailNotices.length > 0 ? (
+            <section
+              aria-label="Receipt details to check"
+              className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-y border-line py-2 text-small text-quiet"
+            >
+              <ul>
+                {detailNotices.map(({ id, text }) => (
+                  <li key={id}>{text}</li>
+                ))}
+              </ul>
+              <div className="lg:hidden">
+                <Button variant="secondary" size="sm" onClick={onEdit}>
+                  Edit details
+                </Button>
+              </div>
+            </section>
+          ) : null}
         </div>
         <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <ReceiptPhoto receipt={receipt} mode="detail" />
@@ -365,15 +407,16 @@ export function ReceiptDetailContent({
           ) : null}
           <details className="border-t border-line text-small text-quiet">
             <summary className={`${triggers} justify-between`}>
-              Receipt information <span aria-hidden="true">+</span>
+              <span>Receipt information</span>
+              <span className="ml-auto min-w-0 text-right font-normal wrap-anywhere">
+                {title}
+              </span>
+              <span aria-hidden="true">+</span>
             </summary>
             <p className="pb-4">
-              {receipt.title.trim() || 'Home shopping'} ·{' '}
-              {formatReceiptStatus(receipt.status).label} · Source:{' '}
-              {receipt.source} · Created {formatDateValue(receipt.createdAt)}
-              {receipt.subtotal != null
-                ? ` · Subtotal ${formatMoney(receipt.subtotal, receipt.currency, 'en-US', '—', 'narrowSymbol')}`
-                : ''}
+              {receipt.status === 'ready' ? `${statusLabel} · ` : ''}
+              Source: {receipt.source} · Created{' '}
+              {formatDateValue(receipt.createdAt)}
             </p>
           </details>
         </div>
