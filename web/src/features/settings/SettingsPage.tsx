@@ -33,19 +33,16 @@ function formatReasonCode(code: string): string {
   return code.replaceAll('_', ' ');
 }
 
-function getDriveBadge(drive: StorageStatus['drive']): {
-  label: string;
-  variant: BadgeVariant;
-} {
+function getDriveLabel(drive: StorageStatus['drive']): string {
   switch (drive) {
     case 'ok':
-      return { label: 'Connected', variant: 'success' };
+      return 'Drive connected';
     case 'not_connected':
-      return { label: 'Not connected', variant: 'warning' };
+      return 'Drive not connected';
     case 'reconnect_needed':
-      return { label: 'Reconnect needed', variant: 'danger' };
+      return 'Drive reconnect needed';
     case 'not_required':
-      return { label: 'Not required', variant: 'neutral' };
+      return 'Drive not required';
   }
 }
 
@@ -235,7 +232,7 @@ export function SettingsPage() {
               {usageQuery.data.pagesUsed >= usageQuery.data.pagesLimit ? (
                 <div
                   role="alert"
-                  className="rounded-card border border-warning/40 bg-warning-soft px-4 py-3 text-small text-ink"
+                  className="border-y border-line py-3 text-small text-ink"
                 >
                   Monthly page quota is exhausted. Newly uploaded receipts stay
                   queued until next month.
@@ -261,16 +258,16 @@ export function SettingsPage() {
               </div>
 
               <details className="text-small text-quiet">
-                <summary className="flex min-h-11 cursor-pointer items-center">
-                  Allowance details
+                <summary className="min-h-11 cursor-pointer py-3">
+                  <span className="mr-2">Allowance details</span>
+                  <span>
+                    {Math.max(
+                      0,
+                      usageQuery.data.pagesLimit - usageQuery.data.pagesUsed,
+                    )}{' '}
+                    pages remaining
+                  </span>
                 </summary>
-                <p>
-                  {Math.max(
-                    0,
-                    usageQuery.data.pagesLimit - usageQuery.data.pagesUsed,
-                  )}{' '}
-                  pages remaining
-                </p>
                 <dl className="mt-2 grid grid-cols-1 gap-4 text-small sm:grid-cols-2">
                   <div>
                     <dt className="text-caption text-muted">Current period</dt>
@@ -381,26 +378,16 @@ export function SettingsPage() {
                 ) : null}
               </div>
               <details className="text-small text-quiet">
-                <summary className="flex min-h-11 cursor-pointer items-center">
-                  Storage details
+                <summary className="min-h-11 cursor-pointer py-3">
+                  <span className="mr-2">Storage details</span>
+                  <span>
+                    {storageQuery.data.backend === 'drive'
+                      ? 'Google Drive'
+                      : 'Local storage'}{' '}
+                    · <span>{getDriveLabel(storageQuery.data.drive)}</span>
+                  </span>
                 </summary>
-                <dl className="grid grid-cols-1 gap-4 text-small sm:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <dt className="text-caption text-muted">Image storage</dt>
-                    <dd className="mt-0.5 font-medium text-ink">
-                      {storageQuery.data.backend === 'drive'
-                        ? 'Google Drive'
-                        : 'Local storage'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-caption text-muted">
-                      Google Drive status
-                    </dt>
-                    <dd className="mt-0.5 font-medium text-ink">
-                      {getDriveBadge(storageQuery.data.drive).label}
-                    </dd>
-                  </div>
+                <dl>
                   <div>
                     <dt className="text-caption text-muted">
                       Backup destination
@@ -465,17 +452,15 @@ export function SettingsPage() {
           ) : meQuery.data ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <details className="min-w-0">
-                <summary className="flex min-h-11 cursor-pointer items-center text-small text-quiet">
-                  Account details
-                </summary>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-body font-semibold text-ink">
+                <summary className="min-h-11 cursor-pointer py-3 text-small text-quiet">
+                  <span className="mr-2">Account details</span>
+                  <span className="font-semibold text-ink">
                     {meQuery.data.name}
-                  </p>
-                  <Badge variant={meQuery.data.isAdmin ? 'accent' : 'neutral'}>
-                    {meQuery.data.isAdmin ? 'Administrator' : 'Member'}
-                  </Badge>
-                </div>
+                  </span>
+                </summary>
+                <Badge variant={meQuery.data.isAdmin ? 'accent' : 'neutral'}>
+                  {meQuery.data.isAdmin ? 'Administrator' : 'Member'}
+                </Badge>
               </details>
               <Button
                 variant="secondary"

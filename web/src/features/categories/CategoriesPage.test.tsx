@@ -86,6 +86,9 @@ describe('CategoriesPage', () => {
   it('creates categories, validates blank names, and surfaces 409 duplicate conflicts', async () => {
     renderCategoriesPage();
 
+    expect(screen.getByLabelText('Category name')).toHaveAccessibleDescription(
+      'Category names are unique (case-insensitive) and up to 100 characters.',
+    );
     expect(await screen.findByText('Dairy')).toBeInTheDocument();
     expect(screen.getByText('9 products')).toBeInTheDocument();
 

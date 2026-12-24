@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../api/client';
@@ -59,6 +65,7 @@ function renderShell(
           <Route element={<AppShell user={sampleUser} />}>
             <Route path="/receipts" element={<div>Receipts view</div>} />
             <Route path="/review" element={<div>Review view</div>} />
+            <Route path="/upload" element={<div>Upload view</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -109,6 +116,27 @@ describe('AppShell', () => {
 
     await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
     expect(setOwner).toHaveBeenCalledWith(sampleUser.id);
+  });
+
+  it('shows the mobile review count before opening the menu', async () => {
+    renderShell('/receipts', 4);
+
+    const reviewLink = await screen.findByRole('link', { name: '4 to review' });
+    expect(reviewLink).toHaveAttribute('href', '/review');
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
+  });
+
+  it('shows the account name and opens Upload from the mobile menu', () => {
+    renderShell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile' });
+    expect(mobileNav.parentElement).toHaveTextContent(sampleUser.name);
+
+    fireEvent.click(within(mobileNav).getByRole('link', { name: 'Upload' }));
+    expect(screen.getByText('Upload view')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
   });
 
   it('toggles the mobile menu and signs out', async () => {

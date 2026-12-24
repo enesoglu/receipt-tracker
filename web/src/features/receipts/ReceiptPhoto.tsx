@@ -9,6 +9,13 @@ interface ReceiptPhotoProps {
   mode: 'detail' | 'edit' | 'review' | 'compare';
 }
 
+function imageCaption({
+  position,
+  contentType,
+}: Receipt['images'][number]): string {
+  return `Page ${position + 1} · ${contentType}`;
+}
+
 /** Shows the stored receipt and opens its full-size view without changing the file. */
 export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
   const [open, setOpen] = useState(false);
@@ -28,7 +35,10 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
     return receipt.images.map((image, index) => {
       const url = receiptImageUrl(receipt.id, image.id);
       return (
-        <div key={image.id} className="min-w-0">
+        <figure key={image.id} className="flex min-w-0 flex-col gap-2">
+          <figcaption className="text-caption text-quiet">
+            {imageCaption(image)}
+          </figcaption>
           {unavailable[image.id] ? (
             <p className="text-small text-error">Could not load photo.</p>
           ) : (
@@ -41,10 +51,10 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
                   [image.id]: true,
                 }))
               }
-              className={`${large ? 'mx-auto max-h-dvh max-w-none' : 'size-full object-contain'} ${['rotate-0', 'rotate-90 scale-50', 'rotate-180', '-rotate-90 scale-50'][turns]}`}
+              className={`${large ? 'mx-auto max-h-dvh max-w-none' : 'min-h-0 w-full flex-1 object-contain'} ${['rotate-0', 'rotate-90 scale-50', 'rotate-180', '-rotate-90 scale-50'][turns]}`}
             />
           )}
-        </div>
+        </figure>
       );
     });
   }
@@ -102,6 +112,11 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
           )}
           <span className="flex-1">
             <strong className="block">Photo</strong>
+            <span className="block text-caption text-quiet">
+              {receipt.images.length === 1
+                ? imageCaption(first)
+                : `${receipt.images.length} pages`}
+            </span>
             <span className="text-small text-quiet">
               {unavailable[first.id]
                 ? 'Could not load photo'
@@ -170,7 +185,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
           </>
         }
       >
-        <div className="max-h-144 overflow-auto rounded-control bg-line/40 p-4">
+        <div className="flex max-h-144 flex-col gap-4 overflow-auto rounded-control bg-line/40 p-4">
           {renderImages(true)}
         </div>
       </Dialog>

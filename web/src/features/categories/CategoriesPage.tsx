@@ -190,6 +190,7 @@ export function CategoriesPage() {
               label="Category name"
               hideLabel
               placeholder="New category, for example Pets"
+              hint="Category names are unique (case-insensitive) and up to 100 characters."
               maxLength={MAX_CATEGORY_NAME_LENGTH}
               value={newName}
               error={createFieldError ?? undefined}
@@ -377,9 +378,9 @@ export function CategoriesPage() {
           {deleteTarget && deleteTarget.productCount > 0 ? (
             <div
               role="alert"
-              className="flex flex-col gap-1.5 rounded-card border border-warning/40 bg-warning-soft p-4"
+              className="flex flex-col gap-1.5 border-y border-line py-3"
             >
-              <p className="font-semibold text-warning">
+              <p className="font-semibold text-ink">
                 Category currently in use by{' '}
                 {formatProductCount(deleteTarget.productCount)}
               </p>
