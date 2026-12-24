@@ -10,6 +10,7 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
 	"github.com/enesoglu/receipt-tracker/internal/matching"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 // Store is one of the user's stores with the number of receipts using
@@ -31,14 +32,14 @@ type Page struct {
 
 // List returns one page of the user's stores ordered by name.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, limit int, cursor string) (Page, error) {
-	size, err := pageLimit(limit)
+	size, err := paging.Limit(limit)
 	if err != nil {
 		return Page{}, err
 	}
-	scope := cursorScope("stores", userID, nil)
+	scope := paging.Scope("stores", userID, nil)
 	p := sqlc.PageOwnedStoresParams{UserID: userID, PageLimit: size + 1}
 	if cursor != "" {
-		after, err := decodeCursor(cursor, scope)
+		after, err := paging.Decode(cursor, scope)
 		if err != nil {
 			return Page{}, err
 		}
@@ -60,7 +61,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, limit int, cursor 
 	}
 	if more {
 		last := rows[len(rows)-1]
-		value := encodeCursor(pageCursor{Version: 1, Scope: scope, ID: last.ID, Name: last.Name, Created: last.CreatedAt})
+		value := paging.Cursor{Scope: scope, ID: last.ID, Name: last.Name}.Encode()
 		page.NextCursor = &value
 	}
 	return page, nil

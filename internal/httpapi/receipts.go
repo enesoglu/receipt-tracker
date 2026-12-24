@@ -14,6 +14,7 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/chains"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 	"github.com/enesoglu/receipt-tracker/internal/receipts"
 )
 
@@ -41,14 +42,14 @@ func receiptPaging(limit *Limit, cursor *Cursor) (int, string, error) {
 	size := 0
 	after := ""
 	if limit != nil {
-		if *limit < 1 || *limit > 100 {
-			return 0, "", apperr.New(apperr.Invalid, "limit must be between 1 and 100")
+		if *limit == 0 {
+			return 0, "", paging.LimitError()
 		}
 		size = *limit
 	}
 	if cursor != nil {
 		if *cursor == "" {
-			return 0, "", apperr.New(apperr.Invalid, "cursor must not be empty")
+			return 0, "", apperr.New(apperr.Invalid, "cursor must not be empty").WithField("cursor", "must not be empty")
 		}
 		after = *cursor
 	}
@@ -101,13 +102,13 @@ func (h receiptsHandlers) ListReceipts(ctx context.Context, request ListReceipts
 	}
 	if p.Limit != nil {
 		if *p.Limit == 0 {
-			return nil, apperr.New(apperr.Invalid, "limit must be between 1 and 100")
+			return nil, paging.LimitError()
 		}
 		f.Limit = *p.Limit
 	}
 	if p.Cursor != nil {
 		if *p.Cursor == "" {
-			return nil, apperr.New(apperr.Invalid, "cursor must not be empty")
+			return nil, apperr.New(apperr.Invalid, "cursor must not be empty").WithField("cursor", "must not be empty")
 		}
 		f.Cursor = *p.Cursor
 	}

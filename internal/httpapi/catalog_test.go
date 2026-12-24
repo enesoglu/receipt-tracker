@@ -392,3 +392,23 @@ func TestCatalog_RejectsInvalidInputAndMissingResources(t *testing.T) {
 		})
 	}
 }
+
+func TestLists_NameTheBadPagingField(t *testing.T) {
+	s := newReceiptServer(t)
+	for _, list := range []string{"/receipts", "/review-flags", "/stores", "/categories"} {
+		for query, want := range map[string]string{"limit=0": "limit", "limit=101": "limit", "cursor=": "cursor", "cursor=bad": "cursor"} {
+			t.Run(list+"?"+query, func(t *testing.T) {
+				r := s.call(s.alice, "GET", list+"?"+query, "")
+				var problem struct {
+					Errors []struct{ Field string }
+				}
+				if err := json.Unmarshal(r.Body.Bytes(), &problem); err != nil {
+					t.Fatal(err)
+				}
+				if r.Code != 400 || len(problem.Errors) != 1 || problem.Errors[0].Field != want {
+					t.Errorf("status=%d body=%s, want 400 naming %q", r.Code, r.Body.String(), want)
+				}
+			})
+		}
+	}
+}

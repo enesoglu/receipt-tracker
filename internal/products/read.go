@@ -12,6 +12,7 @@ import (
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
 	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
 	"github.com/enesoglu/receipt-tracker/internal/matching"
+	"github.com/enesoglu/receipt-tracker/internal/paging"
 )
 
 type (
@@ -68,7 +69,7 @@ const maxSearch = 100
 // List returns one page of the user's products, ordered by name. A search
 // finds a product by any name it was seen under or by its canonical name.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, error) {
-	limit, err := pageLimit(f.Limit)
+	limit, err := paging.Limit(f.Limit)
 	if err != nil {
 		return Page{}, err
 	}
@@ -88,10 +89,13 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, e
 			return Page{Items: []Summary{}}, nil
 		}
 	}
-	scope := listScope(userID, f, tokens)
+	scope := paging.Scope("products", userID, struct {
+		Category uuid.NullUUID
+		Tokens   []string
+	}{f.CategoryID, tokens})
 	p := sqlc.PageProductsParams{UserID: userID, CategoryID: f.CategoryID, Tokens: tokens, PageLimit: limit + 1}
 	if f.Cursor != "" {
-		cursor, err := decodeCursor(f.Cursor, scope)
+		cursor, err := paging.Decode(f.Cursor, scope)
 		if err != nil {
 			return Page{}, err
 		}
@@ -116,7 +120,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, f Filter) (Page, e
 	page := Page{Items: summaries}
 	if hasMore {
 		last := rows[len(rows)-1].Product
-		next := encodeCursor(pageCursor{Version: 1, Scope: scope, Name: last.CanonicalName, ID: last.ID})
+		next := paging.Cursor{Scope: scope, Name: last.CanonicalName, ID: last.ID}.Encode()
 		page.NextCursor = &next
 	}
 	return page, nil
