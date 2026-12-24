@@ -96,13 +96,19 @@ func (s *Service) BeginLogin() (Login, error) {
 	now := s.now().UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var oldest [32]byte
+	var oldestExpires time.Time
 	for key, pending := range s.pending {
 		if !now.Before(pending.expires) {
 			delete(s.pending, key)
+		} else if oldestExpires.IsZero() || pending.expires.Before(oldestExpires) {
+			oldest, oldestExpires = key, pending.expires
 		}
 	}
 	if len(s.pending) >= maxPendingLogins {
-		return Login{}, apperr.New(apperr.Unavailable, "too many pending sign-ins")
+		// Anyone can start a sign-in, so a full store must not refuse the
+		// next user.
+		delete(s.pending, oldest)
 	}
 	s.pending[sha256.Sum256([]byte(state))] = pendingLogin{binding: sha256.Sum256([]byte(binding)), nonce: nonce, verifier: verifier, expires: now.Add(LoginLifetime)}
 	return Login{URL: s.provider.AuthorizationURL(state, nonce, verifier), Binding: binding}, nil
