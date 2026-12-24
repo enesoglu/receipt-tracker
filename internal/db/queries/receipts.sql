@@ -186,10 +186,6 @@ FROM line_suggestions s
 LEFT JOIN categories c ON c.user_id = @user_id AND c.id = s.suggested_category_id
 WHERE s.user_id = @user_id AND s.receipt_id = @receipt_id AND s.id = @suggestion_id;
 
--- The line a suggestion is for, to check its match state before deciding.
--- name: GetSuggestionLine :one
-SELECT * FROM line_items WHERE user_id = @user_id AND id = @line_item_id;
-
 -- The open match question of a needs_review line, which accepting a
 -- suggestion resolves exactly like a different_product answer.
 -- name: GetOpenLineFlag :one

@@ -373,42 +373,6 @@ func (q *Queries) GetReviewReceipt(ctx context.Context, arg GetReviewReceiptPara
 	return i, err
 }
 
-const getSuggestionLine = `-- name: GetSuggestionLine :one
-SELECT id, user_id, receipt_id, position, raw_name, name, quantity, quantity_unit, unit_price, line_total, product_code, confidence, product_id, match_status, match_score, match_method, created_at, updated_at FROM line_items WHERE user_id = $1 AND id = $2
-`
-
-type GetSuggestionLineParams struct {
-	UserID     uuid.UUID
-	LineItemID uuid.UUID
-}
-
-// The line a suggestion is for, to check its match state before deciding.
-func (q *Queries) GetSuggestionLine(ctx context.Context, arg GetSuggestionLineParams) (LineItem, error) {
-	row := q.db.QueryRow(ctx, getSuggestionLine, arg.UserID, arg.LineItemID)
-	var i LineItem
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.ReceiptID,
-		&i.Position,
-		&i.RawName,
-		&i.Name,
-		&i.Quantity,
-		&i.QuantityUnit,
-		&i.UnitPrice,
-		&i.LineTotal,
-		&i.ProductCode,
-		&i.Confidence,
-		&i.ProductID,
-		&i.MatchStatus,
-		&i.MatchScore,
-		&i.MatchMethod,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const insertReviewLine = `-- name: InsertReviewLine :one
 INSERT INTO line_items (id, user_id, receipt_id, position, raw_name, name, quantity, quantity_unit,
  unit_price, line_total, product_code, confidence, created_at, updated_at)
