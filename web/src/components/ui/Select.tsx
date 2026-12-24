@@ -13,6 +13,7 @@ export interface SelectOption {
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
+  hideLabel?: boolean;
   options?: readonly SelectOption[];
   placeholder?: string;
   error?: string;
@@ -24,6 +25,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 /** Labelled native select control with option list, hint, and error state. */
 export function Select({
   label,
+  hideLabel = false,
   options,
   placeholder,
   error,
@@ -43,7 +45,10 @@ export function Select({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={selectId} className="text-small font-medium text-ink">
+      <label
+        htmlFor={selectId}
+        className={hideLabel ? 'sr-only' : 'text-small font-medium text-ink'}
+      >
         {label}
       </label>
       <select
@@ -52,7 +57,7 @@ export function Select({
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`w-full rounded-control border bg-surface px-3 py-2 text-body text-ink hover:border-border-strong disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted ${error ? 'border-danger' : 'border-border'} ${className}`.trim()}
+        className={`min-h-13 w-full rounded-control border-2 bg-paper px-4 py-2 text-body text-ink hover:border-ink focus-visible:border-ink focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-error' : 'border-edge'} ${className}`.trim()}
         {...rest}
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
@@ -68,7 +73,7 @@ export function Select({
         {children}
       </select>
       {hint ? (
-        <p id={hintId} className="text-caption text-muted">
+        <p id={hintId} className="text-small text-quiet">
           {hint}
         </p>
       ) : null}

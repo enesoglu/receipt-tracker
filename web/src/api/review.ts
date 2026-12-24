@@ -37,11 +37,13 @@ export function useResolveReviewFlag() {
     onSuccess: (receipt) => {
       queryClient.setQueryData(queryKeys.receipts.detail(receipt.id), receipt);
       void queryClient.invalidateQueries({ queryKey: queryKeys.receipts.all });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.reviewFlags.all,
-      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
+      // The resolution is pending until the queue is fresh, so the resolved
+      // flag cannot be sent again while it is still on the screen.
+      return queryClient.invalidateQueries({
+        queryKey: queryKeys.reviewFlags.all,
+      });
     },
   });
 }

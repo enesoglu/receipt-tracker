@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import {
+  useAllStores,
   useCreateStore,
   useDeleteStore,
   useMergeStore,
@@ -9,9 +11,7 @@ import {
   type Store,
 } from '../../api/stores';
 import { formatApiError, getErrorMessage } from '../../api/errors';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -21,6 +21,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Select, type SelectOption } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
+import { useOutsidePress } from '../../components/ui/useOutsidePress';
 
 const STORE_PAGE_LIMIT = 100;
 const MAX_STORE_NAME_LENGTH = 200;
@@ -57,6 +58,13 @@ export function StoresPage() {
   const deleteStore = useDeleteStore();
 
   const [newName, setNewName] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [actionsStoreId, setActionsStoreId] = useState<string | null>(null);
+  useOutsidePress((pressed) => {
+    // Another row's button switches the menu itself.
+    if (!pressed.parentElement?.closest('[data-store-menu]'))
+      setActionsStoreId(null);
+  });
   const [createFieldError, setCreateFieldError] = useState<string | null>(null);
   const [createSubmitError, setCreateSubmitError] = useState<string | null>(
     null,
@@ -85,15 +93,15 @@ export function StoresPage() {
     stores.find((store) => store.id === expandedStoreId) ?? null;
   const detailQuery = useStore(expandedStore?.id);
 
-  const mergeOptions: readonly SelectOption[] =
-    mergeTarget === null
-      ? []
-      : stores
-          .filter((store) => store.id !== mergeTarget.id)
-          .map((store) => ({
-            value: store.id,
-            label: `${store.name} (${formatReceiptCount(store.receiptCount)})`,
-          }));
+  const mergeStoresQuery = useAllStores(mergeTarget !== null);
+  const mergeStores = (mergeStoresQuery.data ?? []).filter(
+    (store) => store.id !== mergeTarget?.id,
+  );
+  const mergeSource = mergeStores.find((store) => store.id === mergeSourceId);
+  const mergeOptions: readonly SelectOption[] = mergeStores.map((store) => ({
+    value: store.id,
+    label: `${store.name} (${formatReceiptCount(store.receiptCount)})`,
+  }));
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,6 +120,7 @@ export function StoresPage() {
     try {
       const created = await createStore.mutateAsync({ name: trimmed });
       setNewName('');
+      setCreateOpen(false);
       setCursorHistory([undefined]);
       setStatusMessage(`Store "${created.name}" created.`);
     } catch (error) {
@@ -171,19 +180,16 @@ export function StoresPage() {
   }
 
   async function handleConfirmMerge() {
-    if (!mergeTarget || !mergeSourceId) return;
+    if (!mergeTarget || !mergeSource) return;
     setMergeError(null);
-    const sourceName =
-      stores.find((store) => store.id === mergeSourceId)?.name ??
-      'the source store';
 
     try {
       const merged = await mergeStore.mutateAsync({
         storeId: mergeTarget.id,
-        body: { sourceId: mergeSourceId },
+        body: { sourceId: mergeSource.id },
       });
       setMergeTarget(null);
-      setStatusMessage(`Merged ${sourceName} into ${merged.name}.`);
+      setStatusMessage(`Merged ${mergeSource.name} into ${merged.name}.`);
     } catch (error) {
       setMergeError(getErrorMessage(error));
     }
@@ -215,27 +221,38 @@ export function StoresPage() {
     {
       key: 'name',
       header: 'Store',
-      cell: (row) => <span className="font-medium text-ink">{row.name}</span>,
+      cell: (row) => (
+        <>
+          <span className="block break-words text-nav font-bold">
+            {row.name}
+          </span>
+          {row.receiptCount === 0 ? (
+            <span className="text-small text-quiet">
+              Not used in a receipt yet
+            </span>
+          ) : null}
+        </>
+      ),
     },
     {
       key: 'receiptCount',
       header: 'Receipts',
       cell: (row) => (
-        <Badge
-          variant={row.receiptCount > 0 ? 'accent' : 'neutral'}
-          className="whitespace-nowrap"
-        >
-          {formatReceiptCount(row.receiptCount)}
-        </Badge>
+        <>
+          <span aria-hidden="true" className="tabular-nums">
+            {row.receiptCount}
+          </span>
+          <span className="sr-only">
+            {formatReceiptCount(row.receiptCount)}
+          </span>
+        </>
       ),
     },
     {
       key: 'vkn',
       header: 'Tax number',
       cell: (row) => (
-        <span
-          className={`font-mono tabular-nums ${row.vkn === null ? 'text-muted' : 'text-ink'}`}
-        >
+        <span className="break-all tabular-nums text-quiet">
           {row.vkn ?? 'Unknown'}
         </span>
       ),
@@ -245,66 +262,135 @@ export function StoresPage() {
       header: 'Actions',
       align: 'right',
       cell: (row) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-expanded={expandedStoreId === row.id}
-            aria-label={`Details for ${row.name}`}
-            onClick={() => {
-              setExpandedStoreId((prev) => (prev === row.id ? null : row.id));
+        <div
+          className="relative"
+          data-store-menu
+          onBlur={(event) => {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            ) {
+              setActionsStoreId((id) => (id === row.id ? null : id));
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && actionsStoreId === row.id) {
+              event.preventDefault();
+              setActionsStoreId(null);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}
+        >
+          <button
+            type="button"
+            aria-label={`Actions for ${row.name}`}
+            aria-expanded={actionsStoreId === row.id}
+            className="min-h-11 min-w-11 text-heading font-bold"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setActionsStoreId(actionsStoreId === row.id ? null : row.id);
             }}
           >
-            {expandedStoreId === row.id ? 'Hide details' : 'Details'}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Rename ${row.name}`}
-            onClick={() => openRenameDialog(row)}
-          >
-            Rename
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Merge into ${row.name}`}
-            onClick={() => openMergeDialog(row)}
-          >
-            Merge…
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            aria-label={`Delete ${row.name}`}
-            disabled={row.receiptCount > 0}
-            onClick={() => openDeleteDialog(row)}
-          >
-            Delete
-          </Button>
+            …
+          </button>
+          {actionsStoreId === row.id ? (
+            <div className="absolute right-0 z-10 flex w-60 flex-col rounded-control border-2 border-ink bg-paper p-2 text-left text-body">
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left hover:underline"
+                aria-label={`Rename ${row.name}`}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openRenameDialog(row);
+                }}
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left hover:underline"
+                aria-label={`Merge into ${row.name}`}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openMergeDialog(row);
+                }}
+              >
+                Merge into this store
+              </button>
+              <Link
+                className="flex min-h-11 items-center px-3 hover:underline"
+                to={`/receipts?${new URLSearchParams({ storeId: row.id })}`}
+              >
+                Show receipts
+              </Link>
+              <Button
+                variant="ghost"
+                className="justify-start font-normal"
+                size="sm"
+                aria-expanded={expandedStoreId === row.id}
+                aria-label={`${expandedStoreId === row.id ? 'Hide names and branches' : 'Names and branches'} for ${row.name}`}
+                onClick={(event) => {
+                  event.currentTarget
+                    .closest('[data-store-menu]')
+                    ?.querySelector('button')
+                    ?.focus();
+                  setExpandedStoreId((prev) =>
+                    prev === row.id ? null : row.id,
+                  );
+                  setActionsStoreId(null);
+                }}
+              >
+                {expandedStoreId === row.id
+                  ? 'Hide names and branches'
+                  : 'Names and branches'}
+              </Button>
+              <button
+                type="button"
+                className="min-h-11 px-3 text-left text-error hover:underline disabled:opacity-50"
+                aria-label={`Delete ${row.name}`}
+                disabled={row.receiptCount > 0}
+                onClick={() => {
+                  setActionsStoreId(null);
+                  openDeleteDialog(row);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          ) : null}
         </div>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8 lg:pt-4">
       <PageHeader
-        eyebrow="Organization"
+        display
         title="Stores"
-        description="Create, rename, merge, and remove the shops your receipts name — one store per chain, branches stay on the receipt."
+        description="Each chain has one store. Branches stay on receipts."
+        actions={
+          <Button
+            variant="secondary"
+            className="lg:w-37.5"
+            onClick={() => setCreateOpen(true)}
+          >
+            Add store
+          </Button>
+        }
       />
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-card border border-success/30 bg-success-soft px-4 py-3 text-small font-medium text-success"
-        >
+        <div role="status" className="text-small font-medium text-ink">
           {statusMessage}
         </div>
       ) : null}
 
-      <Card
+      <Dialog
+        open={createOpen}
+        onClose={() => {
+          if (!createStore.isPending) setCreateOpen(false);
+        }}
         title="Add store"
         description="Store names are unique (case-insensitive) and up to 200 characters. The seller tax number is machine-assigned."
       >
@@ -346,10 +432,10 @@ export function StoresPage() {
             </Button>
           </div>
         </form>
-      </Card>
+      </Dialog>
 
       {storesQuery.isPending ? (
-        <div className="flex items-center justify-center rounded-card border border-border bg-surface p-10">
+        <div className="flex items-center justify-center py-10">
           <Spinner showLabel label="Loading stores…" />
         </div>
       ) : storesQuery.isError ? (
@@ -368,95 +454,98 @@ export function StoresPage() {
       ) : (
         <section aria-label="Store list" className="flex flex-col gap-4">
           <Table
+            className="overflow-x-visible border-t-0 [&_td]:h-20 [&_td]:px-1 [&_th]:px-1 sm:[&_td]:text-body sm:[&_td]:px-0 sm:[&_th]:px-0"
             caption="Stores ordered by name"
             columns={columns}
             rows={stores}
             rowKey={(row) => row.id}
+            renderRowDetails={(row) =>
+              expandedStore?.id === row.id ? (
+                <section
+                  aria-label={`Store details for ${row.name}`}
+                  className="py-4"
+                >
+                  {detailQuery.isPending ? (
+                    <div className="flex justify-center py-6">
+                      <Spinner showLabel label="Loading store details…" />
+                    </div>
+                  ) : detailQuery.isError ? (
+                    <ErrorState
+                      title="Could not load store details"
+                      message={getErrorMessage(detailQuery.error)}
+                      onRetry={() => {
+                        void detailQuery.refetch();
+                      }}
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                      <section
+                        aria-label="Names seen"
+                        className="flex flex-col gap-3"
+                      >
+                        <h3 className="text-small font-semibold text-ink">
+                          Names seen
+                        </h3>
+                        {detailQuery.data.aliases.length === 0 ? (
+                          <p className="text-small text-muted">
+                            No raw names recorded yet.
+                          </p>
+                        ) : (
+                          <ul className="flex flex-col gap-2">
+                            {detailQuery.data.aliases.map((alias) => (
+                              <li
+                                key={alias.rawName}
+                                className="flex flex-wrap items-baseline justify-between gap-2 text-small"
+                              >
+                                <span className="font-medium text-ink">
+                                  {alias.rawName}
+                                </span>
+                                <span className="text-muted">
+                                  {alias.seenCount}{' '}
+                                  {alias.seenCount === 1 ? 'time' : 'times'} ·
+                                  last seen{' '}
+                                  <DateText value={alias.lastSeenAt} />
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                      <section
+                        aria-label="Branches seen"
+                        className="flex flex-col gap-3"
+                      >
+                        <h3 className="text-small font-semibold text-ink">
+                          Branches seen
+                        </h3>
+                        {detailQuery.data.branches.length === 0 ? (
+                          <p className="text-small text-muted">
+                            No branches recorded yet.
+                          </p>
+                        ) : (
+                          <ul className="flex flex-col gap-2">
+                            {detailQuery.data.branches.map((branch) => (
+                              <li
+                                key={branch.name}
+                                className="flex flex-wrap items-baseline justify-between gap-2 text-small"
+                              >
+                                <span className="font-medium text-ink">
+                                  {branch.name}
+                                </span>
+                                <span className="text-muted">
+                                  {formatReceiptCount(branch.receiptCount)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    </div>
+                  )}
+                </section>
+              ) : null
+            }
           />
-
-          {expandedStore ? (
-            <Card
-              title={`Store details — ${expandedStore.name}`}
-              description="The raw names and branches this store's receipts showed."
-            >
-              {detailQuery.isPending ? (
-                <div className="flex justify-center py-6">
-                  <Spinner showLabel label="Loading store details…" />
-                </div>
-              ) : detailQuery.isError ? (
-                <ErrorState
-                  title="Could not load store details"
-                  message={getErrorMessage(detailQuery.error)}
-                  onRetry={() => {
-                    void detailQuery.refetch();
-                  }}
-                />
-              ) : (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <section
-                    aria-label="Names seen"
-                    className="flex flex-col gap-3"
-                  >
-                    <h3 className="text-small font-semibold text-ink">
-                      Names seen
-                    </h3>
-                    {detailQuery.data.aliases.length === 0 ? (
-                      <p className="text-small text-muted">
-                        No raw names recorded yet.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {detailQuery.data.aliases.map((alias) => (
-                          <li
-                            key={alias.rawName}
-                            className="flex flex-wrap items-baseline justify-between gap-2 text-small"
-                          >
-                            <span className="font-medium text-ink">
-                              {alias.rawName}
-                            </span>
-                            <span className="text-muted">
-                              {alias.seenCount}{' '}
-                              {alias.seenCount === 1 ? 'time' : 'times'} · last
-                              seen <DateText value={alias.lastSeenAt} />
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                  <section
-                    aria-label="Branches seen"
-                    className="flex flex-col gap-3"
-                  >
-                    <h3 className="text-small font-semibold text-ink">
-                      Branches seen
-                    </h3>
-                    {detailQuery.data.branches.length === 0 ? (
-                      <p className="text-small text-muted">
-                        No branches recorded yet.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {detailQuery.data.branches.map((branch) => (
-                          <li
-                            key={branch.name}
-                            className="flex flex-wrap items-baseline justify-between gap-2 text-small"
-                          >
-                            <span className="font-medium text-ink">
-                              {branch.name}
-                            </span>
-                            <span className="text-muted">
-                              {formatReceiptCount(branch.receiptCount)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                </div>
-              )}
-            </Card>
-          ) : null}
 
           {cursorHistory.length > 1 || nextCursor !== null ? (
             <div className="flex items-center justify-end gap-2">
@@ -573,7 +662,7 @@ export function StoresPage() {
             </Button>
             <Button
               variant="danger"
-              disabled={!mergeSourceId}
+              disabled={!mergeSource}
               loading={mergeStore.isPending}
               onClick={() => {
                 void handleConfirmMerge();
@@ -588,11 +677,21 @@ export function StoresPage() {
           {mergeError ? (
             <ErrorState title="Could not merge stores" message={mergeError} />
           ) : null}
+          {mergeStoresQuery.isError ? (
+            <ErrorState
+              title="Could not load stores to merge"
+              message={getErrorMessage(mergeStoresQuery.error)}
+              onRetry={() => void mergeStoresQuery.refetch()}
+            />
+          ) : null}
 
           <Select
             label="Store to merge"
-            value={mergeSourceId}
-            placeholder="Select a store…"
+            value={mergeSource?.id ?? ''}
+            placeholder={
+              mergeStoresQuery.isPending ? 'Loading stores…' : 'Select a store…'
+            }
+            disabled={!mergeStoresQuery.data || mergeStore.isPending}
             options={mergeOptions}
             onChange={(event) => {
               setMergeSourceId(event.target.value);
@@ -600,9 +699,14 @@ export function StoresPage() {
             }}
           />
 
-          <p className="text-caption text-danger">
-            The store you pick is deleted after merging into {mergeTarget?.name}
-            . This cannot be undone.
+          <p className="flex flex-col gap-1 text-small">
+            <span>{mergeTarget?.name} stays.</span>
+            <span className="font-semibold text-error">
+              {mergeSource
+                ? `${mergeSource.name} will be deleted.`
+                : 'The store you select will be deleted.'}
+            </span>
+            <span className="text-quiet">This cannot be undone.</span>
           </p>
         </div>
       </Dialog>

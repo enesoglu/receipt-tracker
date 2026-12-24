@@ -1,40 +1,62 @@
-import { useState } from 'react';
-import { Card } from '../../components/ui/Card';
-import { Select } from '../../components/ui/Select';
+import { useSyncExternalStore } from 'react';
+import { SettingsRow } from './SettingsRow';
 
-const themeOptions = [
-  { value: 'system', label: 'System' },
+const options = [
+  { value: 'system', label: 'Device' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-];
+] as const;
 
-/** Changes the appearance for this browser as soon as a theme is selected. */
+function getTheme() {
+  const theme = document.documentElement.dataset.theme;
+  return theme === 'light' || theme === 'dark' ? theme : 'system';
+}
+
+function observeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  });
+  return () => observer.disconnect();
+}
+
+/** Reads the same theme choice that controls the page and is changed by the header dot. */
 export function AppearanceSettings() {
-  const [theme, setTheme] = useState(
-    () => document.documentElement.dataset.theme ?? 'system',
-  );
+  const theme = useSyncExternalStore(observeTheme, getTheme);
 
   return (
-    <Card title="Appearance">
-      <div className="max-w-dialog">
-        <Select
-          label="Theme"
-          value={theme}
-          options={themeOptions}
-          hint="System follows your device’s appearance."
-          onChange={(event) => {
-            const choice = event.currentTarget.value;
-            document.documentElement.dataset.theme = choice;
-            setTheme(choice);
-
-            try {
-              localStorage.setItem('receipt-tracker-theme', choice);
-            } catch {
-              // The selected theme still applies for the current page.
-            }
-          }}
-        />
-      </div>
-    </Card>
+    <SettingsRow title="Theme" description="Changes only this device">
+      <fieldset className="flex flex-wrap items-center gap-x-5">
+        <legend className="sr-only">Theme</legend>
+        {options.map(({ value, label }) => (
+          <label
+            key={value}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-nav font-medium text-quiet has-checked:font-bold has-checked:text-ink focus-within:outline-3 focus-within:outline-offset-2"
+          >
+            <input
+              className="peer sr-only"
+              type="radio"
+              name="appearance-theme"
+              value={value}
+              checked={theme === value}
+              onChange={() => {
+                document.documentElement.dataset.theme = value;
+                try {
+                  localStorage.setItem('receipt-tracker-theme', value);
+                } catch {
+                  // The document choice remains active without storage.
+                }
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="hidden size-2 rounded-full bg-accent-text peer-checked:inline-block"
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    </SettingsRow>
   );
 }

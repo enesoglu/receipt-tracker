@@ -21,6 +21,7 @@ export interface TabsProps {
   onChange?: (id: string) => void;
   label: string;
   className?: string;
+  flush?: boolean;
 }
 
 /** WAI-ARIA tabs with keyboard arrow, Home, and End navigation. */
@@ -31,6 +32,7 @@ export function Tabs({
   onChange,
   label,
   className = '',
+  flush = false,
 }: TabsProps) {
   const baseId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -78,11 +80,17 @@ export function Tabs({
   }
 
   return (
-    <div className={`flex flex-col gap-4 ${className}`.trim()}>
+    <div
+      className={`flex flex-col ${flush ? 'gap-1 md:gap-4' : 'gap-4'} ${className}`.trim()}
+    >
       <div
         role="tablist"
         aria-label={label}
-        className="flex flex-wrap gap-1 border-b border-border"
+        className={
+          flush
+            ? 'flex flex-wrap gap-x-8'
+            : 'flex flex-wrap gap-1 border-b border-border'
+        }
       >
         {items.map((item, index) => {
           const isActive = item.id === activeId;
@@ -104,17 +112,15 @@ export function Tabs({
               disabled={item.disabled}
               onClick={() => selectTab(item.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}
-              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-small cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex min-h-11 items-center gap-2 text-body cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${flush ? 'md:text-nav' : 'px-3'} ${
                 isActive
-                  ? 'border-accent font-semibold text-accent'
-                  : 'border-transparent font-medium text-muted hover:text-ink'
+                  ? 'font-bold text-ink before:size-2 before:rounded-full before:bg-accent-text'
+                  : 'font-medium text-quiet hover:text-ink'
               }`}
             >
               <span>{item.label}</span>
               {item.badge !== undefined ? (
-                <span className="rounded-pill bg-surface-subtle px-2 py-0.5 text-caption text-muted">
-                  {item.badge}
-                </span>
+                <span className="text-small text-quiet">{item.badge}</span>
               ) : null}
             </button>
           );

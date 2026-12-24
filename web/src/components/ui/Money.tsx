@@ -6,6 +6,7 @@ export interface MoneyProps {
   locale?: string;
   fallback?: string;
   className?: string;
+  narrow?: boolean;
 }
 
 /** Formats a decimal money string with its ISO 4217 currency via Intl.NumberFormat. */
@@ -15,15 +16,30 @@ export function Money({
   locale = 'en-US',
   fallback = '—',
   className = '',
+  narrow = false,
 }: MoneyProps) {
-  const formatted = formatMoney(value, currency, locale, fallback);
+  const formatted = formatMoney(
+    value,
+    currency,
+    locale,
+    fallback,
+    narrow ? 'narrowSymbol' : 'symbol',
+  );
   const isEmpty = formatted === fallback;
+  const liraSymbol = narrow && formatted.startsWith('₺');
 
   return (
     <span
-      className={`font-mono tabular-nums ${isEmpty ? 'text-muted' : ''} ${className}`.trim()}
+      className={`${narrow ? '' : 'tabular-nums'} ${isEmpty ? 'text-muted' : ''} ${className}`.trim()}
     >
-      {formatted}
+      {liraSymbol ? (
+        <>
+          <span className="font-normal">₺</span>
+          {formatted.slice(1)}
+        </>
+      ) : (
+        formatted
+      )}
     </span>
   );
 }

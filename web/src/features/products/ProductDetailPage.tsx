@@ -11,7 +11,6 @@ import {
   useSplitProduct,
 } from '../../api/products';
 import type { components } from '../../api/schema.gen';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Checkbox } from '../../components/ui/Checkbox';
@@ -19,14 +18,15 @@ import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { formatQuantity } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
-import { Money } from '../../components/ui/Money';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
 import { ProductEditForm } from './ProductEditForm';
 import { ProductPriceHistoryCard } from './ProductPriceHistoryCard';
+import './product-detail.css';
 
 type ProductCodeRow = components['schemas']['ProductCode'];
 
@@ -39,11 +39,7 @@ const codeColumns: readonly TableColumn<ProductCodeRow>[] = [
   {
     key: 'kind',
     header: 'Kind',
-    cell: (row) => (
-      <Badge variant={row.kind === 'gtin' ? 'accent' : 'neutral'}>
-        {row.kind === 'gtin' ? 'GTIN' : 'Store code'}
-      </Badge>
-    ),
+    cell: (row) => (row.kind === 'gtin' ? 'GTIN' : 'Store code'),
   },
   {
     key: 'store',
@@ -70,6 +66,7 @@ export function ProductDetailPage() {
   const categoriesQuery = useCategories({ limit: 100 });
   const mergeMutation = useMergeProducts(productId ?? '');
   const splitMutation = useSplitProduct(productId ?? '');
+  const [editOpen, setEditOpen] = useState(false);
 
   const [statusMessage, setStatusMessage] = useState<{
     productId: string;
@@ -132,7 +129,7 @@ export function ProductDetailPage() {
             action={
               <Link
                 to="/products"
-                className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
+                className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
               >
                 Back to products
               </Link>
@@ -185,22 +182,13 @@ export function ProductDetailPage() {
         : candidate.canonicalName,
     }));
 
-  const descriptionSummary = product.lastPurchase ? (
-    <>
-      {product.purchaseCount}{' '}
-      {product.purchaseCount === 1 ? 'purchase' : 'purchases'} · Last{' '}
-      <Money
-        value={product.lastPurchase.unitPrice}
-        currency={product.lastPurchase.currency}
-      />{' '}
-      {product.lastPurchase.store
-        ? `at ${product.lastPurchase.store.name} on `
-        : 'on '}
-      <DateText value={product.lastPurchase.purchasedOn} />
-    </>
-  ) : (
-    `${product.purchaseCount} ${product.purchaseCount === 1 ? 'purchase' : 'purchases'}`
-  );
+  const descriptionSummary = [
+    product.sizeValue &&
+      `${formatQuantity(product.sizeValue)} ${product.sizeUnit ?? ''}`.trim(),
+    product.category?.name,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   function toggleAliasSelection(aliasId: string, checked: boolean) {
     setSelectedAliasIds((prev) =>
@@ -288,44 +276,65 @@ export function ProductDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Product"
-        title={product.canonicalName}
-        description={`${product.purchaseCount} ${product.purchaseCount === 1 ? 'purchase' : 'purchases'} recorded in catalog`}
-        actions={
-          <>
-            <Link
-              to="/products"
-              className="inline-flex items-center justify-center rounded-control border border-border bg-surface px-3 py-1.5 text-small font-medium text-ink hover:border-border-strong hover:bg-surface-subtle"
-            >
-              All products
-            </Link>
+    <div className="product-detail flex min-w-0 flex-col gap-6">
+      <header className="relative">
+        <Link
+          to="/products"
+          className="inline-flex min-h-11 items-center gap-2 font-medium text-quiet hover:underline"
+        >
+          <span aria-hidden="true" className="text-heading">
+            ‹
+          </span>{' '}
+          Products
+        </Link>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="break-words text-title font-extrabold tracking-headline lg:text-brand">
+              {product.canonicalName}
+            </h1>
+            <p className="mt-2 text-quiet lg:text-nav">
+              {descriptionSummary ? `${descriptionSummary}. ` : ''}
+              Bought {product.purchaseCount}{' '}
+              {product.purchaseCount === 1 ? 'time' : 'times'}.
+            </p>
+            {product.lastPurchase ? (
+              <p className="mt-1 text-small text-quiet">
+                Last bought
+                {product.lastPurchase.store
+                  ? ` at ${product.lastPurchase.store.name}`
+                  : ''}{' '}
+                on <DateText value={product.lastPurchase.purchasedOn} />
+              </p>
+            ) : null}
+          </div>
+          <div className="product-detail-actions flex shrink-0 items-center gap-4">
             <Button
               variant="secondary"
-              size="sm"
+              className="product-edit-action"
+              onClick={() => setEditOpen(true)}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="secondary"
+              className="product-merge-action sm:w-34.5"
               onClick={handleOpenMergeDialog}
             >
-              Merge another product…
+              Merge
             </Button>
-          </>
-        }
-      />
-
-      <p className="text-small text-muted">{descriptionSummary}</p>
+          </div>
+        </div>
+      </header>
 
       {activeStatus ? (
-        <div
-          role="status"
-          className="rounded-card border border-success/30 bg-success-soft px-4 py-3 text-small text-ink"
-        >
+        <div role="status" className="border-y border-line py-3 text-small">
           <span>{activeStatus.text}</span>
           {activeStatus.createdProduct ? (
             <>
               {' '}
               <Link
                 to={`/products/${activeStatus.createdProduct.id}`}
-                className="font-semibold text-accent hover:underline"
+                className="font-semibold underline"
               >
                 {activeStatus.createdProduct.canonicalName}
               </Link>
@@ -335,7 +344,7 @@ export function ProductDetailPage() {
           {activeStatus.mixedSizes ? (
             <div
               role="alert"
-              className="mt-2 rounded-control border border-warning bg-warning-soft px-3 py-2 text-small text-warning"
+              className="mt-2 border-t border-line pt-2 text-quiet"
             >
               The product now prints different sizes (
               {activeStatus.mixedSizes.sizes.join(', ')}). Consider price basis{' '}
@@ -346,122 +355,144 @@ export function ProductDetailPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card
-          title="Product details"
-          description="Edit the canonical display name, category, and normalised package size."
-        >
-          <ProductEditForm
-            key={`${product.id}:${product.updatedAt}`}
-            product={product}
-            categoryOptions={categoryOptions}
-            onSaveNotice={(text) => {
-              setStatusMessage({ productId: product.id, text });
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Edit product"
+        footer={
+          <Button
+            variant="secondary"
+            className="product-mobile-merge"
+            onClick={() => {
+              setEditOpen(false);
+              handleOpenMergeDialog();
             }}
-          />
-        </Card>
-
-        <Card
-          title="Product codes"
-          description="Barcodes and store-specific SKUs linked to this product."
-        >
-          {product.codes.length === 0 ? (
-            <p className="text-small text-muted">
-              No product codes recorded for this product yet.
-            </p>
-          ) : (
-            <Table
-              caption="Linked product codes"
-              columns={codeColumns}
-              rows={product.codes}
-              rowKey={(row) => row.id}
-            />
-          )}
-        </Card>
-      </div>
-
-      <Card
-        title="Aliases"
-        description="Receipt spellings matched to this product. Tick aliases to split them off into a new product, or remove one that was read wrongly."
+          >
+            Merge another product
+          </Button>
+        }
       >
-        <div className="flex flex-col gap-5">
-          {product.aliases.length === 0 ? (
-            <p className="text-small text-muted">
-              No receipt aliases remain on this product.
-            </p>
-          ) : (
-            <>
-              <ul className="divide-y divide-border rounded-card border border-border">
-                {product.aliases.map((alias) => {
-                  const checked = aliasIdsSet.has(alias.id);
-                  return (
+        <ProductEditForm
+          key={`${product.id}:${product.updatedAt}`}
+          product={product}
+          categoryOptions={categoryOptions}
+          onSaveNotice={(text) => {
+            setStatusMessage({ productId: product.id, text });
+            setEditOpen(false);
+          }}
+        />
+      </Dialog>
+
+      <ProductPriceHistoryCard
+        productId={product.id}
+        lastPurchase={product.lastPurchase}
+        printedAs={
+          <section className="min-w-0">
+            <h2 className="mb-2 text-heading font-bold">Printed as</h2>
+            {product.aliases.length === 0 ? (
+              <p className="text-small text-muted">
+                No receipt aliases remain on this product.
+              </p>
+            ) : (
+              <>
+                <p className="mb-2 text-small text-quiet">
+                  Select aliases to split them into a new product.
+                </p>
+                <ul className="divide-y divide-line border-y border-line">
+                  {product.aliases.map((alias) => (
                     <li
                       key={alias.id}
-                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex min-h-19 items-center justify-between gap-2 py-2"
                     >
-                      <Checkbox
-                        label={alias.rawName}
-                        description={`Normalised: ${alias.normalizedName}`}
-                        checked={checked}
+                      <div className="min-w-0 break-words">
+                        <Checkbox
+                          label={alias.rawName}
+                          checked={aliasIdsSet.has(alias.id)}
+                          onChange={(event) => {
+                            toggleAliasSelection(
+                              alias.id,
+                              event.target.checked,
+                            );
+                          }}
+                        />
+                        <p className="pl-9 text-small text-quiet">
+                          {alias.store?.name ?? 'Any store'},{' '}
+                          {alias.seenCount === 1
+                            ? 'once'
+                            : `${alias.seenCount} times`}
+                        </p>
+                        <p className="pl-9 text-small text-quiet">
+                          Last seen <DateText value={alias.lastSeenAt} />
+                        </p>
+                        <p className="pl-9 text-small text-quiet">
+                          Normalised: {alias.normalizedName}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove alias ${alias.rawName}`}
+                        onClick={() => {
+                          setRemoveAliasError(null);
+                          setAliasToRemove(alias);
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+
+                {selectedAliases.length > 0 ? (
+                  <div className="flex flex-wrap items-end gap-3 py-3">
+                    <div className="flex-1">
+                      <Input
+                        label="New product name"
+                        placeholder="Name for the split product"
+                        maxLength={200}
+                        value={splitName}
                         onChange={(event) => {
-                          toggleAliasSelection(alias.id, event.target.checked);
+                          setSplitName(event.target.value);
                         }}
                       />
-                      <div className="flex flex-wrap items-center gap-2 pl-6 sm:pl-0">
-                        <Badge variant="neutral">
-                          {alias.store?.name ?? 'Any store'}
-                        </Badge>
-                        <span className="text-caption font-mono tabular-nums text-muted">
-                          Seen {alias.seenCount}
-                        </span>
-                        <span className="text-caption text-muted">
-                          <DateText value={alias.lastSeenAt} />
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove alias ${alias.rawName}`}
-                          onClick={() => {
-                            setRemoveAliasError(null);
-                            setAliasToRemove(alias);
-                          }}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-subtle p-4 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <Input
-                    label="New product name"
-                    placeholder="Name for the split product"
-                    maxLength={200}
-                    value={splitName}
-                    onChange={(event) => {
-                      setSplitName(event.target.value);
-                    }}
-                  />
-                </div>
-                <Button
-                  variant="secondary"
-                  disabled={
-                    selectedAliases.length === 0 || splitName.trim() === ''
-                  }
-                  onClick={handleOpenSplitDialog}
-                >
-                  Split selected aliases…
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </Card>
-
-      <ProductPriceHistoryCard productId={product.id} />
+                    </div>
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        selectedAliases.length === 0 || splitName.trim() === ''
+                      }
+                      onClick={handleOpenSplitDialog}
+                    >
+                      Split selected aliases…
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+            <details>
+              <summary className="min-h-13 cursor-pointer py-3">
+                <span>Codes ({product.codes.length})</span>
+                <span className="ml-2 break-all text-quiet">
+                  {product.codes[0]?.code ?? 'None'}
+                </span>
+              </summary>
+              {product.codes.length === 0 ? (
+                <p className="text-small text-quiet">
+                  No product codes recorded for this product yet.
+                </p>
+              ) : (
+                <Table
+                  className="product-reference-table"
+                  caption="Linked product codes"
+                  columns={codeColumns}
+                  rows={product.codes}
+                  rowKey={(row) => row.id}
+                />
+              )}
+            </details>
+          </section>
+        }
+      />
 
       <Dialog
         open={mergeDialogOpen}
@@ -527,7 +558,7 @@ export function ProductDetailPage() {
 
           {selectedSourceId ? (
             sourceProductQuery.isPending ? (
-              <div className="rounded-card border border-border bg-surface-subtle p-4">
+              <div className="border-y border-line py-3">
                 <Spinner showLabel label="Loading selected product summary…" />
               </div>
             ) : sourceProductQuery.isError ? (
@@ -536,7 +567,7 @@ export function ProductDetailPage() {
                 message={getErrorMessage(sourceProductQuery.error)}
               />
             ) : (
-              <div className="flex flex-col gap-2 rounded-card border border-border bg-surface-subtle p-4 text-small">
+              <div className="flex flex-col gap-2 border-y border-line py-3 text-small">
                 <p className="font-semibold text-ink">
                   Summary of items moving from{' '}
                   {sourceProductQuery.data.canonicalName}
@@ -662,7 +693,7 @@ export function ProductDetailPage() {
             <ErrorState title="Could not split product" message={splitError} />
           ) : null}
 
-          <div className="flex flex-col gap-2 rounded-card border border-border bg-surface-subtle p-4">
+          <div className="flex flex-col gap-2 border-y border-line py-3">
             <p className="font-semibold text-ink">
               New product: {splitName.trim()}
             </p>

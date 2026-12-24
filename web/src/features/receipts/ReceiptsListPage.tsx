@@ -1,22 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import type { ReceiptListParams } from '../../api/query-keys';
 import { useReceipts, type ReceiptSummary } from '../../api/receipts';
-import { useStores } from '../../api/stores';
-import { Badge } from '../../components/ui/Badge';
+import { useMonthlySpending } from '../../api/reports';
+import { useAllStores } from '../../api/stores';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
-import { DateText } from '../../components/ui/DateText';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { currentMonthKey } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { MonthStepper } from '../../components/ui/MonthStepper';
+import { PhoneSheet } from '../../components/ui/PhoneSheet';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
-import { Table, type TableColumn } from '../../components/ui/Table';
+import { Switch } from '../../components/ui/Switch';
+import { ReceiptThumbnail } from '../upload/ReceiptThumbnail';
+import { UploadPage } from '../upload/UploadPage';
 import { formatReceiptStatus, type ReceiptStatus } from './flag-reasons';
+import './ReceiptsListPage.css';
 
 const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
   { value: 'queued', label: 'Queued' },
@@ -27,373 +30,687 @@ const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
   { value: 'failed', label: 'Failed' },
 ];
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-type ReceiptGroup = NonNullable<ReceiptListParams['group']>;
-const GROUP_OPTIONS: readonly ReceiptGroup[] = [
-  'unallocated',
-  'discounts',
-  'uncategorised',
-  'no-store',
-];
-const GROUP_LABELS: Record<ReceiptGroup, string> = {
+const MONTH_PATTERN = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
+const FULL_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+});
+const GROUP_LABELS = {
   unallocated: 'Unallocated',
   discounts: 'Discounts',
   uncategorised: 'Uncategorised',
   'no-store': 'No store',
-};
+} satisfies Record<NonNullable<ReceiptListParams['group']>, string>;
 
-function initialStatus(value: string | null): ReceiptStatus | '' {
-  return STATUS_OPTIONS.some((option) => option.value === value)
-    ? (value as ReceiptStatus)
-    : '';
+type GroupKey = keyof typeof GROUP_LABELS;
+
+const SEARCH_DELAY_MS = 250;
+
+/** What the list shows. An empty value means no limit; no month means all dates. */
+interface Filters {
+  month: string;
+  status: ReceiptStatus | '';
+  storeId: string;
+  categoryId: string;
+  group: GroupKey | '';
+  q: string;
 }
 
-function initialGroup(value: string | null): ReceiptGroup | '' {
-  return GROUP_OPTIONS.find((option) => option === value) ?? '';
+const NO_FILTERS: Filters = {
+  month: '',
+  status: '',
+  storeId: '',
+  categoryId: '',
+  group: '',
+  q: '',
+};
+
+const hasLimit = ({ status, storeId, categoryId, group, q }: Filters) =>
+  Boolean(status || storeId || categoryId || group || q);
+
+/** The address holds the filters, so Back, a reload and a shared link keep them. */
+function readFilters(params: URLSearchParams, currentMonth: string): Filters {
+  const filters: Filters = {
+    month: '',
+    status:
+      STATUS_OPTIONS.find(({ value }) => value === params.get('status'))
+        ?.value ?? '',
+    storeId: params.get('storeId') ?? '',
+    categoryId: params.get('categoryId') ?? '',
+    group:
+      (Object.keys(GROUP_LABELS) as GroupKey[]).find(
+        (value) => value === params.get('group'),
+      ) ?? '',
+    q: params.get('q')?.trim() ?? '',
+  };
+  // A link that limits the list, such as one from a store, means all dates.
+  const month = params.get('month') ?? (hasLimit(filters) ? '' : currentMonth);
+  return { ...filters, month: MONTH_PATTERN.test(month) ? month : '' };
+}
+
+function writeFilters(filters: Filters, currentMonth: string) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  if (!hasLimit(filters)) {
+    if (!filters.month) params.set('month', 'all');
+    else if (filters.month === currentMonth) params.delete('month');
+  }
+  return params;
 }
 
 interface PagingState {
   filterKey: string;
-  cursor: string | undefined;
+  cursor?: string;
   accumulated: ReceiptSummary[];
 }
 
-/** Filterable, cursor-paginated list of the user's receipts. */
+function groupByDate(rows: ReceiptSummary[]) {
+  const groups = new Map<string | null, ReceiptSummary[]>();
+  for (const row of rows) {
+    const group = groups.get(row.purchasedOn);
+    if (group) group.push(row);
+    else groups.set(row.purchasedOn, [row]);
+  }
+  return [...groups.entries()];
+}
+
+function dayLabel(date: Date) {
+  return `${DAY_FORMAT.format(date)} ${date.getUTCDate()}`;
+}
+
+/** Filterable, cursor-paginated receipt list with calendar-day groups. */
 export function ReceiptsListPage() {
-  const [searchParams] = useSearchParams();
-  const [month, setMonth] = useState(() => searchParams.get('month') ?? '');
-  const [status, setStatus] = useState<ReceiptStatus | ''>(() =>
-    initialStatus(searchParams.get('status')),
-  );
-  const [storeId, setStoreId] = useState(
-    () => searchParams.get('storeId') ?? '',
-  );
-  const [categoryId, setCategoryId] = useState(
-    () => searchParams.get('categoryId') ?? '',
-  );
-  const [group, setGroup] = useState<ReceiptGroup | ''>(() =>
-    initialGroup(searchParams.get('group')),
-  );
-  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const currentMonth = currentMonthKey();
+  const filters = readFilters(searchParams, currentMonth);
+  const { month, status, storeId, categoryId, group, q } = filters;
+  const hasExtraFilters = hasLimit(filters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const trimmedMonth = month.trim();
-  const validMonth = MONTH_PATTERN.test(trimmedMonth)
-    ? trimmedMonth
-    : undefined;
-  const monthHint =
-    trimmedMonth.length > 0 && !validMonth
-      ? 'Enter month as YYYY-MM (for example, 2026-11).'
-      : undefined;
+  // The words being typed. They reach the address after a short pause; an
+  // address changed by anything else, such as Back, replaces them.
+  const [search, setSearch] = useState(q);
+  const [sentSearch, setSentSearch] = useState(q);
+  const [addressSearch, setAddressSearch] = useState(q);
+  if (addressSearch !== q) {
+    setAddressSearch(q);
+    if (q !== sentSearch) {
+      setSearch(q);
+      setSentSearch(q);
+    }
+  }
 
-  const baseParams = useMemo<ReceiptListParams>(() => {
-    const query: ReceiptListParams = {};
-    if (validMonth) query.month = validMonth;
-    if (status) query.status = status;
-    if (storeId) query.storeId = storeId;
-    if (categoryId) query.categoryId = categoryId;
-    if (group) query.group = group;
-    const trimmedSearch = search.trim();
-    if (trimmedSearch) query.q = trimmedSearch;
-    return query;
-  }, [validMonth, status, storeId, categoryId, group, search]);
+  function applyFilters(change: Partial<Filters>) {
+    const next = { ...filters, q: search.trim(), ...change };
+    setSentSearch(next.q);
+    if (change.q !== undefined) setSearch(change.q);
+    setSearchParams(writeFilters(next, currentMonth), { replace: true });
+  }
 
+  useEffect(() => {
+    const typed = search.trim();
+    if (typed === sentSearch) return;
+    const timer = setTimeout(() => {
+      setSentSearch(typed);
+      setSearchParams(
+        (params) =>
+          writeFilters(
+            { ...readFilters(params, currentMonth), q: typed },
+            currentMonth,
+          ),
+        { replace: true },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search, sentSearch, currentMonth, setSearchParams]);
+
+  const baseParams: ReceiptListParams = {
+    month: month || undefined,
+    status: status || undefined,
+    storeId: storeId || undefined,
+    categoryId: categoryId || undefined,
+    group: group || undefined,
+    q: q || undefined,
+  };
   const filterKey = JSON.stringify(baseParams);
   const [paging, setPaging] = useState<PagingState>({
     filterKey,
-    cursor: undefined,
     accumulated: [],
   });
+  const activePage = paging.filterKey === filterKey ? paging : undefined;
+  if (!activePage) setPaging({ filterKey, accumulated: [] });
 
-  const activeCursor =
-    paging.filterKey === filterKey ? paging.cursor : undefined;
-  const accumulatedRows = useMemo(
-    () => (paging.filterKey === filterKey ? paging.accumulated : []),
-    [paging.filterKey, paging.accumulated, filterKey],
-  );
-
-  const storesQuery = useStores({ limit: 100 });
   const receiptsQuery = useReceipts({
     ...baseParams,
-    cursor: activeCursor,
+    cursor: activePage?.cursor,
   });
-
-  const rows = useMemo(() => {
-    const current = receiptsQuery.data?.items ?? [];
-    if (accumulatedRows.length === 0) return current;
-    const seen = new Set(accumulatedRows.map((entry) => entry.id));
-    const combined = [...accumulatedRows];
-    for (const entry of current) {
-      if (!seen.has(entry.id)) {
-        combined.push(entry);
-      }
-    }
-    return combined;
-  }, [accumulatedRows, receiptsQuery.data?.items]);
-
-  const storeOptions = useMemo(
-    () =>
-      (storesQuery.data?.items ?? []).map((store) => ({
-        value: store.id,
-        label: store.name,
-      })),
-    [storesQuery.data?.items],
-  );
-
-  const hasActiveFilters = Boolean(
-    trimmedMonth || status || storeId || categoryId || group || search.trim(),
-  );
-
-  function clearFilters() {
-    setMonth('');
-    setStatus('');
-    setStoreId('');
-    setCategoryId('');
-    setGroup('');
-    setSearch('');
+  const rows = [...(activePage?.accumulated ?? [])];
+  const seen = new Set(rows.map(({ id }) => id));
+  for (const row of receiptsQuery.data?.items ?? []) {
+    if (!seen.has(row.id)) rows.push(row);
   }
-
-  function handleLoadMore() {
-    const nextCursor = receiptsQuery.data?.nextCursor;
-    if (!nextCursor) return;
-    setPaging({
-      filterKey,
-      cursor: nextCursor,
-      accumulated: rows,
-    });
-  }
-
-  const columns: readonly TableColumn<ReceiptSummary>[] = [
-    {
-      key: 'purchasedOn',
-      header: 'Date',
-      cell: (row) => <DateText value={row.purchasedOn} />,
-    },
-    {
-      key: 'store',
-      header: 'Store',
-      cell: (row) =>
-        row.store ? (
-          <span className="text-ink">{row.store.name}</span>
-        ) : (
-          <span className="text-muted">Unknown store</span>
-        ),
-    },
-    {
-      key: 'title',
-      header: 'Receipt',
-      cell: (row) => (
-        <Link
-          to={`/receipts/${row.id}`}
-          className="font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {row.title}
-        </Link>
-      ),
-    },
-    {
-      key: 'total',
-      header: 'Total',
-      align: 'right',
-      cell: (row) => <Money value={row.total} currency={row.currency} />,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cell: (row) => {
-        const presentation = formatReceiptStatus(row.status);
-        return (
-          <Badge variant={presentation.variant}>{presentation.label}</Badge>
-        );
+  const nextCursor = receiptsQuery.data?.nextCursor;
+  const showMonthlySpending = Boolean(month) && !hasExtraFilters;
+  const report = useMonthlySpending(
+    { from: month, to: month },
+    showMonthlySpending,
+  );
+  const totals = showMonthlySpending
+    ? (report.data?.months[0]?.totals ?? [])
+    : [];
+  // The report's excludedReceipts covers every month and undated receipts, so
+  // this month's note is counted from the receipts listed here.
+  const notCounted = showMonthlySpending
+    ? rows.filter(
+        ({ total, status }) =>
+          total === null || (status !== 'ready' && status !== 'needs_review'),
+      ).length
+    : 0;
+  const stores = useAllStores();
+  const storeOptions = (stores.data ?? []).map(({ id, name }) => ({
+    value: id,
+    label: name,
+  }));
+  const selectedStore = stores.data?.find(({ id }) => id === storeId);
+  const activeFilters = (
+    [
+      {
+        key: 'month',
+        name: 'month',
+        label: month && MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)),
       },
-    },
-    {
-      key: 'openFlagCount',
-      header: 'Review',
-      cell: (row) =>
-        row.openFlagCount > 0 ? (
-          <Badge variant="warning">
-            {row.openFlagCount} {row.openFlagCount === 1 ? 'flag' : 'flags'}
-          </Badge>
-        ) : (
-          <span className="text-muted">None</span>
-        ),
-    },
-  ];
+      {
+        key: 'status',
+        name: 'status',
+        label: status && formatReceiptStatus(status).label,
+      },
+      {
+        key: 'storeId',
+        name: 'store',
+        label: storeId && (selectedStore?.name ?? 'Selected store'),
+      },
+      {
+        key: 'categoryId',
+        name: 'spending category',
+        label: categoryId && 'Spending category',
+      },
+      {
+        key: 'group',
+        name: 'breakdown group',
+        label: group && `Breakdown group · ${GROUP_LABELS[group]}`,
+      },
+      { key: 'q', name: 'search', label: q && `“${q}”` },
+    ] as const
+  ).filter(({ label }) => label);
 
-  function renderContent() {
-    if (receiptsQuery.isPending && accumulatedRows.length === 0) {
-      return (
-        <Card>
-          <Spinner size="md" showLabel label="Loading receipts..." />
-        </Card>
-      );
-    }
+  // A month with no purchases is not necessarily a new receipt library.
+  const monthIsEmpty =
+    Boolean(month) &&
+    !hasExtraFilters &&
+    receiptsQuery.isSuccess &&
+    rows.length === 0;
+  const library = useReceipts({ limit: 1 }, { enabled: monthIsEmpty });
+  const isNewLibrary =
+    !hasExtraFilters &&
+    receiptsQuery.isSuccess &&
+    rows.length === 0 &&
+    (!month || (library.isSuccess && library.data.items.length === 0));
 
-    if (receiptsQuery.isError && rows.length === 0) {
-      return (
-        <ErrorState
-          title="Could not load receipts"
-          message={getErrorMessage(receiptsQuery.error)}
-          onRetry={() => {
-            void receiptsQuery.refetch();
-          }}
-        />
-      );
-    }
+  const setMonth = (value: string) => applyFilters({ month: value });
+  const clearFilters = () => applyFilters(NO_FILTERS);
 
-    if (rows.length === 0) {
-      if (hasActiveFilters) {
-        return (
-          <EmptyState
-            title="No receipts match these filters"
-            description="Adjust or clear your filters, or upload a new receipt photo."
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button variant="secondary" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-                <Link
-                  to="/upload"
-                  className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  Upload receipts
-                </Link>
-              </div>
-            }
-          />
-        );
+  const storeFilter = (hideLabel: boolean) => (
+    <Select
+      label="Store"
+      hideLabel={hideLabel}
+      placeholder={stores.isPending ? 'Loading stores…' : 'All stores'}
+      options={storeOptions}
+      value={storeId}
+      disabled={!stores.data}
+      onChange={(event) => applyFilters({ storeId: event.target.value })}
+      className={hideLabel && !storeId ? 'receipts-all-stores' : undefined}
+    >
+      {storeId && !selectedStore ? (
+        <option value={storeId}>Selected store</option>
+      ) : null}
+    </Select>
+  );
+  const onlyToCheck = (
+    <Switch
+      label="Only to check"
+      checked={status === 'needs_review'}
+      onChange={(event) =>
+        applyFilters({ status: event.target.checked ? 'needs_review' : '' })
       }
+    />
+  );
+  const storesError = stores.isError ? (
+    <ErrorState
+      title="Could not load stores"
+      message={getErrorMessage(stores.error)}
+      onRetry={() => void stores.refetch()}
+    />
+  ) : null;
 
-      return (
-        <EmptyState
-          title="No receipts yet"
-          description="Upload receipt photos to extract store details, totals, and line items."
-          action={
-            <Link
-              to="/upload"
-              className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Upload receipts
-            </Link>
-          }
-        />
-      );
-    }
+  if (isNewLibrary) return <UploadPage firstReceipt />;
 
-    return (
-      <div className="flex flex-col gap-4">
-        <Table
-          columns={columns}
-          rows={rows}
-          rowKey={(row) => row.id}
-          caption="Uploaded receipts"
-        />
-
-        {receiptsQuery.isError ? (
-          <ErrorState
-            title="Could not load more receipts"
-            message={getErrorMessage(receiptsQuery.error)}
-            onRetry={() => {
-              void receiptsQuery.refetch();
-            }}
-          />
-        ) : null}
-
-        {receiptsQuery.data?.nextCursor ? (
-          <div className="flex justify-center">
-            <Button
-              variant="secondary"
-              loading={receiptsQuery.isFetching}
-              onClick={handleLoadMore}
-            >
-              Load more
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    );
-  }
+  const exactCount = receiptsQuery.isSuccess && !nextCursor;
+  const count = `${rows.length}${exactCount ? '' : '+'} ${hasExtraFilters ? 'matching ' : ''}${rows.length === 1 && exactCount ? 'receipt' : 'receipts'}`;
+  const checkingLibrary = monthIsEmpty && library.isPending;
+  const libraryError = monthIsEmpty && library.isError;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Receipts"
-        title="Receipts"
-        description="Browse uploaded receipts, filter by month, store, or status, and open any receipt to edit lines."
-        actions={
+    <div className="receipts-page">
+      <div className="receipts-month">
+        {month ? (
+          <MonthStepper
+            compact
+            value={month}
+            onChange={setMonth}
+            min="0001-01"
+            max="9999-12"
+          />
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setMonth(currentMonth)}
+          >
+            All dates · Go to this month
+          </Button>
+        )}
+      </div>
+
+      <div className="receipts-summary">
+        <div className="min-w-0">
+          <h1
+            className={
+              totals.length
+                ? 'receipts-total font-extrabold tracking-headline'
+                : 'text-menu font-extrabold tracking-headline'
+            }
+          >
+            {totals.length ? (
+              <>
+                <span className="sr-only">Monthly spending: </span>
+                {totals.map(({ amount, currency }) => (
+                  <Money
+                    key={currency}
+                    value={amount}
+                    currency={currency}
+                    narrow
+                    className="block"
+                  />
+                ))}
+              </>
+            ) : hasExtraFilters && (exactCount || rows.length > 0) ? (
+              count
+            ) : (
+              'Receipts'
+            )}
+          </h1>
+          {!hasExtraFilters && rows.length > 0 ? (
+            <p className="receipts-count text-quiet">
+              {`${count}. `}
+              {notCounted > 0
+                ? `${exactCount ? '' : 'At least '}${notCounted} ${notCounted === 1 ? 'is' : 'are'} not counted yet.`
+                : null}
+            </p>
+          ) : null}
+        </div>
+        <div className="receipts-add">
           <Link
             to="/upload"
-            className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="motion-press flex h-15 items-center justify-center rounded-control bg-accent text-nav font-bold text-on-accent focus-visible:outline-on-accent focus-visible:outline-offset-0"
           >
-            Upload receipts
+            Add receipt
           </Link>
-        }
-      />
+        </div>
+      </div>
 
-      <Card
-        title="Filters"
-        actions={
-          hasActiveFilters ? (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          ) : undefined
-        }
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {showMonthlySpending && report.isError ? (
+        <ErrorState
+          title="Could not load monthly spending"
+          message={getErrorMessage(report.error)}
+          onRetry={() => void report.refetch()}
+        />
+      ) : null}
+
+      <div className="receipts-filters">
+        <div className="min-w-0 lg:hidden">
           <Input
             label="Search"
-            placeholder="Title, store, or line item"
+            hideLabel
+            placeholder="Search receipts"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="receipts-search"
+          />
+        </div>
+        <div className="hidden min-w-0 lg:block">
+          <Input
+            label="Search"
+            hideLabel
+            placeholder="Search store, title or item"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+        </div>
+        <div className="hidden min-w-0 lg:block">{storeFilter(true)}</div>
+        <div className="hidden flex-wrap items-center justify-end gap-x-4 lg:flex">
+          {onlyToCheck}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={() => setFiltersOpen(true)}
+          >
+            Month and status
+          </Button>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="receipts-filter-trigger h-12 w-full p-0 lg:hidden"
+          aria-label="Filters"
+          aria-haspopup="dialog"
+          onClick={() => setFiltersOpen(true)}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="size-6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M4 7h16M8 12h8m-5 5h2" />
+          </svg>
+        </Button>
+      </div>
+
+      {activeFilters.length ? (
+        <ul
+          aria-label="Active filters"
+          className="mb-4 flex flex-wrap gap-x-3 border-t border-line"
+        >
+          {activeFilters.map(({ key, name, label }) => (
+            <li key={key} className="min-w-0 max-w-full">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-w-full text-left text-quiet"
+                onClick={() => applyFilters({ [key]: '' })}
+              >
+                <span className="sr-only">Remove {name} filter </span>
+                <span className="min-w-0 wrap-break-word">{label}</span>
+                <span aria-hidden="true" className="shrink-0">
+                  ×
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {storesError && !filtersOpen ? (
+        <div className="hidden lg:block">{storesError}</div>
+      ) : null}
+
+      {(receiptsQuery.isPending && rows.length === 0) || checkingLibrary ? (
+        <div className="py-8">
+          <Spinner showLabel label="Loading receipts..." />
+        </div>
+      ) : null}
+
+      {libraryError ? (
+        <ErrorState
+          title="Could not check your receipt library"
+          message={getErrorMessage(library.error)}
+          onRetry={() => void library.refetch()}
+        />
+      ) : null}
+
+      {receiptsQuery.isSuccess &&
+      rows.length === 0 &&
+      !checkingLibrary &&
+      !libraryError ? (
+        <EmptyState
+          title={
+            hasExtraFilters
+              ? 'No receipts match these filters'
+              : 'No receipts this month'
+          }
+          description={
+            hasExtraFilters
+              ? 'Adjust your filters or add a receipt.'
+              : 'Choose another month or show all receipts.'
+          }
+          action={
+            <Button
+              variant="secondary"
+              onClick={hasExtraFilters ? clearFilters : () => setMonth('')}
+            >
+              {hasExtraFilters ? 'Clear filters' : 'Show all receipts'}
+            </Button>
+          }
+        />
+      ) : null}
+
+      <div className="receipts-groups">
+        {groupByDate(rows).map(([day, groupRows]) => {
+          const date = day ? new Date(`${day}T00:00:00Z`) : null;
+          return (
+            <section key={day ?? ''} className="receipts-day">
+              <h2 className="receipts-day-label">
+                {date && day ? (
+                  <time dateTime={day}>
+                    {month ? (
+                      <>
+                        <span aria-hidden="true">{dayLabel(date)}</span>
+                        <span className="sr-only">
+                          {FULL_DATE_FORMAT.format(date)}
+                        </span>
+                      </>
+                    ) : (
+                      FULL_DATE_FORMAT.format(date)
+                    )}
+                  </time>
+                ) : (
+                  'No date'
+                )}
+              </h2>
+              <ul className="min-w-0">
+                {groupRows.map((row) => {
+                  const storeName = row.store?.name ?? 'Unknown store';
+                  const title = row.title !== storeName ? row.title : null;
+                  const statusLabel =
+                    row.status === 'ready' ||
+                    (row.status === 'needs_review' && row.openFlagCount > 0)
+                      ? null
+                      : formatReceiptStatus(row.status).label;
+                  const reviewLabel =
+                    row.openFlagCount > 0
+                      ? `${row.openFlagCount} to check`
+                      : null;
+                  const canAddTotal =
+                    row.status === 'needs_review' ||
+                    row.status === 'ready' ||
+                    row.status === 'failed';
+                  return (
+                    <li key={row.id}>
+                      <Link
+                        to={`/receipts/${row.id}`}
+                        state={{ list: searchParams.toString() }}
+                        className="receipts-row"
+                      >
+                        <ReceiptThumbnail blank={!row.store} />
+                        <div className="receipts-row-name min-w-0">
+                          <p
+                            className={`wrap-break-word font-bold lg:text-heading ${row.store ? '' : 'text-quiet'}`}
+                          >
+                            {storeName}
+                          </p>
+                          {title ? (
+                            <p className="wrap-break-word text-small text-quiet">
+                              {title}
+                            </p>
+                          ) : null}
+                        </div>
+                        <span className="receipts-row-status flex flex-wrap gap-x-2">
+                          {reviewLabel ? (
+                            <span className="inline-flex items-center gap-3">
+                              <span
+                                aria-hidden="true"
+                                className="size-2.5 shrink-0 rounded-full bg-accent-text lg:size-3"
+                              />
+                              {reviewLabel}
+                            </span>
+                          ) : null}
+                          {statusLabel ? (
+                            <span
+                              className={
+                                row.status === 'failed'
+                                  ? 'text-error'
+                                  : 'text-quiet'
+                              }
+                            >
+                              {statusLabel}
+                            </span>
+                          ) : !reviewLabel ? (
+                            <span className="sr-only">Ready</span>
+                          ) : null}
+                        </span>
+                        <span className="receipts-row-value">
+                          {row.total === null ? (
+                            canAddTotal ? (
+                              'Add total'
+                            ) : (
+                              <span
+                                className="text-quiet"
+                                aria-label="No total"
+                              >
+                                —
+                              </span>
+                            )
+                          ) : (
+                            <Money
+                              value={row.total}
+                              currency={row.currency}
+                              narrow
+                              className="lg:text-heading"
+                            />
+                          )}
+                        </span>
+                        <svg
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          className="hidden size-4 text-quiet lg:block"
+                          aria-hidden="true"
+                        >
+                          <path d="m6 2 6 6-6 6" />
+                        </svg>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+
+      {receiptsQuery.isError ? (
+        <ErrorState
+          title={
+            rows.length
+              ? 'Could not load more receipts'
+              : 'Could not load receipts'
+          }
+          message={getErrorMessage(receiptsQuery.error)}
+          onRetry={() => void receiptsQuery.refetch()}
+        />
+      ) : null}
+
+      {nextCursor ? (
+        <div className="py-3">
+          <Button
+            variant="secondary"
+            loading={receiptsQuery.isFetching}
+            onClick={() =>
+              setPaging({ filterKey, cursor: nextCursor, accumulated: rows })
+            }
+          >
+            Load more
+          </Button>
+        </div>
+      ) : null}
+
+      <PhoneSheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filter receipts"
+        footer={
+          <>
+            <Button onClick={() => setFiltersOpen(false)}>Done</Button>
+            <Button variant="ghost" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
           <Input
             label="Month"
-            placeholder="YYYY-MM"
+            type="month"
             value={month}
-            hint={monthHint}
-            onChange={(event) => setMonth(event.target.value)}
+            min="0001-01"
+            max="9999-12"
+            onChange={(event) => {
+              const value = event.target.value;
+              if (!value || MONTH_PATTERN.test(value)) setMonth(value);
+            }}
           />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            onClick={() => setMonth('')}
+          >
+            Show all dates
+          </Button>
+          {storeFilter(false)}
           <Select
             label="Status"
             placeholder="All statuses"
             options={STATUS_OPTIONS}
             value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as ReceiptStatus | '')
-            }
+            onChange={(event) => {
+              applyFilters({
+                status:
+                  STATUS_OPTIONS.find(
+                    ({ value }) => value === event.target.value,
+                  )?.value ?? '',
+              });
+            }}
           />
-          <Select
-            label="Store"
-            placeholder="All stores"
-            options={storeOptions}
-            value={storeId}
-            onChange={(event) => setStoreId(event.target.value)}
-          />
+          {onlyToCheck}
+          {storesError}
         </div>
-        {categoryId || group ? (
-          <div className="flex flex-wrap items-center gap-3 pt-4 text-small text-muted">
-            <span>
-              {group
-                ? `Breakdown group: ${GROUP_LABELS[group]}`
-                : 'Category filter from spending breakdown'}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setCategoryId('');
-                setGroup('');
-              }}
-            >
-              Remove filter
-            </Button>
-          </div>
-        ) : null}
-      </Card>
-
-      {renderContent()}
+      </PhoneSheet>
     </div>
   );
 }

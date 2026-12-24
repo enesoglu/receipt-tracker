@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../api/client';
@@ -36,6 +42,12 @@ function renderShell(
         response: new Response(null, { status: 200 }),
       }) as never;
     }
+    if (path === '/receipts') {
+      return Promise.resolve({
+        data: { items: [{ id: 'receipt-1' }], nextCursor: null },
+        response: new Response(null, { status: 200 }),
+      }) as never;
+    }
     return Promise.resolve({
       data: { items: [], nextCursor: null, totalOpen },
       response: new Response(null, { status: 200 }),
@@ -53,6 +65,7 @@ function renderShell(
           <Route element={<AppShell user={sampleUser} />}>
             <Route path="/receipts" element={<div>Receipts view</div>} />
             <Route path="/review" element={<div>Review view</div>} />
+            <Route path="/upload" element={<div>Upload view</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -65,24 +78,33 @@ describe('AppShell', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders navigation links, active indicator, and open review badge count', async () => {
+  it('keeps More open for a press inside it when the browser does not focus the target', () => {
+    renderShell('/receipts', 4);
+    const summary = screen.getByText('More');
+    const more = summary.closest('details');
+    more?.setAttribute('open', '');
+    fireEvent.blur(summary, { relatedTarget: null });
+    fireEvent.pointerDown(screen.getByRole('link', { name: 'Stores' }));
+    expect(more).toHaveAttribute('open');
+    fireEvent.pointerDown(document.body);
+    expect(more).not.toHaveAttribute('open');
+  });
+
+  it('renders primary header links, More destinations, and the inline review count', async () => {
     renderShell('/receipts', 4);
 
     const activeLink = screen.getByRole('link', { name: 'Receipts' });
     expect(activeLink).toHaveAttribute('aria-current', 'page');
 
-    expect(screen.getByRole('link', { name: 'Upload' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Products' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Spending' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Stores' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Categories' }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    const more = screen.getByText('More').closest('details');
+    expect(more).not.toHaveAttribute('open');
+    expect(more).toHaveTextContent('StoresCategoriesSettingsUpload');
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Open review items')).toHaveTextContent('4'),
-    );
+    expect(
+      await screen.findByRole('link', { name: 'Review 4' }),
+    ).toHaveAttribute('href', '/review');
   });
 
   it('resumes waiting uploads on any page', async () => {
@@ -94,6 +116,27 @@ describe('AppShell', () => {
 
     await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
     expect(setOwner).toHaveBeenCalledWith(sampleUser.id);
+  });
+
+  it('shows the mobile review count before opening the menu', async () => {
+    renderShell('/receipts', 4);
+
+    const reviewLink = await screen.findByRole('link', { name: '4 to review' });
+    expect(reviewLink).toHaveAttribute('href', '/review');
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
+  });
+
+  it('shows the account name and opens Upload from the mobile menu', () => {
+    renderShell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile' });
+    expect(mobileNav.parentElement).toHaveTextContent(sampleUser.name);
+
+    fireEvent.click(within(mobileNav).getByRole('link', { name: 'Upload' }));
+    expect(screen.getByText('Upload view')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveFocus();
+    expect(screen.queryByRole('navigation', { name: 'Mobile' })).toBeNull();
   });
 
   it('toggles the mobile menu and signs out', async () => {
@@ -110,6 +153,7 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('navigation', { name: 'Mobile' }),
     ).toBeInTheDocument();
+    expect(await screen.findByText('1 this month')).toBeInTheDocument();
 
     const signOutButtons = screen.getAllByRole('button', { name: 'Sign out' });
     fireEvent.click(signOutButtons[0]);
@@ -117,24 +161,30 @@ describe('AppShell', () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/auth/logout'));
   });
 
-  it('shows the processing count on the sidebar and the mobile header', async () => {
+  it('shows the processing count once in the responsive shell', async () => {
     renderShell('/receipts', 2, [
       unsettledPipelineItem(0),
       unsettledPipelineItem(1),
     ]);
 
-    // One indicator per frame: desktop sidebar and mobile header.
-    const indicators = await screen.findAllByRole('link', {
+    const indicator = await screen.findByRole('link', {
       name: 'Processing 2 receipts',
     });
-    expect(indicators).toHaveLength(2);
-    for (const indicator of indicators) {
-      expect(indicator).toHaveAttribute('href', '/upload');
-      // Static by design: dot and count only, no animated parts; the
-      // style policy blocks motion utilities in the component source.
-      expect(indicator.querySelector('svg')).toBeNull();
-      expect(indicator.querySelectorAll('span')).toHaveLength(2);
-    }
+    expect(indicator).toHaveAttribute('href', '/upload');
+    expect(indicator.querySelector('svg')).toBeNull();
+  });
+
+  it('closes the mobile menu on Escape and returns focus to the toggle', () => {
+    renderShell();
+    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menuButton);
+    fireEvent.keyDown(screen.getByRole('navigation', { name: 'Mobile' }), {
+      key: 'Escape',
+    });
+    expect(menuButton).toHaveFocus();
+    expect(
+      screen.queryByRole('navigation', { name: 'Mobile' }),
+    ).not.toBeInTheDocument();
   });
 
   it('hides the processing indicator when nothing is unsettled', async () => {

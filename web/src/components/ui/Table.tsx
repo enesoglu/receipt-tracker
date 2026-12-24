@@ -1,4 +1,9 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 export interface TableColumn<T> {
   key: string;
@@ -15,6 +20,7 @@ export interface TableProps<T> {
   emptyMessage?: string;
   onRowClick?: (row: T) => void;
   getRowLabel?: (row: T) => string;
+  renderRowDetails?: (row: T) => ReactElement | null;
   className?: string;
 }
 
@@ -27,6 +33,7 @@ export function Table<T>({
   emptyMessage = 'No items to display.',
   onRowClick,
   getRowLabel,
+  renderRowDetails,
   className = '',
 }: TableProps<T>) {
   function handleRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, row: T) {
@@ -39,11 +46,11 @@ export function Table<T>({
 
   return (
     <div
-      className={`w-full overflow-x-auto rounded-card border border-border bg-surface ${className}`.trim()}
+      className={`w-full overflow-x-auto border-y border-line ${className}`.trim()}
     >
       <table className="w-full border-collapse text-left text-small">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
-        <thead className="border-b border-border bg-surface-subtle">
+        <thead className="border-b border-line">
           <tr>
             {columns.map((column) => (
               <th
@@ -69,34 +76,41 @@ export function Table<T>({
           ) : (
             rows.map((row) => {
               const interactive = Boolean(onRowClick);
+              const details = renderRowDetails?.(row);
               return (
-                <tr
-                  key={rowKey(row)}
-                  tabIndex={interactive ? 0 : undefined}
-                  aria-label={
-                    interactive && getRowLabel ? getRowLabel(row) : undefined
-                  }
-                  onClick={interactive ? () => onRowClick?.(row) : undefined}
-                  onKeyDown={
-                    interactive
-                      ? (event) => handleRowKeyDown(event, row)
-                      : undefined
-                  }
-                  className={
-                    interactive
-                      ? 'cursor-pointer hover:bg-surface-subtle focus-visible:bg-accent-soft'
-                      : undefined
-                  }
-                >
-                  {columns.map((column) => (
-                    <td
-                      key={column.key}
-                      className={`px-4 py-3 text-ink ${column.align === 'right' ? 'text-right' : 'text-left'}`}
-                    >
-                      {column.cell(row)}
-                    </td>
-                  ))}
-                </tr>
+                <Fragment key={rowKey(row)}>
+                  <tr
+                    tabIndex={interactive ? 0 : undefined}
+                    aria-label={
+                      interactive && getRowLabel ? getRowLabel(row) : undefined
+                    }
+                    onClick={interactive ? () => onRowClick?.(row) : undefined}
+                    onKeyDown={
+                      interactive
+                        ? (event) => handleRowKeyDown(event, row)
+                        : undefined
+                    }
+                    className={
+                      interactive
+                        ? 'cursor-pointer hover:bg-surface-subtle focus-visible:bg-accent-soft'
+                        : undefined
+                    }
+                  >
+                    {columns.map((column) => (
+                      <td
+                        key={column.key}
+                        className={`px-4 py-3 text-ink ${column.align === 'right' ? 'text-right' : 'text-left'}`}
+                      >
+                        {column.cell(row)}
+                      </td>
+                    ))}
+                  </tr>
+                  {details ? (
+                    <tr>
+                      <td colSpan={columns.length}>{details}</td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               );
             })
           )}

@@ -7,16 +7,13 @@ import {
   type Category,
 } from '../../api/categories';
 import { formatApiError, getErrorMessage } from '../../api/errors';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Spinner } from '../../components/ui/Spinner';
-import { Table, type TableColumn } from '../../components/ui/Table';
 
 const CATEGORY_PAGE_LIMIT = 100;
 const MAX_CATEGORY_NAME_LENGTH = 100;
@@ -99,7 +96,7 @@ export function CategoriesPage() {
     }
   }
 
-  function openRenameDialog(category: Category) {
+  function openRename(category: Category) {
     setRenameTarget(category);
     setRenameValue(category.name);
     setRenameFieldError(null);
@@ -159,114 +156,62 @@ export function CategoriesPage() {
     }
   }
 
-  const columns: readonly TableColumn<Category>[] = [
-    {
-      key: 'name',
-      header: 'Category',
-      cell: (row) => <span className="font-medium text-ink">{row.name}</span>,
-    },
-    {
-      key: 'productCount',
-      header: 'Products',
-      cell: (row) => (
-        <Badge
-          variant={row.productCount > 0 ? 'accent' : 'neutral'}
-          className="whitespace-nowrap"
-        >
-          {formatProductCount(row.productCount)}
-        </Badge>
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      cell: (row) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Rename ${row.name}`}
-            onClick={() => openRenameDialog(row)}
-          >
-            Rename
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            aria-label={`Delete ${row.name}`}
-            onClick={() => openDeleteDialog(row)}
-          >
-            Delete
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7 lg:pt-4">
       <PageHeader
-        eyebrow="Organization"
+        display
         title="Categories"
-        description="Create, rename, and remove spending categories applied across your products."
+        description="Used to group spending. A product has one category."
       />
 
       {statusMessage ? (
-        <div
-          role="status"
-          className="rounded-card border border-success/30 bg-success-soft px-4 py-3 text-small font-medium text-success"
-        >
+        <div role="status" className="text-small font-medium text-ink">
           {statusMessage}
         </div>
       ) : null}
 
-      <Card
-        title="Add category"
-        description="Category names are unique (case-insensitive) and up to 100 characters."
+      <form
+        onSubmit={(event) => {
+          void handleCreateSubmit(event);
+        }}
+        noValidate
+        className="flex max-w-139 flex-col gap-4"
       >
-        <form
-          onSubmit={(event) => {
-            void handleCreateSubmit(event);
-          }}
-          noValidate
-          className="flex flex-col gap-4"
-        >
-          {createSubmitError ? (
-            <ErrorState
-              title="Could not create category"
-              message={createSubmitError}
+        {createSubmitError ? (
+          <ErrorState
+            title="Could not create category"
+            message={createSubmitError}
+          />
+        ) : null}
+
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <Input
+              label="Category name"
+              hideLabel
+              placeholder="New category, for example Pets"
+              hint="Category names are unique (case-insensitive) and up to 100 characters."
+              maxLength={MAX_CATEGORY_NAME_LENGTH}
+              value={newName}
+              error={createFieldError ?? undefined}
+              onChange={(event) => {
+                setNewName(event.target.value);
+                setCreateFieldError(null);
+                setCreateSubmitError(null);
+              }}
             />
-          ) : null}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1">
-              <Input
-                label="Category name"
-                placeholder="e.g. Beverages"
-                maxLength={MAX_CATEGORY_NAME_LENGTH}
-                value={newName}
-                error={createFieldError ?? undefined}
-                onChange={(event) => {
-                  setNewName(event.target.value);
-                  setCreateFieldError(null);
-                  setCreateSubmitError(null);
-                }}
-              />
-            </div>
-            <Button
-              type="submit"
-              loading={createCategory.isPending}
-              className="sm:mb-0.5"
-            >
-              Create category
-            </Button>
           </div>
-        </form>
-      </Card>
-
+          <Button
+            type="submit"
+            loading={createCategory.isPending}
+            className="sm:w-25"
+          >
+            Add
+          </Button>
+        </div>
+      </form>
       {categoriesQuery.isPending ? (
-        <div className="flex items-center justify-center rounded-card border border-border bg-surface p-10">
+        <div className="flex items-center justify-center py-10">
           <Spinner showLabel label="Loading categories…" />
         </div>
       ) : categoriesQuery.isError ? (
@@ -284,12 +229,79 @@ export function CategoriesPage() {
         />
       ) : (
         <section aria-label="Category list" className="flex flex-col gap-4">
-          <Table
-            caption="Spending categories ordered by name"
-            columns={columns}
-            rows={categories}
-            rowKey={(row) => row.id}
-          />
+          <ul className="mt-3 divide-y divide-line border-y border-line">
+            {categories.map((category) => (
+              <li key={category.id} className="min-h-17 py-2">
+                {renameTarget?.id === category.id ? (
+                  <form
+                    aria-label={`Rename ${category.name}`}
+                    noValidate
+                    onSubmit={handleRenameSubmit}
+                    className="flex flex-wrap items-start gap-3 lg:gap-x-4"
+                  >
+                    <div className="min-w-0 basis-full sm:basis-100">
+                      <Input
+                        autoFocus
+                        label="New name"
+                        hideLabel
+                        maxLength={MAX_CATEGORY_NAME_LENGTH}
+                        value={renameValue}
+                        error={renameFieldError ?? undefined}
+                        onChange={(event) => {
+                          setRenameValue(event.target.value);
+                          setRenameFieldError(null);
+                          setRenameSubmitError(null);
+                        }}
+                      />
+                    </div>
+                    <Button type="submit" loading={updateCategory.isPending}>
+                      Save
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={updateCategory.isPending}
+                      onClick={() => setRenameTarget(null)}
+                    >
+                      Cancel
+                    </Button>
+                    {renameSubmitError ? (
+                      <ErrorState
+                        title="Could not rename category"
+                        message={renameSubmitError}
+                      />
+                    ) : null}
+                  </form>
+                ) : (
+                  <div className="grid min-h-12 grid-cols-2 items-center gap-x-4 lg:grid-cols-7">
+                    <span className="col-span-2 break-words text-nav font-bold sm:col-span-1 lg:col-span-3">
+                      {category.name}
+                    </span>
+                    <span className="text-quiet lg:col-span-2">
+                      {formatProductCount(category.productCount)}
+                    </span>
+                    <div className="flex flex-wrap justify-end gap-x-4 lg:col-span-2 lg:gap-x-12">
+                      <button
+                        type="button"
+                        className="min-h-11 font-semibold hover:underline"
+                        aria-label={`Rename ${category.name}`}
+                        onClick={() => openRename(category)}
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 font-semibold text-error hover:underline"
+                        aria-label={`Delete ${category.name}`}
+                        onClick={() => openDeleteDialog(category)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
 
           {cursorHistory.length > 1 || nextCursor !== null ? (
             <div className="flex items-center justify-end gap-2">
@@ -321,66 +333,6 @@ export function CategoriesPage() {
           ) : null}
         </section>
       )}
-
-      <Dialog
-        open={renameTarget !== null}
-        onClose={() => {
-          if (!updateCategory.isPending) {
-            setRenameTarget(null);
-          }
-        }}
-        title={
-          renameTarget ? `Rename "${renameTarget.name}"` : 'Rename category'
-        }
-        description="Products using this category will keep their assignment under the new name."
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={updateCategory.isPending}
-              onClick={() => {
-                setRenameTarget(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              loading={updateCategory.isPending}
-              onClick={() => {
-                void submitRename();
-              }}
-            >
-              Save name
-            </Button>
-          </>
-        }
-      >
-        <form
-          onSubmit={handleRenameSubmit}
-          noValidate
-          className="flex flex-col gap-4"
-        >
-          {renameSubmitError ? (
-            <ErrorState
-              title="Could not rename category"
-              message={renameSubmitError}
-            />
-          ) : null}
-
-          <Input
-            label="New name"
-            maxLength={MAX_CATEGORY_NAME_LENGTH}
-            value={renameValue}
-            error={renameFieldError ?? undefined}
-            onChange={(event) => {
-              setRenameValue(event.target.value);
-              setRenameFieldError(null);
-              setRenameSubmitError(null);
-            }}
-          />
-        </form>
-      </Dialog>
 
       <Dialog
         open={deleteTarget !== null}
@@ -426,9 +378,9 @@ export function CategoriesPage() {
           {deleteTarget && deleteTarget.productCount > 0 ? (
             <div
               role="alert"
-              className="flex flex-col gap-1.5 rounded-card border border-warning/40 bg-warning-soft p-4"
+              className="flex flex-col gap-1.5 border-y border-line py-3"
             >
-              <p className="font-semibold text-warning">
+              <p className="font-semibold text-ink">
                 Category currently in use by{' '}
                 {formatProductCount(deleteTarget.productCount)}
               </p>

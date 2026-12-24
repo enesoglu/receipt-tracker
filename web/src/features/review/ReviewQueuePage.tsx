@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReviewFlags } from '../../api/review';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -10,39 +10,43 @@ import { FlagResolutionCard } from './FlagResolutionCard';
 
 /** Interactive queue to review and resolve open extraction and matching flags. */
 export function ReviewQueuePage() {
-  const flagsQuery = useReviewFlags();
-  const [cursorIndex, setCursorIndex] = useState(0);
+  const [params] = useSearchParams();
+  // The largest page, so a link to one flag finds it in a long queue too.
+  const flagsQuery = useReviewFlags({ limit: 100 });
+  const [selected, setSelected] = useState(() => ({
+    id: params.get('flag'),
+    index: 0,
+  }));
 
   const entries = flagsQuery.data?.items ?? [];
   const totalOpen = flagsQuery.data?.totalOpen ?? entries.length;
-  const safeIndex = entries.length > 0 ? cursorIndex % entries.length : 0;
+  const found = entries.findIndex(({ flag }) => flag.id === selected.id);
+  // A resolved flag leaves the list; the one after it then takes its place.
+  const safeIndex =
+    found >= 0 ? found : entries.length ? selected.index % entries.length : 0;
   const currentEntry = entries[safeIndex];
+  if (
+    currentEntry &&
+    (currentEntry.flag.id !== selected.id || safeIndex !== selected.index)
+  ) {
+    setSelected({ id: currentEntry.flag.id, index: safeIndex });
+  }
 
-  // Both directions wrap around. They start from the flag on screen: the
-  // stored cursor can lie past the end after flags were resolved.
+  function select(index: number) {
+    setSelected({ id: entries[index].flag.id, index });
+  }
+
   function handleNext() {
-    setCursorIndex((safeIndex + 1) % entries.length);
+    select((safeIndex + 1) % entries.length);
   }
 
   function handlePrevious() {
-    setCursorIndex((safeIndex - 1 + entries.length) % entries.length);
+    select((safeIndex - 1 + entries.length) % entries.length);
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Review"
-        title="Review queue"
-        description="Resolve flagged values, product matches, and potential duplicates one flag at a time."
-        actions={
-          <Link
-            to="/receipts"
-            className="inline-flex items-center justify-center rounded-control border border-border bg-surface px-3 py-1.5 text-small font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            View receipts
-          </Link>
-        }
-      />
+      {!currentEntry ? <PageHeader title="Review queue" /> : null}
 
       {flagsQuery.isPending ? (
         <div className="flex justify-center py-12">
@@ -63,7 +67,7 @@ export function ReviewQueuePage() {
           action={
             <Link
               to="/receipts"
-              className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Browse receipts
             </Link>

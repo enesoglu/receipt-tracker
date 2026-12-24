@@ -1,4 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -123,6 +129,39 @@ afterAll(() => {
 });
 
 describe('ProductPriceHistoryCard', () => {
+  it('filters price history by a store from a later page', async () => {
+    const store = { id: 'later-store', name: 'Later Market', receiptCount: 1 };
+    const storeFilters: (string | null)[] = [];
+    server.use(
+      http.get('/api/v1/stores', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return HttpResponse.json(
+          cursor === 'next-store'
+            ? { items: [store], nextCursor: null }
+            : { items: [], nextCursor: 'next-store' },
+        );
+      }),
+      http.get('/api/v1/products/:productId/price-history', ({ request }) => {
+        storeFilters.push(new URL(request.url).searchParams.get('storeId'));
+        return HttpResponse.json(itemHistory);
+      }),
+    );
+
+    renderPriceHistoryCard();
+    fireEvent.click(screen.getByText('Date and store filters'));
+    expect(
+      await screen.findByRole('option', { name: store.name }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Store'), {
+      target: { value: store.id },
+    });
+    await waitFor(() => expect(storeFilters.at(-1)).toBe(store.id));
+    const summary = screen
+      .getByText('Date and store filters')
+      .closest('summary');
+    expect(summary).toHaveTextContent('All dates · Later Market');
+  });
+
   it('shows the comparable per-kilogram price of a kg product', async () => {
     server.use(
       http.get('/api/v1/products/:productId/price-history', () =>
@@ -147,6 +186,24 @@ describe('ProductPriceHistoryCard', () => {
     }
 
     expect(screen.getByText(/basis prices per kilogram/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Min, max and latest prices by store'));
+    const storeSummary = screen.getByRole('table', {
+      name: 'TRY store summary',
+    });
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Min' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Max' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('columnheader', { name: 'Latest' }),
+    ).toBeVisible();
+    expect(
+      within(storeSummary).getByRole('row', {
+        name: /Synthetic Market.*50\.00.*100\.00.*100\.00/,
+      }),
+    ).toBeVisible();
   });
 
   it('hides the basis column of an item product', async () => {

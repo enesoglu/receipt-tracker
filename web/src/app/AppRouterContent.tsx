@@ -52,7 +52,10 @@ export function AppRouterContent({ queryClient }: AppRouterContentProps) {
           <Route path="/receipts" element={<ReceiptsListPage />} />
           <Route path="/receipts/:receiptId" element={<ReceiptDetailPage />} />
           <Route path="/upload" element={<UploadPage />} />
-          <Route path="/review" element={<ReviewQueuePage />} />
+          <Route
+            path="/review"
+            element={<ReviewQueuePage key={location.search} />}
+          />
           <Route path="/products" element={<ProductsListPage />} />
           <Route path="/products/:productId" element={<ProductDetailPage />} />
           <Route path="/spending" element={<SpendingPage />} />

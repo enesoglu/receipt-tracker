@@ -1,6 +1,40 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import assert from 'node:assert/strict';
+
+const motionUtilities = /\b(?:transition|animate|duration|delay|ease)(?:-|\b)/;
+const motionCSS =
+  /(?:^|[;{\s])(?:-\w+-)?(?:transition|animation|scroll-behavior)[\w-]*\s*:|@(?:-\w+-)?keyframes\b|::view-transition/i;
+const motionAPI = /\.\s*(?:animate|startViewTransition)\s*\(|\bscroll-smooth\b/;
+const sharedMotionCSS = join('src', 'styles', 'motion.css');
+const sharedThemeMotion = join('src', 'styles', 'theme-motion.ts');
+
+function hasStrayMotion(path, source) {
+  if (path.endsWith('.css'))
+    return path !== sharedMotionCSS && motionCSS.test(source);
+  return (
+    (path.endsWith('.tsx') && motionUtilities.test(source)) ||
+    (/\.[jt]sx?$/.test(path) &&
+      path !== sharedThemeMotion &&
+      motionAPI.test(source))
+  );
+}
+
+assert.equal(hasStrayMotion('Button.tsx', 'className="motion-press"'), false);
+assert.equal(
+  hasStrayMotion('Button.tsx', 'className="hover:transition-all"'),
+  true,
+);
+assert.equal(
+  hasStrayMotion('screen.css', '.row { animation: slide 1s }'),
+  true,
+);
+assert.equal(hasStrayMotion('screen.ts', 'row.animate(frames)'), true);
+assert.equal(
+  hasStrayMotion(sharedMotionCSS, '.row { transition: scale 120ms }'),
+  false,
+);
 
 function* walk(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -39,18 +73,11 @@ for (const path of walk('src')) {
       failures.push(
         `${path}: Tailwind arbitrary values/properties are forbidden`,
       );
-    if (/\b(?:transition|animate|duration|delay|ease)(?:-|\b)/.test(source))
-      failures.push(`${path}: motion utilities are forbidden`);
   }
-  if (
-    path.endsWith('.css') &&
-    /(?:^|[;{\s])(?:-\w+-)?(?:transition|animation)[\w-]*\s*:|@(?:-\w+-)?keyframes\b/i.test(
-      source,
-    )
-  )
-    failures.push(`${path}: CSS motion is forbidden`);
+  if (hasStrayMotion(path, source))
+    failures.push(`${path}: use shared motion presets`);
 }
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exitCode = 1;
-} else console.log('UI token and static-style policy passed.');
+} else console.log('UI token and shared-motion policy passed.');

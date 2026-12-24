@@ -50,6 +50,7 @@ change through a dedicated `chore(deps)` PR.
 | Tests | stdlib `testing` + `google/go-cmp`; real Postgres for DB tests | Idiomatic; no mock frameworks |
 | Lint/format | `golangci-lint` v2 (includes `gofumpt`, `goimports`) | One enforced config |
 | Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS v4 | Required; Tailwind v4 keeps tokens in CSS |
+| Web typography | `@fontsource-variable/onest` v5.3 | Self-hosted variable Onest, including Turkish characters |
 | Frontend data | `openapi-typescript` + `openapi-fetch`, TanStack Query v5, React Router v7 | Typed client generated from the contract |
 | Background uploads | Service worker from a second Vite pass (`vite.sw.config.ts`) into `/sw.js`; Background Sync | Finishes queued uploads without the page; no dependency added |
 | Document scanner | jscanify 1.4.3 vendored client source + `@techstark/opencv-js` (OpenCV.js 4.7) | MIT-licensed paper detection and warp on OpenCV WebAssembly; the ~9 MB engine is fetched only when the scanner opens |

@@ -109,6 +109,35 @@ describe('ProductDetailPage', () => {
     ).toHaveAttribute('href', '/products');
   });
 
+  it('shows purchase facts and the number of linked codes', async () => {
+    const secondCode = {
+      ...mockProduct.codes[0],
+      id: '0193a1b2-0000-7000-8000-000000000509',
+      code: '009876',
+    };
+    server.use(
+      http.get('/api/v1/products/:productId', () =>
+        HttpResponse.json({
+          ...mockProduct,
+          codes: [...mockProduct.codes, secondCode],
+        }),
+      ),
+    );
+    renderProductDetail();
+
+    await screen.findByRole('heading', { name: mockProduct.canonicalName });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText(/Bought \d+ times/)).toBeVisible();
+    expect(
+      within(header).getByText(/Last bought at Example Market/),
+    ).toHaveTextContent('Nov 2, 2026');
+
+    fireEvent.click(screen.getByText('Codes (2)'));
+    const codes = screen.getByRole('table', { name: 'Linked product codes' });
+    expect(within(codes).getByText('004512')).toBeVisible();
+    expect(within(codes).getByText('009876')).toBeVisible();
+  });
+
   it('prefills the package size without trailing zeros', async () => {
     server.use(
       http.get('/api/v1/products/:productId', () =>
@@ -125,6 +154,7 @@ describe('ProductDetailPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Ayran 1 l' }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Package size')).toHaveValue('500');
   });
 
@@ -136,6 +166,7 @@ describe('ProductDetailPage', () => {
     ).toBeInTheDocument();
 
     // Validation requires package size and unit together.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Size unit'), {
       target: { value: '' },
     });
@@ -216,6 +247,7 @@ describe('ProductDetailPage', () => {
     );
 
     // A decimal comma is accepted and sent as a dot.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Package size'), {
       target: { value: '1,5' },
     });
@@ -232,6 +264,7 @@ describe('ProductDetailPage', () => {
     ]);
 
     // A zero size is rejected before it is sent.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Package size'), {
       target: { value: '0' },
     });
@@ -299,6 +332,7 @@ describe('ProductDetailPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Ayran' }),
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Canonical name'), {
       target: { value: 'Ayran Klasik' },
     });
@@ -358,9 +392,7 @@ describe('ProductDetailPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Ayran 1 l' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Merge another product…' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
     const dialog = await screen.findByRole('dialog');
 
     await waitFor(() =>
@@ -435,9 +467,7 @@ describe('ProductDetailPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Ayran 1 l' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Merge another product…' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
     const dialog = await screen.findByRole('dialog');
 
     await waitFor(() =>
@@ -504,9 +534,11 @@ describe('ProductDetailPage', () => {
     );
 
     renderProductDetail();
-    expect(await screen.findByLabelText('AYRN 1 L')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByLabelText('AYRN 1 L'));
+    const alias = await screen.findByRole('checkbox', { name: 'AYRN 1 L' });
+    expect(alias.closest('details')).toBeNull();
+    expect(screen.getByText('Normalised: ayrn 1 l')).toBeVisible();
+    expect(screen.getAllByText(/Last seen/)).toHaveLength(2);
+    fireEvent.click(alias);
     fireEvent.change(screen.getByLabelText('New product name'), {
       target: { value: 'Ayran Corner 1 l' },
     });
@@ -566,9 +598,11 @@ describe('ProductDetailPage', () => {
     );
 
     renderProductDetail();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Remove alias AYRN 1 L' }),
-    );
+    const remove = await screen.findByRole('button', {
+      name: 'Remove alias AYRN 1 L',
+    });
+    expect(remove.closest('details')).toBeNull();
+    fireEvent.click(remove);
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByText('Purchases already linked stay linked.'),
@@ -587,7 +621,9 @@ describe('ProductDetailPage', () => {
 
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(screen.queryByLabelText('AYRN 1 L')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole('button', { name: 'Remove alias AYRN 1 L' }),
+      ).not.toBeInTheDocument(),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Removed the alias AYRN 1 L.',
@@ -615,7 +651,7 @@ describe('ProductDetailPage', () => {
             id: '0193a1b2-0000-7000-8000-000000000010',
             name: 'Example Market',
           },
-          unitPrice: '39.90',
+          unitPrice: '1.20',
           quantity: '1',
           quantityUnit: 'ad',
           currency: 'TRY',
@@ -630,7 +666,7 @@ describe('ProductDetailPage', () => {
             id: '0193a1b2-0000-7000-8000-000000000011',
             name: 'Corner Shop',
           },
-          unitPrice: '44.00',
+          unitPrice: '1.80',
           quantity: '1',
           quantityUnit: 'ad',
           currency: 'TRY',
@@ -645,8 +681,23 @@ describe('ProductDetailPage', () => {
             id: '0193a1b2-0000-7000-8000-000000000010',
             name: 'Example Market',
           },
-          unitPrice: '42.25',
+          unitPrice: '1.60',
           quantity: '2',
+          quantityUnit: 'ad',
+          currency: 'TRY',
+          basis: 'item',
+          basisPrice: null,
+        },
+        {
+          receiptId: '0193a1b2-0000-7000-8000-000000000104',
+          lineItemId: '0193a1b2-0000-7000-8000-000000000209',
+          purchasedOn: '2026-11-03',
+          store: {
+            id: '0193a1b2-0000-7000-8000-000000000011',
+            name: 'Corner Shop',
+          },
+          unitPrice: '1.70',
+          quantity: '1',
           quantityUnit: 'ad',
           currency: 'TRY',
           basis: 'item',
@@ -675,9 +726,9 @@ describe('ProductDetailPage', () => {
             name: 'Example Market',
           },
           currency: 'TRY',
-          min: '39.90',
-          max: '42.25',
-          latest: '42.25',
+          min: '1.20',
+          max: '1.60',
+          latest: '1.60',
           latestOn: '2026-11-02',
           purchaseCount: 2,
         },
@@ -687,11 +738,11 @@ describe('ProductDetailPage', () => {
             name: 'Corner Shop',
           },
           currency: 'TRY',
-          min: '44.00',
-          max: '44.00',
-          latest: '44.00',
-          latestOn: '2026-10-18',
-          purchaseCount: 1,
+          min: '1.70',
+          max: '1.80',
+          latest: '1.70',
+          latestOn: '2026-11-03',
+          purchaseCount: 2,
         },
         {
           store: {
@@ -738,11 +789,11 @@ describe('ProductDetailPage', () => {
     ).toBeInTheDocument();
 
     // Receipt links from price history points table.
-    expect(screen.getByRole('link', { name: 'Nov 2, 2026' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '2 Nov 2026' })).toHaveAttribute(
       'href',
       '/receipts/0193a1b2-0000-7000-8000-000000000100',
     );
-    expect(screen.getByRole('link', { name: 'Nov 5, 2026' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '5 Nov 2026' })).toHaveAttribute(
       'href',
       '/receipts/0193a1b2-0000-7000-8000-000000000105',
     );
@@ -750,7 +801,15 @@ describe('ProductDetailPage', () => {
     // Separate Recharts charts render with CSS token strokes and zero raw hex colours.
     await waitFor(() => {
       const curves = container.querySelectorAll('.recharts-line-curve');
-      expect(curves.length).toBeGreaterThanOrEqual(2);
+      expect(curves).toHaveLength(1);
+      expect(container.querySelectorAll('.recharts-line-dot')).toHaveLength(5);
+      const labels = Array.from(
+        container.querySelectorAll('.recharts-cartesian-axis-tick-label text'),
+        (tick) => tick.textContent,
+      ).filter((label) => label?.includes('₺'));
+      expect(labels.length).toBeGreaterThan(1);
+      expect(new Set(labels).size).toBe(labels.length);
+      expect(labels.every((label) => /\.\d{2}$/.test(label ?? ''))).toBe(true);
       for (const curve of curves) {
         const stroke = curve.getAttribute('stroke') ?? '';
         expect(stroke).toMatch(/^var\(--color-/);
@@ -759,6 +818,15 @@ describe('ProductDetailPage', () => {
     });
 
     // Filtering by store updates API query parameters.
+    fireEvent.click(screen.getByText('Date and store filters'));
+    fireEvent.click(screen.getByLabelText('Compare stores on the chart'));
+    await waitFor(() => {
+      const curves = [...container.querySelectorAll('.recharts-line-curve')];
+      expect(curves).toHaveLength(2);
+      expect(
+        curves.some((curve) => curve.hasAttribute('stroke-dasharray')),
+      ).toBe(true);
+    });
     await waitFor(() =>
       expect(
         screen.getByRole('option', { name: 'Corner Shop' }),

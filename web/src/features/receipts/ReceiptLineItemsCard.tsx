@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { formatApiError } from '../../api/errors';
 import {
   useCreateLineItem,
@@ -9,17 +10,16 @@ import {
   type Receipt,
 } from '../../api/receipts';
 import { useReceiptSuggestions } from '../../api/suggestions';
-import { Badge } from '../../components/ui/Badge';
+import { useResolveReviewFlag } from '../../api/review';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { Money } from '../../components/ui/Money';
+import { PhoneSheet } from '../../components/ui/PhoneSheet';
 import {
   decimalMessage,
   normaliseDecimal,
   validateDecimal,
 } from '../../components/ui/decimal';
-import { formatQuantity } from '../../components/ui/format';
+import { formatMoney, formatQuantity } from '../../components/ui/format';
 import {
   formatReviewFlagSummary,
   getOpenFlagsForLineItem,
@@ -27,6 +27,7 @@ import {
 import { type LineItemFormValues } from './line-item-form-values';
 import { LineItemEditorFields } from './LineItemEditorFields';
 import { LineSuggestionBlock } from './LineSuggestionBlock';
+import './receipt-layout.css';
 
 const EMPTY_FORM: LineItemFormValues = {
   name: '',
@@ -97,15 +98,21 @@ export interface ReceiptLineItemsCardProps {
   receipt: Receipt;
 }
 
-/** Editable list of receipt line items with inline updates, creation, and deletion. */
+/** Receipt lines and their on-demand editor. */
 export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   const createLineItem = useCreateLineItem(receipt.id);
   const updateLineItem = useUpdateLineItem(receipt.id);
   const deleteLineItem = useDeleteLineItem(receipt.id);
   const suggestionsQuery = useReceiptSuggestions(receipt.id);
+  const resolveFlag = useResolveReviewFlag();
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editValues, setEditValues] = useState<LineItemFormValues>(EMPTY_FORM);
+  const [params, setParams] = useSearchParams();
+  const requestedId = params.get('line');
+  const requestedItem = receipt.lineItems.find(
+    (item) => item.id === requestedId,
+  );
+  const [editingId, setEditingId] = useState(requestedItem?.id ?? null);
+  const [editDraft, setEditDraft] = useState<Partial<LineItemFormValues>>({});
   const [editError, setEditError] = useState<ReturnType<
     typeof formatApiError
   > | null>(null);
@@ -118,13 +125,27 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  // The address asks once; a reload or going back shows the receipt itself.
+  useEffect(() => {
+    if (requestedId) setParams({}, { replace: true });
+  }, [requestedId, setParams]);
+
+  const editingItem = receipt.lineItems.find((item) => item.id === editingId);
+  const editValues = {
+    ...(editingItem ? toFormValues(editingItem) : EMPTY_FORM),
+    ...editDraft,
+  };
+  const money = (value: string | null) =>
+    formatMoney(value, receipt.currency, 'en-US', '—', 'narrowSymbol');
 
   function startEdit(item: LineItem) {
     setAdding(false);
     setAddError(null);
     setDeleteError(null);
+    setDeletingId(null);
     setEditingId(item.id);
-    setEditValues(toFormValues(item));
+    setEditDraft({});
     setEditError(null);
   }
 
@@ -183,252 +204,373 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
 
   async function handleDelete(item: LineItem) {
     setDeleteError(null);
-    setDeletingId(item.id);
     try {
       await deleteLineItem.mutateAsync(item.id);
-      if (editingId === item.id) {
-        setEditingId(null);
-        setEditError(null);
-      }
+      setEditingId(null);
+      setDeletingId(null);
     } catch (error) {
       setDeleteError(formatApiError(error).message);
-    } finally {
-      setDeletingId(null);
     }
   }
 
+  function closeEditor() {
+    if (updateLineItem.isPending || deleteLineItem.isPending) return;
+    setEditingId(null);
+    setDeletingId(null);
+    setDeleteError(null);
+    setEditError(null);
+  }
+
   return (
-    <Card
-      title="Line items"
-      description={`${receipt.lineItems.length} item${receipt.lineItems.length === 1 ? '' : 's'} on this receipt`}
-      actions={
-        !adding ? (
-          <Button variant="secondary" size="sm" onClick={startAdd}>
-            Add line item
-          </Button>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {deleteError ? (
-          <p
-            role="alert"
-            className="rounded-control border border-danger bg-danger-soft px-3 py-2 text-small text-danger"
+    <section aria-label="Line items">
+      {receipt.lineItems.length === 0 && !adding ? (
+        <EmptyState
+          title="No line items yet"
+          description="Extracted line items will appear here, or you can add items manually."
+        />
+      ) : null}
+      {receipt.lineItems.length > 0 ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="receipt-line-grid hidden gap-3 border-b border-line pb-2 text-small text-quiet lg:grid"
           >
-            {deleteError}
-          </p>
-        ) : null}
-
-        {receipt.lineItems.length === 0 && !adding ? (
-          <EmptyState
-            title="No line items yet"
-            description="Extracted line items will appear here, or you can add items manually."
-            action={
-              <Button variant="secondary" size="sm" onClick={startAdd}>
-                Add line item
-              </Button>
-            }
-          />
-        ) : (
-          <ul className="flex flex-col gap-3">
+            <span>Item</span>
+            <span>Quantity</span>
+            <span>Price each</span>
+            <span>Total</span>
+          </div>
+          <ul>
             {receipt.lineItems.map((item) => {
-              const itemFlags = getOpenFlagsForLineItem(receipt.flags, item.id);
-              const isFlagged = itemFlags.length > 0;
-              const isEditing = editingId === item.id;
-              const isDeleting = deletingId === item.id;
-              const itemSuggestion =
-                suggestionsQuery.data?.items.find(
-                  (suggestion) =>
-                    suggestion.lineItemId === item.id &&
-                    suggestion.status === 'pending',
-                ) ?? null;
-
+              const flags = getOpenFlagsForLineItem(receipt.flags, item.id);
+              const match = flags.find(
+                (flag) =>
+                  flag.kind === 'uncertain_match' ||
+                  flag.kind === 'code_conflict',
+              );
+              const candidate =
+                match?.kind === 'uncertain_match' &&
+                match.detail.reason === 'similar_name'
+                  ? match.detail.candidates[0]
+                  : undefined;
+              const suggestion = suggestionsQuery.data?.items.find(
+                (entry) =>
+                  entry.lineItemId === item.id && entry.status === 'pending',
+              );
+              const quantity = formatQuantity(item.quantity, '');
+              const unit = item.quantityUnit;
+              const mobileQuantity =
+                unit && unit !== 'ad'
+                  ? `${quantity} ${unit}${item.unitPrice ? ` × ${money(item.unitPrice)}` : ''}`
+                  : `${quantity} ${quantity === '1' ? 'piece' : 'pieces'}`;
+              const productName = item.product?.canonicalName;
+              const matchLabel = productName
+                ? productName === item.name
+                  ? 'Matched'
+                  : `Product: ${productName}`
+                : 'Unmatched';
+              const detailsId = `receipt-line-${item.id}-details`;
               return (
-                <li
-                  key={item.id}
-                  className={
-                    isFlagged
-                      ? 'rounded-control border border-warning bg-warning-soft p-4'
-                      : 'rounded-control border border-border bg-surface p-4'
-                  }
-                >
-                  {isEditing ? (
-                    <form
-                      onSubmit={(event) => void handleSaveEdit(event, item.id)}
-                      className="flex flex-col gap-4"
-                    >
-                      <LineItemEditorFields
-                        values={editValues}
-                        fieldErrors={editError?.fieldErrors ?? {}}
-                        onChange={setEditValues}
-                      />
-                      {editError ? (
-                        <p role="alert" className="text-small text-danger">
-                          {editError.message}
-                        </p>
-                      ) : null}
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="submit"
-                          size="sm"
-                          loading={updateLineItem.isPending}
-                        >
-                          Save line
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditingId(null);
-                            setEditError(null);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-body font-medium text-ink">
-                              {item.name}
-                            </span>
-                            {item.product ? (
-                              <Badge variant="success">
-                                {item.product.canonicalName === item.name
-                                  ? 'Matched'
-                                  : `Product: ${item.product.canonicalName}`}
-                              </Badge>
-                            ) : (
-                              <Badge variant="neutral">Unmatched</Badge>
-                            )}
-                            {itemFlags.map((flag) => {
-                              const summary = formatReviewFlagSummary(flag);
-                              return (
-                                <Badge key={flag.id} variant="warning">
-                                  {summary.label}
-                                </Badge>
+                <li key={item.id} className="border-b border-line">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${item.name}`}
+                    aria-describedby={detailsId}
+                    onClick={() => startEdit(item)}
+                    className={`receipt-line-grid group grid min-h-17.75 w-full cursor-pointer items-center gap-x-3 py-3 text-left ${match ? 'lg:min-h-11 lg:pt-4 lg:pb-0' : 'lg:min-h-15'}`}
+                  >
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="block font-semibold group-hover:underline lg:text-nav">
+                        {item.name}
+                      </span>
+                      <span className="block text-small text-quiet lg:hidden">
+                        {match ? (
+                          <span className="inline-flex items-center gap-2.5 text-ink before:size-2.5 before:rounded-full before:bg-accent-text">
+                            {candidate
+                              ? 'Same as before?'
+                              : formatReviewFlagSummary(match).reason}
+                            {candidate && candidate.canonicalName !== item.name
+                              ? ` Suggested product: ${candidate.canonicalName}.`
+                              : null}
+                          </span>
+                        ) : quantity ? (
+                          mobileQuantity
+                        ) : null}
+                      </span>
+                      <span
+                        id={detailsId}
+                        className="flex flex-wrap gap-x-3 text-small text-quiet"
+                      >
+                        <span>{matchLabel}</span>
+                        {item.productCode ? (
+                          <span>Code: {item.productCode}</span>
+                        ) : null}
+                        {item.rawName && item.rawName !== item.name ? (
+                          <span className={match ? 'lg:sr-only' : undefined}>
+                            Printed as “{item.rawName}”
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                    <span className="hidden text-quiet lg:block">
+                      {[quantity, unit === 'ad' ? null : unit]
+                        .filter(Boolean)
+                        .join(' ')}
+                    </span>
+                    <span className="hidden text-quiet lg:block">
+                      {item.unitPrice ? money(item.unitPrice) : ''}
+                    </span>
+                    <span>
+                      <span className="block font-bold lg:text-nav">
+                        {money(item.lineTotal)}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="hidden text-small text-quiet underline lg:block"
+                      >
+                        Edit
+                      </span>
+                    </span>
+                  </button>
+                  {match ? (
+                    <div className="hidden flex-wrap items-center justify-between gap-2 pb-4 text-small lg:flex">
+                      <span className="inline-flex items-baseline gap-3 before:size-2.5 before:shrink-0 before:rounded-full before:bg-accent-text">
+                        <span>
+                          Printed as “{item.rawName || item.name}”.{' '}
+                          {candidate
+                            ? 'Same product as before?'
+                            : formatReviewFlagSummary(match).reason}
+                          {candidate && candidate.canonicalName !== item.name
+                            ? ` Suggested product: ${candidate.canonicalName}.`
+                            : null}
+                        </span>
+                      </span>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {candidate ? (
+                          <Button
+                            size="sm"
+                            className="min-w-30"
+                            aria-label={`Yes, same as ${candidate.canonicalName}`}
+                            loading={
+                              resolveFlag.isPending &&
+                              resolveFlag.variables?.flagId === match.id
+                            }
+                            disabled={resolveFlag.isPending}
+                            onClick={() => {
+                              setMatchError(null);
+                              resolveFlag.mutate(
+                                {
+                                  flagId: match.id,
+                                  body: {
+                                    action: 'same_product',
+                                    productId: candidate.productId,
+                                    rememberName: true,
+                                  },
+                                },
+                                {
+                                  onError: (error) =>
+                                    setMatchError(
+                                      formatApiError(error).message,
+                                    ),
+                                },
                               );
-                            })}
-                          </div>
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">
-                            <span>
-                              Qty: {formatQuantity(item.quantity)}
-                              {item.quantityUnit ? ` ${item.quantityUnit}` : ''}
-                            </span>
-                            <span>
-                              Unit price:{' '}
-                              {item.unitPrice ? (
-                                <Money
-                                  value={item.unitPrice}
-                                  currency={receipt.currency}
-                                />
-                              ) : (
-                                '—'
-                              )}
-                            </span>
-                            {item.productCode ? (
-                              <span>Code: {item.productCode}</span>
-                            ) : null}
-                            {item.rawName && item.rawName !== item.name ? (
-                              <span>OCR: {item.rawName}</span>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <div className="text-body font-medium text-ink">
-                              <Money
-                                value={item.lineTotal}
-                                currency={receipt.currency}
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Edit ${item.name}`}
-                              onClick={() => startEdit(item)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Delete ${item.name}`}
-                              loading={isDeleting}
-                              onClick={() => void handleDelete(item)}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
+                            }}
+                          >
+                            Yes, same
+                          </Button>
+                        ) : null}
+                        <Link
+                          to={`/review?flag=${encodeURIComponent(match.id)}`}
+                          className="inline-flex min-h-11 items-center rounded-control border-2 border-ink px-4 font-semibold"
+                        >
+                          {candidate ? 'Choose another' : 'Choose product'}
+                        </Link>
                       </div>
-
-                      {itemFlags.length > 0 ? (
-                        <ul className="flex flex-col gap-1 text-small text-warning">
-                          {itemFlags.map((flag) => {
-                            const summary = formatReviewFlagSummary(flag);
-                            return <li key={flag.id}>{summary.reason}</li>;
-                          })}
-                        </ul>
-                      ) : null}
-
-                      {itemSuggestion ? (
-                        <LineSuggestionBlock suggestion={itemSuggestion} />
-                      ) : null}
                     </div>
-                  )}
+                  ) : null}
+                  {flags
+                    .filter((flag) => flag !== match)
+                    .map((flag) => (
+                      <p key={flag.id} className="pb-3 text-small text-quiet">
+                        {formatReviewFlagSummary(flag).reason}
+                      </p>
+                    ))}
+                  {suggestion ? (
+                    <LineSuggestionBlock suggestion={suggestion} />
+                  ) : null}
                 </li>
               );
             })}
           </ul>
-        )}
-
-        {adding ? (
-          <form
-            onSubmit={(event) => void handleAddSubmit(event)}
-            className="flex flex-col gap-4 rounded-control border border-border bg-surface-subtle p-4"
-          >
-            <h3 className="text-small font-semibold text-ink">New line item</h3>
-            <LineItemEditorFields
-              values={addValues}
-              fieldErrors={addError?.fieldErrors ?? {}}
-              onChange={setAddValues}
-            />
-            {addError ? (
-              <p role="alert" className="text-small text-danger">
-                {addError.message}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="submit"
-                size="sm"
-                loading={createLineItem.isPending}
-              >
-                Add line
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setAdding(false);
-                  setAddError(null);
-                }}
-              >
-                Cancel
-              </Button>
+        </>
+      ) : null}
+      {matchError ? (
+        <p role="alert" className="text-small text-error">
+          {matchError}
+        </p>
+      ) : null}
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-quiet">
+        {receipt.subtotal !== null || receipt.taxTotal !== null ? (
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-small">
+            <div className="flex flex-wrap gap-x-2">
+              <dt>Subtotal</dt>
+              <dd>{money(receipt.subtotal)}</dd>
             </div>
-          </form>
+            <div className="flex flex-wrap gap-x-2">
+              <dt>Tax</dt>
+              <dd>{money(receipt.taxTotal)}</dd>
+            </div>
+          </dl>
+        ) : null}
+        {!adding ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="ml-auto min-w-28.5"
+            onClick={startAdd}
+          >
+            Add a line
+          </Button>
         ) : null}
       </div>
-    </Card>
+
+      <PhoneSheet
+        open={Boolean(editingItem)}
+        onClose={closeEditor}
+        title="Edit item"
+        className="receipt-item-sheet"
+      >
+        {editingItem ? (
+          <form
+            onSubmit={(event) => void handleSaveEdit(event, editingItem.id)}
+            className="grid gap-5"
+          >
+            <div className="flex items-center justify-between gap-3 rounded-card bg-line/40 p-4 font-semibold">
+              <span className="min-w-0 wrap-anywhere">
+                {editingItem.rawName || editingItem.name}
+              </span>
+              <span>{money(editingItem.lineTotal)}</span>
+            </div>
+            {deletingId === editingItem.id ? (
+              <>
+                <p role="status">Item marked for deletion. Undo to keep it.</p>
+                {deleteError ? (
+                  <p role="alert" className="text-small text-error">
+                    {deleteError}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    variant="secondary"
+                    data-dialog-focus
+                    autoFocus
+                    disabled={deleteLineItem.isPending}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeletingId(null);
+                    }}
+                  >
+                    Undo
+                  </Button>
+                  <Button
+                    variant="danger"
+                    loading={deleteLineItem.isPending}
+                    onClick={() => void handleDelete(editingItem)}
+                  >
+                    Delete permanently
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <LineItemEditorFields
+                  values={editValues}
+                  currency={receipt.currency}
+                  fieldErrors={editError?.fieldErrors ?? {}}
+                  onChange={(change) =>
+                    setEditDraft((previous) => ({ ...previous, ...change }))
+                  }
+                />
+                {editingItem.product ? (
+                  <p className="text-small text-quiet">
+                    Product: {editingItem.product.canonicalName}
+                  </p>
+                ) : null}
+                {editError ? (
+                  <p role="alert" className="text-small text-error">
+                    {editError.message}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    variant="ghost"
+                    className="px-0! text-error!"
+                    disabled={updateLineItem.isPending}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeletingId(editingItem.id);
+                    }}
+                  >
+                    Delete item
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={updateLineItem.isPending}
+                    onClick={closeEditor}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+                <Button
+                  type="submit"
+                  loading={updateLineItem.isPending}
+                  className="mt-7 min-h-15 w-full"
+                >
+                  Save
+                </Button>
+              </>
+            )}
+          </form>
+        ) : null}
+      </PhoneSheet>
+
+      {adding ? (
+        <form
+          onSubmit={(event) => void handleAddSubmit(event)}
+          className="flex flex-col gap-4 rounded-control border border-border bg-surface-subtle p-4"
+        >
+          <h3 className="text-small font-semibold text-ink">New line item</h3>
+          <LineItemEditorFields
+            values={addValues}
+            currency={receipt.currency}
+            fieldErrors={addError?.fieldErrors ?? {}}
+            onChange={(change) =>
+              setAddValues((previous) => ({ ...previous, ...change }))
+            }
+          />
+          {addError ? (
+            <p role="alert" className="text-small text-danger">
+              {addError.message}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" loading={createLineItem.isPending}>
+              Add line
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setAdding(false);
+                setAddError(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </section>
   );
 }

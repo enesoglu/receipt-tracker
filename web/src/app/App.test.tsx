@@ -138,7 +138,7 @@ describe('App routing and authentication gate', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { name: 'Sign in to your account' }),
+        screen.getByRole('heading', { name: 'receipt' }),
       ).toBeInTheDocument(),
     );
     expect(
@@ -165,7 +165,7 @@ describe('App routing and authentication gate', () => {
 
   it.each([
     ['/receipts', 'Receipts'],
-    ['/upload', 'Upload receipts'],
+    ['/upload', 'Add receipts'],
     ['/review', 'Review queue'],
     ['/products', 'Products'],
     ['/spending', 'Spending'],

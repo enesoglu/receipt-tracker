@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -68,6 +69,31 @@ describe('ProcessingIndicator', () => {
     expect(
       screen.queryByRole('link', { name: /Processing/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it('refreshes the lists and totals each time a receipt settles', async () => {
+    vi.useFakeTimers();
+    let waiting = 2;
+    vi.spyOn(api, 'GET').mockImplementation(
+      () => Promise.resolve(pipelineResult(waiting)) as never,
+    );
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderIndicator();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(invalidate).not.toHaveBeenCalled();
+
+    waiting = 1;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
+      ['receipts'],
+      ['reports'],
+      ['review-flags'],
+    ]);
+
+    // One more receipt waiting is no news for the lists.
+    waiting = 2;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(invalidate).toHaveBeenCalledTimes(3);
   });
 
   it('polls every 2 seconds while receipts are unsettled and stops at zero', async () => {

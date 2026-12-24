@@ -86,21 +86,20 @@ describe('CategoriesPage', () => {
   it('creates categories, validates blank names, and surfaces 409 duplicate conflicts', async () => {
     renderCategoriesPage();
 
-    expect(
-      await screen.findByRole('cell', { name: 'Dairy' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('cell', { name: '9 products' }),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Category name')).toHaveAccessibleDescription(
+      'Category names are unique (case-insensitive) and up to 100 characters.',
+    );
+    expect(await screen.findByText('Dairy')).toBeInTheDocument();
+    expect(screen.getByText('9 products')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(
       await screen.findByText('Category name is required.'),
     ).toBeInTheDocument();
 
     const nameInput = screen.getByLabelText('Category name');
     fireEvent.change(nameInput, { target: { value: 'dairy' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Could not create category' }),
@@ -110,60 +109,55 @@ describe('CategoriesPage', () => {
     ).toBeInTheDocument();
 
     fireEvent.change(nameInput, { target: { value: 'Beverages' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(
       await screen.findByText('Category "Beverages" created.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('cell', { name: 'Beverages' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('cell', { name: '0 products' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Beverages')).toBeInTheDocument();
+    expect(screen.getByText('0 products')).toBeInTheDocument();
   });
 
-  it('renames categories and surfaces 409 conflicts inside the rename dialog', async () => {
+  it('renames categories inline and surfaces 409 conflicts next to the name', async () => {
     renderCategoriesPage();
 
-    expect(
-      await screen.findByRole('cell', { name: 'Bakery' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Bakery')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename Bakery' }));
 
-    const dialog = await screen.findByRole('dialog');
-    const renameInput = within(dialog).getByLabelText('New name');
+    const form = await screen.findByRole('form', { name: 'Rename Bakery' });
+    const renameInput = within(form).getByLabelText('New name');
+    expect(renameInput).toHaveFocus();
+    const newCategory = screen.getByLabelText('Category name');
+    newCategory.focus();
+    fireEvent.change(newCategory, { target: { value: 'Produce' } });
+    expect(newCategory).toHaveFocus();
     fireEvent.change(renameInput, { target: { value: 'DAIRY' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
     expect(
-      await within(dialog).findByRole('heading', {
+      await within(form).findByRole('heading', {
         name: 'Could not rename category',
       }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText('a category with this name already exists'),
+      within(form).getByText('a category with this name already exists'),
     ).toBeInTheDocument();
 
     fireEvent.change(renameInput, { target: { value: 'Bread & Bakery' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
     expect(
       await screen.findByText('Category renamed to "Bread & Bakery".'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('cell', { name: 'Bread & Bakery' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('cell', { name: 'Bakery' }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText('Bread & Bakery')).toBeInTheDocument();
+    expect(screen.queryByText('Bakery')).not.toBeInTheDocument();
   });
 
   it('shows an explicit in-use warning when deleting a category with products and deletes cleanly', async () => {
     renderCategoriesPage();
 
-    expect(
-      await screen.findByRole('cell', { name: 'Dairy' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Dairy')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Dairy' }));
 
@@ -182,18 +176,14 @@ describe('CategoriesPage', () => {
       await screen.findByText('Category "Dairy" deleted.'),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(
-        screen.queryByRole('cell', { name: 'Dairy' }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Dairy')).not.toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByLabelText('Category name'), {
       target: { value: 'Snacks' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Create category' }));
-    expect(
-      await screen.findByRole('cell', { name: 'Snacks' }),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Snacks')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Snacks' }));
     const unusedDialog = await screen.findByRole('dialog');

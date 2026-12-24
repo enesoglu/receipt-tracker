@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -10,6 +11,17 @@ import { ReceiptDetailContent } from './ReceiptDetailContent';
 export function ReceiptDetailPage() {
   const { receiptId } = useParams();
   const receiptQuery = useReceipt(receiptId);
+  const [params, setParams] = useSearchParams();
+  const opensDetails = params.get('edit') === 'details';
+  const [editingReceipt, setEditingReceipt] = useState<string | null>(
+    opensDetails && receiptId ? receiptId : null,
+  );
+  const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
+
+  // The address asks once; a reload or going back shows the receipt itself.
+  useEffect(() => {
+    if (opensDetails) setParams({}, { replace: true });
+  }, [opensDetails, setParams]);
 
   if (!receiptId) {
     return (
@@ -48,7 +60,7 @@ export function ReceiptDetailPage() {
         action={
           <Link
             to="/receipts"
-            className="text-small font-medium text-accent underline underline-offset-2"
+            className="inline-flex min-h-11 items-center text-small font-medium text-accent underline underline-offset-2"
           >
             Back to receipts
           </Link>
@@ -59,10 +71,19 @@ export function ReceiptDetailPage() {
 
   return (
     <ReceiptDetailContent
-      // Remount when extraction or an edit changes the receipt, so the form
-      // cannot save values from before that change over the newer ones.
-      key={`${receiptQuery.data.id}:${receiptQuery.data.updatedAt}`}
+      key={receiptQuery.data.id}
       receipt={receiptQuery.data}
+      editing={editingReceipt === receiptId}
+      saved={savedReceipt === receiptId}
+      onEdit={() => {
+        setSavedReceipt(null);
+        setEditingReceipt(receiptId);
+      }}
+      onCancel={() => setEditingReceipt(null)}
+      onSave={() => {
+        setSavedReceipt(receiptId);
+        setEditingReceipt(null);
+      }}
       isRefreshing={receiptQuery.isFetching}
       onRefresh={() => {
         void receiptQuery.refetch();

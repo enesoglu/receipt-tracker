@@ -95,6 +95,9 @@ describe('StoresPage', () => {
       await screen.findByRole('cell', { name: 'Example Market' }),
     ).toBeInTheDocument();
     expect(
+      screen.getByText('Each chain has one store. Branches stay on receipts.'),
+    ).toBeVisible();
+    expect(
       screen.getByRole('cell', { name: '14 receipts' }),
     ).toBeInTheDocument();
     expect(
@@ -110,9 +113,15 @@ describe('StoresPage', () => {
     expect(screen.getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
 
     // Stores that still own receipts cannot be deleted.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Example Market' }),
+    );
     expect(
       screen.getByRole('button', { name: 'Delete Example Market' }),
     ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Corner Shop' }),
+    );
     expect(
       screen.getByRole('button', { name: 'Delete Corner Shop' }),
     ).toBeDisabled();
@@ -125,6 +134,7 @@ describe('StoresPage', () => {
       await screen.findByRole('cell', { name: 'Corner Shop' }),
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Add store' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create store' }));
     expect(
       await screen.findByText('Store name is required.'),
@@ -148,11 +158,14 @@ describe('StoresPage', () => {
       await screen.findByText('Store "Migros Jet" created.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('cell', { name: 'Migros Jet' }),
+      screen.getByRole('cell', { name: /Migros Jet/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('cell', { name: '0 receipts' }),
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Migros Jet' }),
+    );
     expect(
       screen.getByRole('button', { name: 'Delete Migros Jet' }),
     ).toBeEnabled();
@@ -187,6 +200,9 @@ describe('StoresPage', () => {
       await screen.findByRole('cell', { name: 'Corner Shop' }),
     ).toBeInTheDocument();
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Corner Shop' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Rename Corner Shop' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -231,10 +247,14 @@ describe('StoresPage', () => {
     ).toBeInTheDocument();
 
     fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Example Market' }),
+    );
+    fireEvent.click(
       screen.getByRole('button', { name: 'Merge into Example Market' }),
     );
 
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Example Market stays.')).toBeVisible();
     expect(
       within(dialog).getByText(
         /Select the duplicate store to merge into Example Market/,
@@ -248,10 +268,18 @@ describe('StoresPage', () => {
     ).toBeDisabled();
 
     const sourceSelect = within(dialog).getByLabelText('Store to merge');
+    expect(
+      await within(sourceSelect).findByRole('option', {
+        name: 'Corner Shop (3 receipts)',
+      }),
+    ).toBeInTheDocument();
     fireEvent.change(sourceSelect, {
       // The list is ordered by name, so Corner Shop is the first item.
       target: { value: mockStorePage.items[0].id },
     });
+    expect(
+      within(dialog).getByText('Corner Shop will be deleted.'),
+    ).toBeVisible();
 
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Confirm merge' }),
@@ -267,9 +295,69 @@ describe('StoresPage', () => {
     expect(
       screen.getByRole('cell', { name: '17 receipts' }),
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Example Market' }),
+    );
     expect(
       screen.getByRole('button', { name: 'Delete Example Market' }),
     ).toBeDisabled();
+  });
+
+  it('can merge a store from a later page without changing the table page', async () => {
+    const [source, target] = mockStorePage.items;
+    const merges: { target: string; body: unknown }[] = [];
+    server.use(
+      http.get('/api/v1/stores', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return HttpResponse.json(
+          cursor === 'next-store'
+            ? { items: [source], nextCursor: null }
+            : { items: [target], nextCursor: 'next-store' },
+        );
+      }),
+      http.post(
+        '/api/v1/stores/:storeId/merge',
+        async ({ request, params }) => {
+          merges.push({
+            target: String(params.storeId),
+            body: await request.json(),
+          });
+          return HttpResponse.json(target);
+        },
+      ),
+    );
+
+    renderStoresPage();
+    fireEvent.click(
+      await screen.findByRole('button', { name: `Actions for ${target.name}` }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: `Merge into ${target.name}` }),
+    );
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(
+      await dialog.findByRole('option', {
+        name: `${source.name} (3 receipts)`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      dialog.queryByRole('option', { name: new RegExp(target.name) }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('cell', { name: source.name }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText('Store to merge'), {
+      target: { value: source.id },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm merge' }));
+
+    expect(
+      await screen.findByText(`Merged ${source.name} into ${target.name}.`),
+    ).toHaveAttribute('role', 'status');
+    expect(merges).toEqual([
+      { target: target.id, body: { sourceId: source.id } },
+    ]);
   });
 
   it('deletes only unused stores through the confirm dialog', async () => {
@@ -280,19 +368,26 @@ describe('StoresPage', () => {
     ).toBeInTheDocument();
 
     // A store with receipts keeps its delete action disabled.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Example Market' }),
+    );
     expect(
       screen.getByRole('button', { name: 'Delete Example Market' }),
     ).toBeDisabled();
 
     // A fresh store starts without receipts and can be removed.
+    fireEvent.click(screen.getByRole('button', { name: 'Add store' }));
     fireEvent.change(screen.getByLabelText('Store name'), {
       target: { value: 'Migros Jet' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create store' }));
     expect(
-      await screen.findByRole('cell', { name: 'Migros Jet' }),
+      await screen.findByRole('cell', { name: /Migros Jet/ }),
     ).toBeInTheDocument();
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Actions for Migros Jet' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Delete Migros Jet' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -310,7 +405,7 @@ describe('StoresPage', () => {
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(
-        screen.queryByRole('cell', { name: 'Migros Jet' }),
+        screen.queryByRole('cell', { name: /Migros Jet/ }),
       ).not.toBeInTheDocument();
     });
   });
@@ -323,12 +418,20 @@ describe('StoresPage', () => {
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Example Market' }),
+      screen.getByRole('button', { name: 'Actions for Example Market' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Names and branches for Example Market',
+      }),
     );
 
     const namesSection = await screen.findByRole('region', {
       name: 'Names seen',
     });
+    expect(namesSection.closest('tr')?.previousElementSibling).toBe(
+      screen.getByRole('cell', { name: 'Example Market' }).closest('tr'),
+    );
     expect(
       within(namesSection).getByText('Example Market'),
     ).toBeInTheDocument();
@@ -347,7 +450,12 @@ describe('StoresPage', () => {
 
     // A store without history shows both empty states.
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Corner Shop' }),
+      screen.getByRole('button', { name: 'Actions for Corner Shop' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Names and branches for Corner Shop',
+      }),
     );
 
     const cornerNames = await screen.findByRole('region', {
@@ -365,7 +473,12 @@ describe('StoresPage', () => {
 
     // The same control collapses the row again.
     fireEvent.click(
-      screen.getByRole('button', { name: 'Details for Corner Shop' }),
+      screen.getByRole('button', { name: 'Actions for Corner Shop' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Hide names and branches for Corner Shop',
+      }),
     );
     await waitFor(() => {
       expect(

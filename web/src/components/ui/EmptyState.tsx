@@ -17,10 +17,12 @@ export function EmptyState({
   return (
     <div
       role="status"
-      className={`flex flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface px-6 py-10 text-center ${className}`.trim()}
+      className={`flex flex-col items-start gap-4 py-10 ${className}`.trim()}
     >
       <div className="flex max-w-content flex-col gap-1">
-        <h2 className="text-heading font-semibold text-ink">{title}</h2>
+        <h2 className="text-title font-extrabold tracking-headline text-ink">
+          {title}
+        </h2>
         {description ? (
           <p className="text-small text-muted">{description}</p>
         ) : null}

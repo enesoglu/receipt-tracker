@@ -154,7 +154,7 @@ describe('SpendingPage', () => {
           from: url.searchParams.get('from') ?? '2025-12',
           to: url.searchParams.get('to') ?? '2026-11',
           months: [],
-          excludedReceipts: 0,
+          excludedReceipts: 2,
         });
       }),
     );
@@ -176,6 +176,11 @@ describe('SpendingPage', () => {
     expect(
       screen.getByRole('link', { name: 'Upload receipts' }),
     ).toHaveAttribute('href', '/upload');
+    expect(
+      screen.getByText(
+        '2 receipts without a date or total are not counted in any month.',
+      ),
+    ).toHaveAttribute('role', 'status');
   });
 
   it('charts monthly totals per currency, drills into month breakdown by category and store, and links to receipts', async () => {
@@ -213,14 +218,42 @@ describe('SpendingPage', () => {
       }),
     );
 
-    const { container } = renderSpendingPage();
+    renderSpendingPage();
 
     // Excluded receipts notice and both currency sections render.
     expect(
-      await screen.findByText(/1 receipt is excluded from these totals/),
+      await screen.findByText(
+        /1 receipt without a date or total is not counted/,
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText('TRY monthly spending')).toBeInTheDocument();
-    expect(screen.getByText('EUR monthly spending')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'TRY monthly spending' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'EUR monthly spending' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('15 receipts across 3 months')).toBeVisible();
+    expect(screen.getByText('1 receipt across 3 months')).toBeVisible();
+    const showReceipts = screen.getByRole('link', { name: 'Show receipts' });
+    expect(showReceipts.closest('details')).toBeNull();
+    expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-11');
+    const chartPeriod = screen.getByRole('group', { name: 'Chart period' });
+    expect(chartPeriod.closest('details')).toBeNull();
+    const year = within(chartPeriod).getByRole('button', { name: 'Year' });
+    fireEvent.click(year);
+    expect(year).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(
+      within(chartPeriod).getByRole('button', { name: '6 months' }),
+    );
+
+    fireEvent.click(screen.getByText('Monthly totals and receipt counts'));
+    const monthlyTable = screen.getByRole('table', {
+      name: 'TRY monthly totals',
+    });
+    const november = within(monthlyTable).getByRole('row', {
+      name: /Nov 2026/,
+    });
+    expect(within(november).getByRole('cell', { name: '9' })).toBeVisible();
 
     const expectedDefault = getDefaultMonthRange();
     expect(requestedSpendingQueries[0]).toEqual({
@@ -230,21 +263,21 @@ describe('SpendingPage', () => {
 
     // Breakdown defaults to Nov 2026 grouped by category.
     expect(
-      await screen.findByText('Breakdown for Nov 2026'),
+      await screen.findByRole('region', { name: 'Breakdown for Nov 2026' }),
     ).toBeInTheDocument();
     expect(await screen.findByText('65.3%')).toBeInTheDocument();
-    expect(screen.getAllByText('Uncategorised').length).toBeGreaterThanOrEqual(
-      1,
-    );
+    expect(screen.getAllByText('No category').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Unallocated').length).toBeGreaterThanOrEqual(1);
 
     const categoryReceiptLinks = screen.getAllByRole('link', {
-      name: 'View receipts',
+      name: /^View receipts:/,
     });
     expect(categoryReceiptLinks[0]).toHaveAttribute(
       'href',
       '/receipts?month=2026-11&categoryId=0193a1b2-0000-7000-8000-000000000020',
     );
+    expect(within(categoryReceiptLinks[0]).getByText(/items?$/)).toBeVisible();
+    expect(within(categoryReceiptLinks[0]).getByText('65.3%')).toBeVisible();
     expect(categoryReceiptLinks[1]).toHaveAttribute(
       'href',
       '/receipts?month=2026-11&group=uncategorised',
@@ -254,15 +287,14 @@ describe('SpendingPage', () => {
       '/receipts?month=2026-11&group=unallocated',
     );
 
-    // Recharts bars render cleanly with token fill and zero hex colours.
-    await waitFor(() => {
-      const bars = container.querySelectorAll('.recharts-bar-rectangle path');
-      expect(bars.length).toBeGreaterThanOrEqual(2);
-      for (const bar of bars) {
-        expect(bar.getAttribute('fill')).toBe('var(--color-accent)');
-        expect(bar.getAttribute('d')).toBeTruthy();
-      }
-    });
+    // Chart bars are accessible month selectors and mark the active month in both currencies.
+    for (const button of screen.getAllByRole('button', {
+      name: /^Nov 2026:/,
+    })) {
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
+    const september = screen.getByRole('button', { name: 'Sep 2026: ₺980.50' });
+    expect(september).toHaveTextContent('₺981');
 
     // Switching breakdown tab to "By store" adds storeId to receipt links.
     fireEvent.click(screen.getByRole('tab', { name: 'By store' }));
@@ -270,10 +302,10 @@ describe('SpendingPage', () => {
 
     const storeSection = screen.getByLabelText('TRY store breakdown');
     expect(
-      within(storeSection).getByRole('cell', { name: 'Example Market' }),
+      within(storeSection).getByText('Example Market'),
     ).toBeInTheDocument();
     const storeLinks = within(storeSection).getAllByRole('link', {
-      name: 'View receipts',
+      name: /^View receipts:/,
     });
     expect(storeLinks[0]).toHaveAttribute(
       'href',
@@ -288,15 +320,16 @@ describe('SpendingPage', () => {
       '/receipts?month=2026-11&group=unallocated',
     );
 
-    // Clicking Sep 2026 in the monthly table drills into Sep 2026 store breakdown.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Sep 2026' })[0]);
+    // Selecting the September bar drills into that month's store breakdown.
+    fireEvent.click(september);
+    expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-09');
     expect(
-      await screen.findByText('Breakdown for Sep 2026'),
+      await screen.findByRole('region', { name: 'Breakdown for Sep 2026' }),
     ).toBeInTheDocument();
     expect(await screen.findByText('63.2%')).toBeInTheDocument();
 
     // Clicking empty Oct 2026 displays breakdown empty state with link to receipts.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Oct 2026' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Oct 2026: ₺0.00' }));
     expect(
       await screen.findByText('No recorded spending in Oct 2026'),
     ).toBeInTheDocument();
@@ -370,6 +403,7 @@ describe('SpendingPage', () => {
     expect(await screen.findByText('100.0%')).toBeInTheDocument();
 
     // Setting From month after To month blocks invalid query and shows inline alert.
+    fireEvent.click(screen.getByText('Date range'));
     fireEvent.change(screen.getByLabelText('From month'), {
       target: { value: '2026-12' },
     });

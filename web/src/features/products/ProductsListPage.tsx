@@ -3,9 +3,7 @@ import { Link } from 'react-router';
 import { useCategories } from '../../api/categories';
 import { getErrorMessage } from '../../api/errors';
 import { useProducts, type ProductSummary } from '../../api/products';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { DateText } from '../../components/ui/DateText';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -15,7 +13,7 @@ import { Money } from '../../components/ui/Money';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
-import { Table, type TableColumn } from '../../components/ui/Table';
+import './products-list.css';
 
 interface PaginationState {
   filterKey: string;
@@ -32,70 +30,7 @@ function formatPackageSize(
   return sizeValue ? formatQuantity(sizeValue) : sizeUnit;
 }
 
-const columns: readonly TableColumn<ProductSummary>[] = [
-  {
-    key: 'product',
-    header: 'Product',
-    cell: (row) => {
-      const sizeText = formatPackageSize(row.sizeValue, row.sizeUnit);
-      return (
-        <div className="flex flex-col gap-0.5">
-          <Link
-            to={`/products/${row.id}`}
-            className="font-medium text-ink hover:text-accent hover:underline"
-          >
-            {row.canonicalName}
-          </Link>
-          {sizeText ? (
-            <span className="text-caption text-muted">{sizeText}</span>
-          ) : null}
-        </div>
-      );
-    },
-  },
-  {
-    key: 'category',
-    header: 'Category',
-    cell: (row) =>
-      row.category ? (
-        <Badge variant="neutral">{row.category.name}</Badge>
-      ) : (
-        <span className="text-muted">Uncategorised</span>
-      ),
-  },
-  {
-    key: 'purchases',
-    header: 'Purchases',
-    align: 'right',
-    cell: (row) => (
-      <span className="font-mono tabular-nums text-ink">
-        {row.purchaseCount}
-      </span>
-    ),
-  },
-  {
-    key: 'lastPurchase',
-    header: 'Last purchase',
-    cell: (row) => {
-      if (!row.lastPurchase) {
-        return <span className="text-muted">—</span>;
-      }
-      return (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <Money
-            value={row.lastPurchase.unitPrice}
-            currency={row.lastPurchase.currency}
-            className="font-medium text-ink"
-          />
-          <span className="text-caption text-muted">
-            {row.lastPurchase.store ? `${row.lastPurchase.store.name} · ` : ''}
-            <DateText value={row.lastPurchase.purchasedOn} />
-          </span>
-        </div>
-      );
-    },
-  },
-];
+const productColumns = 'product-columns grid grid-cols-2 items-center gap-x-4';
 
 /** Filterable, cursor-paginated catalog of canonical products. */
 export function ProductsListPage() {
@@ -148,25 +83,25 @@ export function ProductsListPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Catalog"
-        title="Products"
-        description="Browse canonical products, filter by category or alias, and inspect price history across stores."
-      />
+    <div className="flex flex-col gap-6 lg:pt-4">
+      <PageHeader display title="Products" />
 
-      <Card>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap lg:mt-4">
+        <div className="sm:w-70 lg:w-110">
           <Input
             label="Search"
+            hideLabel
             placeholder="Product name or alias"
             value={searchText}
             onChange={(event) => {
               setSearchText(event.target.value);
             }}
           />
+        </div>
+        <div className="sm:w-60 lg:w-65">
           <Select
             label="Category"
+            hideLabel
             value={categoryId}
             placeholder="All categories"
             options={categoryOptions}
@@ -174,22 +109,20 @@ export function ProductsListPage() {
               setCategoryId(event.target.value);
             }}
           />
-          {hasActiveFilters ? (
-            <div className="flex items-end">
-              <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-                Clear filters
-              </Button>
-            </div>
-          ) : null}
         </div>
-      </Card>
+        {hasActiveFilters ? (
+          <div className="flex items-end">
+            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
+              Clear filters
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       {productsQuery.isPending && items.length === 0 ? (
-        <Card>
-          <div className="flex justify-center py-8">
-            <Spinner showLabel label="Loading products…" />
-          </div>
-        </Card>
+        <div className="flex justify-center py-8">
+          <Spinner showLabel label="Loading products…" />
+        </div>
       ) : productsQuery.isError && items.length === 0 ? (
         <ErrorState
           title="Could not load products"
@@ -216,7 +149,7 @@ export function ProductsListPage() {
             action={
               <Link
                 to="/upload"
-                className="inline-flex items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
+                className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
               >
                 Upload receipts
               </Link>
@@ -225,12 +158,87 @@ export function ProductsListPage() {
         )
       ) : (
         <div className="flex flex-col gap-4">
-          <Table
-            caption="Canonical products"
-            columns={columns}
-            rows={items}
-            rowKey={(row) => row.id}
-          />
+          <div>
+            <div
+              aria-hidden="true"
+              className={`${productColumns} hidden pb-3 text-small text-quiet lg:grid`}
+            >
+              <span>Product</span>
+              <span>Category</span>
+              <span>Bought</span>
+              <span>Last price</span>
+            </div>
+            <ul
+              aria-label="Products"
+              className="divide-y divide-line border-y border-line"
+            >
+              {items.map((row) => {
+                const size = formatPackageSize(row.sizeValue, row.sizeUnit);
+                const title =
+                  size &&
+                  !row.canonicalName.toLowerCase().includes(size.toLowerCase())
+                    ? `${row.canonicalName}, ${size}`
+                    : row.canonicalName;
+                return (
+                  <li key={row.id}>
+                    <Link
+                      aria-labelledby={`product-${row.id}`}
+                      to={`/products/${row.id}`}
+                      className={`${productColumns} group min-h-20 gap-y-1 py-3`}
+                    >
+                      <span
+                        id={`product-${row.id}`}
+                        className="break-words text-nav font-bold group-hover:underline"
+                      >
+                        {title}
+                      </span>
+                      <span
+                        className={`row-start-2 break-words lg:row-start-auto ${row.category ? '' : 'text-quiet'}`}
+                      >
+                        {row.category?.name ?? 'No category'}
+                      </span>
+                      <span className="text-small text-quiet lg:text-body lg:text-ink">
+                        {row.purchaseCount}{' '}
+                        {row.purchaseCount === 1 ? 'time' : 'times'}
+                      </span>
+                      <span className="col-start-2 row-start-1 flex min-w-0 flex-col text-right lg:col-start-auto lg:row-start-auto lg:flex-row lg:items-center lg:justify-between lg:text-left">
+                        <span className="min-w-0">
+                          {row.lastPurchase ? (
+                            <>
+                              <Money
+                                narrow
+                                value={row.lastPurchase.unitPrice}
+                                currency={row.lastPurchase.currency}
+                                className="text-nav font-bold"
+                              />
+                              <span className="block break-words text-small text-quiet">
+                                {row.lastPurchase.store
+                                  ? `${row.lastPurchase.store.name}, `
+                                  : ''}
+                                <DateText
+                                  value={row.lastPurchase.purchasedOn}
+                                  locale="en-GB"
+                                  format="day"
+                                />
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-quiet">No purchases yet</span>
+                          )}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="hidden px-2 text-heading text-quiet lg:inline"
+                        >
+                          ›
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
           {productsQuery.isError ? (
             <ErrorState
