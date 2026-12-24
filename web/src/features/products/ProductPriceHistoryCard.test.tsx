@@ -1,4 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -123,6 +129,37 @@ afterAll(() => {
 });
 
 describe('ProductPriceHistoryCard', () => {
+  it('filters price history by a store from a later page', async () => {
+    const store = { id: 'later-store', name: 'Later Market', receiptCount: 1 };
+    const storeFilters: (string | null)[] = [];
+    server.use(
+      http.get('/api/v1/stores', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return HttpResponse.json(
+          cursor === 'next-store'
+            ? { items: [store], nextCursor: null }
+            : { items: [], nextCursor: 'next-store' },
+        );
+      }),
+      http.get('/api/v1/products/:productId/price-history', ({ request }) => {
+        storeFilters.push(new URL(request.url).searchParams.get('storeId'));
+        return HttpResponse.json(itemHistory);
+      }),
+    );
+
+    renderPriceHistoryCard();
+    fireEvent.click(
+      screen.getByText('Price history filters and store summaries'),
+    );
+    expect(
+      await screen.findByRole('option', { name: store.name }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Store'), {
+      target: { value: store.id },
+    });
+    await waitFor(() => expect(storeFilters.at(-1)).toBe(store.id));
+  });
+
   it('shows the comparable per-kilogram price of a kg product', async () => {
     server.use(
       http.get('/api/v1/products/:productId/price-history', () =>

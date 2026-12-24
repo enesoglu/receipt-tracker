@@ -181,9 +181,19 @@ describe('ReceiptsListPage', () => {
       '0193a1b2-0000-7000-8000-000000000020',
     );
     expect(recordedQueries[0].get('group')).toBe('discounts');
-    expect(screen.getByText('Breakdown group: Discounts')).toBeInTheDocument();
+    expect(screen.getByText('Breakdown group · Discounts')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove filter' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Remove spending category filter/ }),
+    );
+    await waitFor(() => {
+      const last = recordedQueries.at(-1);
+      expect(last?.has('categoryId')).toBe(false);
+      expect(last?.get('group')).toBe('discounts');
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Remove breakdown group filter/ }),
+    );
     await waitFor(() => {
       const last = recordedQueries[recordedQueries.length - 1];
       expect(last.has('categoryId')).toBe(false);
@@ -360,23 +370,24 @@ describe('ReceiptsListPage', () => {
     const recordedQueries: URLSearchParams[] = [];
 
     server.use(
-      http.get('/api/v1/stores', () =>
-        HttpResponse.json({
+      http.get('/api/v1/stores', ({ request }) => {
+        if (new URL(request.url).searchParams.get('cursor') === 'next-store') {
+          return HttpResponse.json({
+            items: [{ ...receiptB.store, receiptCount: 2 }],
+            nextCursor: null,
+          });
+        }
+        return HttpResponse.json({
           items: [
             {
               id: '0193a1b2-0000-7000-8000-000000000010',
               name: 'Example Market',
               receiptCount: 4,
             },
-            {
-              id: '0193a1b2-0000-7000-8000-000000000011',
-              name: 'Corner Bakery',
-              receiptCount: 2,
-            },
           ],
-          nextCursor: null,
-        }),
-      ),
+          nextCursor: 'next-store',
+        });
+      }),
       http.get('/api/v1/receipts', ({ request }) => {
         const params = new URL(request.url).searchParams;
         recordedQueries.push(params);
@@ -419,6 +430,13 @@ describe('ReceiptsListPage', () => {
     ).toHaveAttribute('href', `/receipts/${receiptA.id}`);
     expect(screen.getByText('2 to check')).toBeInTheDocument();
     expect(screen.getByText('November 12, 2026')).toBeInTheDocument();
+    const monthAndStatus = screen.getByRole('button', {
+      name: 'Month and status',
+    });
+    const receiptLink = screen.getByRole('link', { name: /Weekly groceries/ });
+    expect(monthAndStatus.compareDocumentPosition(receiptLink)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
@@ -434,7 +452,7 @@ describe('ReceiptsListPage', () => {
       screen.queryByRole('button', { name: 'Load more' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.click(monthAndStatus);
     const filters = within(
       screen.getByRole('dialog', { name: 'Filter receipts' }),
     );
@@ -471,6 +489,34 @@ describe('ReceiptsListPage', () => {
     expect(
       await screen.findByRole('link', { name: /Bakery stop/ }),
     ).toBeInTheDocument();
+
+    const active = within(screen.getByRole('list', { name: 'Active filters' }));
+    for (const [name, label] of [
+      ['month', 'October 2026'],
+      ['status', 'Ready'],
+      ['store', 'Corner Bakery'],
+      ['search', 'bakery'],
+    ]) {
+      expect(
+        active.getByRole('button', {
+          name: new RegExp(`^Remove ${name} filter`),
+        }),
+      ).toHaveTextContent(label);
+    }
+    fireEvent.click(
+      active.getByRole('button', { name: /^Remove month filter/ }),
+    );
+    await waitFor(() => {
+      const last = recordedQueries.at(-1);
+      expect(last?.has('month')).toBe(false);
+      expect(last?.get('status')).toBe('ready');
+      expect(last?.get('storeId')).toBe(receiptB.store?.id);
+      expect(last?.get('q')).toBe('bakery');
+    });
+    fireEvent.click(
+      active.getByRole('button', { name: /^Remove search filter/ }),
+    );
+    expect(screen.getByPlaceholderText('Search receipts')).toHaveValue('');
 
     // Clear filters shows initial receipts again
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }));

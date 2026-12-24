@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import {
+  useAllStores,
   useCreateStore,
   useDeleteStore,
   useMergeStore,
@@ -93,15 +94,15 @@ export function StoresPage() {
     stores.find((store) => store.id === expandedStoreId) ?? null;
   const detailQuery = useStore(expandedStore?.id);
 
-  const mergeOptions: readonly SelectOption[] =
-    mergeTarget === null
-      ? []
-      : stores
-          .filter((store) => store.id !== mergeTarget.id)
-          .map((store) => ({
-            value: store.id,
-            label: `${store.name} (${formatReceiptCount(store.receiptCount)})`,
-          }));
+  const mergeStoresQuery = useAllStores(mergeTarget !== null);
+  const mergeStores = (mergeStoresQuery.data ?? []).filter(
+    (store) => store.id !== mergeTarget?.id,
+  );
+  const mergeSource = mergeStores.find((store) => store.id === mergeSourceId);
+  const mergeOptions: readonly SelectOption[] = mergeStores.map((store) => ({
+    value: store.id,
+    label: `${store.name} (${formatReceiptCount(store.receiptCount)})`,
+  }));
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -180,19 +181,16 @@ export function StoresPage() {
   }
 
   async function handleConfirmMerge() {
-    if (!mergeTarget || !mergeSourceId) return;
+    if (!mergeTarget || !mergeSource) return;
     setMergeError(null);
-    const sourceName =
-      stores.find((store) => store.id === mergeSourceId)?.name ??
-      'the source store';
 
     try {
       const merged = await mergeStore.mutateAsync({
         storeId: mergeTarget.id,
-        body: { sourceId: mergeSourceId },
+        body: { sourceId: mergeSource.id },
       });
       setMergeTarget(null);
-      setStatusMessage(`Merged ${sourceName} into ${merged.name}.`);
+      setStatusMessage(`Merged ${mergeSource.name} into ${merged.name}.`);
     } catch (error) {
       setMergeError(getErrorMessage(error));
     }
@@ -656,7 +654,7 @@ export function StoresPage() {
             </Button>
             <Button
               variant="danger"
-              disabled={!mergeSourceId}
+              disabled={!mergeSource}
               loading={mergeStore.isPending}
               onClick={() => {
                 void handleConfirmMerge();
@@ -671,11 +669,21 @@ export function StoresPage() {
           {mergeError ? (
             <ErrorState title="Could not merge stores" message={mergeError} />
           ) : null}
+          {mergeStoresQuery.isError ? (
+            <ErrorState
+              title="Could not load stores to merge"
+              message={getErrorMessage(mergeStoresQuery.error)}
+              onRetry={() => void mergeStoresQuery.refetch()}
+            />
+          ) : null}
 
           <Select
             label="Store to merge"
-            value={mergeSourceId}
-            placeholder="Select a store…"
+            value={mergeSource?.id ?? ''}
+            placeholder={
+              mergeStoresQuery.isPending ? 'Loading stores…' : 'Select a store…'
+            }
+            disabled={!mergeStoresQuery.data || mergeStore.isPending}
             options={mergeOptions}
             onChange={(event) => {
               setMergeSourceId(event.target.value);
