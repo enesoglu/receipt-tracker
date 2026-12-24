@@ -281,7 +281,7 @@ func suggestible(l sqlc.LineItem, status string) bool {
 
 func (s *Service) createProduct(ctx context.Context, q *unit, userID uuid.UUID, name string) (sqlc.Product, error) {
 	p := sqlc.CreateReviewProductParams{UserID: userID, CanonicalName: name, Now: s.now().UTC()}
-	if size := matching.Normalize(name).Size; size != nil && size.Value.Abs().LessThan(decimal.New(1, 9)) {
+	if size := matching.Normalize(name).Size; size != nil && size.Value.Abs().LessThan(decimal.New(1, 9)) && size.Value.Equal(size.Value.Round(3)) {
 		p.SizeValue = decimal.NewNullDecimal(size.Value)
 		p.SizeUnit = &size.Unit
 	}
