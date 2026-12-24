@@ -112,9 +112,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
     (item) => item.id === requestedId,
   );
   const [editingId, setEditingId] = useState(requestedItem?.id ?? null);
-  const [editValues, setEditValues] = useState<LineItemFormValues>(
-    requestedItem ? toFormValues(requestedItem) : EMPTY_FORM,
-  );
+  const [editDraft, setEditDraft] = useState<Partial<LineItemFormValues>>({});
   const [editError, setEditError] = useState<ReturnType<
     typeof formatApiError
   > | null>(null);
@@ -134,6 +132,10 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   }, [requestedId, setParams]);
 
   const editingItem = receipt.lineItems.find((item) => item.id === editingId);
+  const editValues = {
+    ...(editingItem ? toFormValues(editingItem) : EMPTY_FORM),
+    ...editDraft,
+  };
   const money = (value: string | null) =>
     formatMoney(value, receipt.currency, 'en-US', '—', 'narrowSymbol');
 
@@ -143,7 +145,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
     setDeleteError(null);
     setDeletingId(null);
     setEditingId(item.id);
-    setEditValues(toFormValues(item));
+    setEditDraft({});
     setEditError(null);
   }
 
@@ -485,7 +487,9 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                   values={editValues}
                   currency={receipt.currency}
                   fieldErrors={editError?.fieldErrors ?? {}}
-                  onChange={setEditValues}
+                  onChange={(change) =>
+                    setEditDraft((previous) => ({ ...previous, ...change }))
+                  }
                 />
                 {editingItem.product ? (
                   <p className="text-small text-quiet">
@@ -540,7 +544,9 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
             values={addValues}
             currency={receipt.currency}
             fieldErrors={addError?.fieldErrors ?? {}}
-            onChange={setAddValues}
+            onChange={(change) =>
+              setAddValues((previous) => ({ ...previous, ...change }))
+            }
           />
           {addError ? (
             <p role="alert" className="text-small text-danger">
