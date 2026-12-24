@@ -202,6 +202,44 @@ func TestReview_ProductChoicesTeachMatchingAndRejections(t *testing.T) {
 	}
 }
 
+func TestReview_SameProductOverrulesAnEarlierRejection(t *testing.T) {
+	for _, remember := range []bool{true, false} {
+		t.Run(fmt.Sprintf("remember name %v", remember), func(t *testing.T) {
+			s := newReceiptServer(t)
+			_, first, suggestions := prepareMatchFlag(t, s, "uncertain_match")
+			result := cleanReceipt()
+			result.Lines[0].ProductCode = receiptField("1234567")
+			second := receiptFlag(t, s, s.seed(s.alice, result), "uncertain_match")
+			decodeReceipt(t, s.call(s.alice, "POST", "/review-flags/"+first.ID.String()+"/resolve", `{"action":"different_product"}`), 200)
+			// The same name was also rejected before its store was known.
+			if err := s.q.RememberReviewRejection(t.Context(), sqlc.RememberReviewRejectionParams{UserID: s.alice, ProductID: suggestions[0], NormalizedName: "bread", Now: s.now}); err != nil {
+				t.Fatal(err)
+			}
+
+			body := fmt.Sprintf(`{"action":"same_product","productId":%q,"rememberName":%v}`, suggestions[0], remember)
+			decodeReceipt(t, s.call(s.alice, "POST", "/review-flags/"+second.ID.String()+"/resolve", body), 200)
+
+			rejections := func(product uuid.UUID) int {
+				var n int
+				if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM match_rejections WHERE user_id=$1 AND product_id=$2 AND normalized_name='bread'", s.alice, product).Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+			want := 2
+			if remember {
+				want = 0
+			}
+			if got := rejections(suggestions[0]); got != want {
+				t.Errorf("rejections of the chosen product = %d, want %d", got, want)
+			}
+			if got := rejections(suggestions[1]); got != 1 {
+				t.Errorf("rejections of the other product = %d, want 1", got)
+			}
+		})
+	}
+}
+
 func TestReview_RejectsInvalidActionsCorrectionsAndForeignResources(t *testing.T) {
 	s := newReceiptServer(t)
 	result := cleanReceipt()

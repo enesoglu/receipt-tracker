@@ -59,6 +59,23 @@ func (q *Queries) DeleteReceiptFlags(ctx context.Context, arg DeleteReceiptFlags
 	return err
 }
 
+const forgetReviewRejections = `-- name: ForgetReviewRejections :exec
+DELETE FROM match_rejections
+WHERE user_id = $1 AND product_id = $2 AND normalized_name = $3
+`
+
+type ForgetReviewRejectionsParams struct {
+	UserID         uuid.UUID
+	ProductID      uuid.UUID
+	NormalizedName string
+}
+
+// Matching skips a rejected name at every store, so all stores are cleared.
+func (q *Queries) ForgetReviewRejections(ctx context.Context, arg ForgetReviewRejectionsParams) error {
+	_, err := q.db.Exec(ctx, forgetReviewRejections, arg.UserID, arg.ProductID, arg.NormalizedName)
+	return err
+}
+
 const getOwnedReviewFlag = `-- name: GetOwnedReviewFlag :one
 SELECT id, user_id, receipt_id, line_item_id, kind, detail, resolved_at, resolution, created_at FROM review_flags WHERE user_id = $1 AND id = $2
 `
