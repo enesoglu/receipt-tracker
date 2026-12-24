@@ -1,17 +1,14 @@
-export interface NavItem {
-  to: string;
-  label: string;
-  showReviewBadge?: boolean;
-}
-
-/** Primary navigation links displayed in desktop and mobile app shells. */
-export const primaryNavItems: readonly NavItem[] = [
+/** The primary destinations remain visible in the desktop header. */
+export const primaryNavItems = [
   { to: '/receipts', label: 'Receipts' },
-  { to: '/upload', label: 'Upload' },
-  { to: '/review', label: 'Review', showReviewBadge: true },
+  { to: '/review', label: 'Review' },
   { to: '/products', label: 'Products' },
   { to: '/spending', label: 'Spending' },
+] as const;
+
+/** Secondary destinations appear under More on desktop. */
+export const secondaryNavItems = [
   { to: '/stores', label: 'Stores' },
   { to: '/categories', label: 'Categories' },
   { to: '/settings', label: 'Settings' },
-];
+] as const;

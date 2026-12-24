@@ -1,11 +1,10 @@
 import { useSearchParams } from 'react-router';
-import { Card } from '../../components/ui/Card';
 
 export interface SignInPageProps {
   accessClosed?: boolean;
 }
 
-/** Public sign-in screen linking to Google OAuth and displaying closed-access feedback. */
+/** Public sign-in screen with the Google entry point and closed-access feedback. */
 export function SignInPage({ accessClosed }: SignInPageProps) {
   const [searchParams] = useSearchParams();
   const isClosed =
@@ -14,50 +13,34 @@ export function SignInPage({ accessClosed }: SignInPageProps) {
       searchParams.get('access') === 'closed');
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 font-sans text-body text-ink sm:px-6">
-      <div className="w-full max-w-dialog">
-        <Card padding="md">
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <p className="text-caption font-semibold tracking-wider text-accent uppercase">
-                Receipt Tracker
-              </p>
-              <h1 className="text-title font-semibold text-ink">
-                Sign in to your account
-              </h1>
-              <p className="text-small text-muted">
-                Keep your grocery receipts, line items, and spending summaries
-                organized in one place.
-              </p>
-            </div>
-
-            {isClosed ? (
-              <div
-                role="alert"
-                className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-small text-ink"
-              >
-                <p className="font-semibold text-danger">Access is closed</p>
-                <p className="mt-1 text-muted">
-                  This instance is limited to invited accounts. Ask the owner to
-                  add your email before signing in.
-                </p>
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-3 pt-1">
-              <a
-                href="/auth/google/login"
-                className="inline-flex w-full items-center justify-center rounded-control border border-transparent bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Sign in with Google
-              </a>
-              <p className="text-center text-caption text-muted">
-                You will be redirected to Google to sign in with your account.
-              </p>
-            </div>
+    <main className="mx-auto flex min-h-dvh max-w-content flex-col px-5 pb-5">
+      <div className="flex flex-1 flex-col justify-center pt-8 pb-23.5">
+        <span
+          aria-hidden="true"
+          className="receipt-mark ml-0.5 block h-30 w-22.5"
+        />
+        <h1 className="mt-7 text-brand font-extrabold tracking-headline">
+          receipt
+        </h1>
+        <p className="mt-4 max-w-72 text-nav text-quiet">
+          Your spending, read from your receipts.
+        </p>
+        {isClosed ? (
+          <div role="alert" className="mt-6 border-y border-line py-4">
+            <p className="font-bold text-error">Access is closed</p>
+            <p className="mt-1 text-quiet">
+              This instance is limited to invited accounts. Ask the owner to add
+              your email before signing in.
+            </p>
           </div>
-        </Card>
+        ) : null}
       </div>
+      <a
+        href="/auth/google/login"
+        className="motion-press flex min-h-15 shrink-0 items-center justify-center rounded-control bg-accent px-4 text-nav font-bold text-on-accent focus-visible:outline-offset-0 focus-visible:outline-on-accent"
+      >
+        Sign in with Google
+      </a>
     </main>
   );
 }

@@ -343,7 +343,7 @@ describe('MSW API handlers', () => {
     );
   });
 
-  it('renders the shell, review badge, and signs out cleanly against MSW', async () => {
+  it('renders the header review count and signs out from More against MSW', async () => {
     setMockAuthMode('signed_in');
     const client = createAppQueryClient({ staleTime: 0 });
     render(
@@ -357,10 +357,11 @@ describe('MSW API handlers', () => {
         screen.getByRole('heading', { level: 1, name: 'Receipts' }),
       ).toBeInTheDocument(),
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText('Open review items')).toHaveTextContent('3'),
-    );
+    expect(
+      await screen.findByRole('link', { name: 'Review 3' }),
+    ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByText('More'));
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
     await waitFor(() =>
       expect(
@@ -368,11 +369,12 @@ describe('MSW API handlers', () => {
       ).toBeInTheDocument(),
     );
 
+    fireEvent.click(screen.getByText('More'));
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { name: 'Sign in to your account' }),
+        screen.getByRole('heading', { name: 'receipt' }),
       ).toBeInTheDocument(),
     );
   });

@@ -39,11 +39,11 @@ export function Table<T>({
 
   return (
     <div
-      className={`w-full overflow-x-auto rounded-card border border-border bg-surface ${className}`.trim()}
+      className={`w-full overflow-x-auto border-y border-line ${className}`.trim()}
     >
       <table className="w-full border-collapse text-left text-small">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
-        <thead className="border-b border-border bg-surface-subtle">
+        <thead className="border-b border-line">
           <tr>
             {columns.map((column) => (
               <th
