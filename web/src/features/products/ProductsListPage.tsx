@@ -91,7 +91,7 @@ export function ProductsListPage() {
           <Input
             label="Search"
             hideLabel
-            placeholder="Search products"
+            placeholder="Product name or alias"
             value={searchText}
             onChange={(event) => {
               setSearchText(event.target.value);

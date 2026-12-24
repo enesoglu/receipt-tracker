@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { formatQuantity } from '../../components/ui/format';
+import { formatDateValue, formatQuantity } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
 import { Select } from '../../components/ui/Select';
@@ -188,6 +188,17 @@ export function ProductPriceHistoryCard({
   const currencyGroups = historyQuery.data
     ? groupPriceHistoryByCurrency(historyQuery.data)
     : [];
+  const storeGroups = currencyGroups.filter((group) => group.stores.length > 0);
+  const dateFilterLabel = [
+    from && `From ${formatDateValue(from)}`,
+    to && `Through ${formatDateValue(to)}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const storeFilterLabel = storeId
+    ? (storeOptions.find((option) => option.value === storeId)?.label ??
+      'Selected store')
+    : 'All stores';
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -202,6 +213,65 @@ export function ProductPriceHistoryCard({
       ))}
       <div className="grid min-w-0 gap-8 lg:grid-cols-5 lg:gap-16">
         <div className="min-w-0 lg:col-span-3">
+          <details className="mb-4 border-y border-line">
+            <summary className="min-h-11 cursor-pointer py-3 text-small">
+              <span className="font-semibold">Date and store filters</span>
+              <span className="ml-2 break-words text-quiet">
+                {dateFilterLabel || 'All dates'} · {storeFilterLabel}
+                {compareStores ? ' · Comparing stores' : ''}
+              </span>
+            </summary>
+            <label className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={compareStores}
+                onChange={(event) => setCompareStores(event.target.checked)}
+              />
+              Compare stores on the chart
+            </label>
+            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="From"
+                type="date"
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+              <Input
+                label="To"
+                type="date"
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              />
+              <Select
+                label="Store"
+                value={storeId}
+                placeholder={
+                  storesQuery.isPending ? 'Loading stores…' : 'All stores'
+                }
+                disabled={!storesQuery.data}
+                options={storeOptions}
+                onChange={(event) => setStoreId(event.target.value)}
+              />
+              {hasFilters ? (
+                <div className="flex items-end">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            {storesQuery.isError ? (
+              <ErrorState
+                title="Could not load stores"
+                message={getErrorMessage(storesQuery.error)}
+                onRetry={() => void storesQuery.refetch()}
+              />
+            ) : null}
+          </details>
           <h2 className="sr-only mb-2 text-heading font-bold sm:not-sr-only">
             Purchases
           </h2>
@@ -264,69 +334,12 @@ export function ProductPriceHistoryCard({
               </section>
             ))
           )}
-          <details>
-            <summary className="min-h-11 cursor-pointer py-3 text-small text-quiet">
-              Price history filters and store summaries
-            </summary>
-            <label className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox"
-                checked={compareStores}
-                onChange={(event) => setCompareStores(event.target.checked)}
-              />
-              Compare stores on the chart
-            </label>
-            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
-                label="From"
-                type="date"
-                value={from}
-                onChange={(event) => {
-                  setFrom(event.target.value);
-                }}
-              />
-              <Input
-                label="To"
-                type="date"
-                value={to}
-                onChange={(event) => {
-                  setTo(event.target.value);
-                }}
-              />
-              <Select
-                label="Store"
-                value={storeId}
-                placeholder={
-                  storesQuery.isPending ? 'Loading stores…' : 'All stores'
-                }
-                disabled={!storesQuery.data}
-                options={storeOptions}
-                onChange={(event) => {
-                  setStoreId(event.target.value);
-                }}
-              />
-              {hasFilters ? (
-                <div className="flex items-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearFilters}
-                  >
-                    Clear filters
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            {storesQuery.isError ? (
-              <ErrorState
-                title="Could not load stores"
-                message={getErrorMessage(storesQuery.error)}
-                onRetry={() => void storesQuery.refetch()}
-              />
-            ) : null}
-            {currencyGroups
-              .filter((group) => group.stores.length > 0)
-              .map((group) => (
+          {storeGroups.length > 0 ? (
+            <details className="border-b border-line">
+              <summary className="min-h-11 cursor-pointer py-3 text-small font-semibold">
+                Min, max and latest prices by store
+              </summary>
+              {storeGroups.map((group) => (
                 <Table
                   key={group.currency}
                   className="product-reference-table"
@@ -338,7 +351,8 @@ export function ProductPriceHistoryCard({
                   }
                 />
               ))}
-          </details>
+            </details>
+          ) : null}
         </div>
         <div className="min-w-0 lg:col-span-2">{printedAs}</div>
       </div>
