@@ -3,11 +3,11 @@ import {
   useEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { scanFileName } from '../../api/upload-queue';
 import { Button } from '../../components/ui/Button';
+import { Dialog } from '../../components/ui/Dialog';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Spinner } from '../../components/ui/Spinner';
 import { browserScanAnalyzer, type ScanAnalyzer } from './analyze';
@@ -349,30 +349,8 @@ export function ScannerOverlay({
     }
   }, [photo, warned, working, onEnqueueScan, onClose]);
 
-  const handleKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    },
-    [onClose],
-  );
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Scan a receipt with the camera"
-      onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-canvas p-4 sm:p-6"
-    >
-      <header className="mx-auto flex w-full max-w-content items-center justify-between gap-4">
-        <h2 className="text-heading font-semibold text-ink">Scan a receipt</h2>
-        <Button variant="secondary" size="sm" onClick={onClose}>
-          Cancel
-        </Button>
-      </header>
-
+    <Dialog open onClose={onClose} title="Scan a receipt" variant="fullscreen">
       <div className="mx-auto flex w-full max-w-content flex-col gap-4">
         {phase === 'loading' ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
@@ -425,6 +403,7 @@ export function ScannerOverlay({
             <div className="flex items-center justify-center">
               <Button
                 variant="primary"
+                className="h-15 w-full sm:w-auto"
                 loading={working}
                 onClick={() => void handleCapture()}
               >
@@ -453,7 +432,7 @@ export function ScannerOverlay({
                   type="button"
                   aria-label={CORNER_LABELS[index]}
                   onPointerDown={startDrag(index)}
-                  className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-accent bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab place-items-center rounded-full before:size-4 before:rounded-full before:border-2 before:border-accent before:bg-document"
                   style={{
                     left: `${(point.x / photo.canvas.width) * 100}%`,
                     top: `${(point.y / photo.canvas.height) * 100}%`,
@@ -491,9 +470,9 @@ export function ScannerOverlay({
             <div ref={warnMountRef} className="relative w-full" />
             <div
               role="alert"
-              className="flex flex-col gap-1 rounded-card border border-warning/30 bg-warning-soft p-4"
+              className="flex flex-col gap-1 border-y border-line py-4"
             >
-              <h3 className="text-body font-semibold text-warning">
+              <h3 className="text-body font-bold text-ink">
                 Check the scan before uploading
               </h3>
               <p className="text-small text-ink">
@@ -520,7 +499,7 @@ export function ScannerOverlay({
           </div>
         ) : null}
       </div>
-    </div>
+    </Dialog>
   );
 }
 

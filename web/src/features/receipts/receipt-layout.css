@@ -1,0 +1,90 @@
+.receipt-screen-heading {
+  font-size: calc(var(--text-menu) * 1.3);
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: var(--tracking-headline);
+  line-height: 1.05;
+}
+
+.receipt-screen-total {
+  font-size: calc(var(--text-menu) * 1.3);
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: var(--tracking-headline);
+  line-height: 1;
+
+  @media (width >= 64rem) {
+    font-size: calc(var(--text-brand) * 1.3);
+  }
+}
+
+.receipt-detail-layout {
+  @media (width >= 64rem) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    grid-template-rows: min-content 1fr;
+  }
+}
+
+.receipt-edit-layout {
+  @media (width >= 64rem) {
+    grid-template-columns: minmax(0, 25fr) minmax(0, 27fr);
+  }
+}
+
+.receipt-review-layout {
+  @media (width >= 64rem) {
+    grid-template-columns: minmax(0, 175fr) minmax(0, 137fr);
+    grid-template-rows: min-content 1fr;
+  }
+
+  progress {
+    height: calc(var(--spacing) * 1.5);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+  }
+}
+
+/* The phone views use their own back and action bars. The app header
+   stays available on the receipts list and on wider displays. */
+@media (width < 40rem) {
+  header:has(
+    + main
+      :is(.receipt-detail-layout, .receipt-edit-layout, .receipt-review-layout)
+  ) {
+    display: none;
+  }
+
+  body:has(.receipt-item-sheet) main:has(.receipt-detail-layout) {
+    opacity: 0;
+  }
+
+  :is(.receipt-detail-layout, .receipt-review-layout)
+    :is(a, button, input, summary) {
+    scroll-margin-block-end: calc(var(--spacing) * 38);
+  }
+}
+
+.receipt-review-heading {
+  font-size: var(--text-menu);
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: var(--tracking-headline);
+  line-height: 1.08;
+
+  @media (width >= 64rem) {
+    font-size: calc(var(--text-menu) * 1.3);
+  }
+}
+
+.receipt-line-grid {
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  @media (width >= 64rem) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 16%) minmax(0, 17%) minmax(
+        0,
+        20%
+      );
+
+    > :not(:first-child) {
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+  }
+}

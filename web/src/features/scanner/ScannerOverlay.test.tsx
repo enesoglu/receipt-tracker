@@ -219,9 +219,7 @@ describe('ScannerOverlay opening', () => {
       Promise.resolve(makeFakeEngine(classifiedSheet()).engine),
     );
 
-    expect(
-      screen.getByRole('dialog', { name: 'Scan a receipt with the camera' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Scan a receipt' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
     expect(handlers.onClose).not.toHaveBeenCalled();
     expect(fakeCamera.calls.close).toBe(0);
@@ -281,10 +279,9 @@ describe('ScannerOverlay opening', () => {
       Promise.resolve(makeFakeEngine(classifiedSheet()).engine),
     );
 
-    fireEvent.keyDown(
-      screen.getByRole('dialog', { name: 'Scan a receipt with the camera' }),
-      { key: 'Escape' },
-    );
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Scan a receipt' }), {
+      key: 'Escape',
+    });
 
     expect(handlers.onClose).toHaveBeenCalledTimes(1);
   });

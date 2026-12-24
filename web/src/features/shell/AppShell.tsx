@@ -4,6 +4,8 @@ import { useLogout, type User } from '../../api/auth';
 import { useReceipts } from '../../api/receipts';
 import { useReviewFlags } from '../../api/review';
 import { Button } from '../../components/ui/Button';
+import { currentMonthKey } from '../../components/ui/format';
+import { useOutsidePress } from '../../components/ui/useOutsidePress';
 import { primaryNavItems, secondaryNavItems } from './navigation';
 import { ProcessingIndicator } from './ProcessingIndicator';
 import { ThemeDot } from './ThemeDot';
@@ -21,10 +23,7 @@ export function AppShell({ user, children }: AppShellProps) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLDetailsElement>(null);
   const reviewQuery = useReviewFlags({ limit: 1 });
-  const month = new Intl.DateTimeFormat('sv-SE', {
-    year: 'numeric',
-    month: '2-digit',
-  }).format(new Date());
+  const month = currentMonthKey();
   const receipts = useReceipts(
     { month, limit: 100 },
     { enabled: menuOpen },
@@ -46,6 +45,10 @@ export function AppShell({ user, children }: AppShellProps) {
   function closeMore() {
     if (more.current) more.current.open = false;
   }
+
+  useOutsidePress((pressed) => {
+    if (!more.current?.contains(pressed)) closeMore();
+  });
 
   const account = (
     <div className="flex flex-col gap-5 border-t border-line pt-5">
@@ -123,7 +126,10 @@ export function AppShell({ user, children }: AppShellProps) {
             ref={more}
             className="relative"
             onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget))
+              if (
+                event.relatedTarget &&
+                !event.currentTarget.contains(event.relatedTarget)
+              )
                 closeMore();
             }}
             onKeyDown={(event) => {

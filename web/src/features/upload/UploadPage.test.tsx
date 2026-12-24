@@ -336,7 +336,9 @@ describe('UploadPage', () => {
     await waitFor(() =>
       expect(screen.getByText(/pages used/i)).toBeInTheDocument(),
     );
-    expect(screen.getByText('363 pages remaining')).toBeInTheDocument();
+    expect(
+      screen.getByText('137 of 500 pages used this month'),
+    ).toBeInTheDocument();
   });
 
   it('resumes the durable queue on mount and lists every item state', async () => {
@@ -405,11 +407,11 @@ describe('UploadPage', () => {
 
     // Stage labels arrive with the first pipeline response.
     await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument());
-    const viewLink = screen.getByRole('link', { name: 'View receipt' });
+    const viewLink = screen.getByRole('link', { name: /^View receipt:/ });
     expect(viewLink).toHaveAttribute('href', '/receipts/rec-created');
 
     const duplicateLink = screen.getByRole('link', {
-      name: 'View existing receipt',
+      name: /^View existing receipt:/,
     });
     expect(duplicateLink).toHaveAttribute('href', '/receipts/rec-dup');
 
@@ -474,19 +476,14 @@ describe('UploadPage', () => {
       fake.queue.emitProgress('q-1', 30, 100);
     });
 
-    expect(
-      screen.getByText('Sending photo to the server (30% of 100 B)...'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Uploading, 30%')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar');
-    expect(bar).toHaveAttribute('aria-valuenow', '30');
-    expect(bar).toHaveAttribute('aria-valuemax', '100');
+    expect(bar).toHaveAttribute('value', '30');
+    expect(bar).toHaveAttribute('max', '100');
     expect(bar).toHaveAttribute(
       'aria-label',
       'Upload progress for sending.jpg',
     );
-    const filled = bar.firstElementChild;
-    expect(filled).not.toBeNull();
-    expect(filled).toHaveStyle({ width: '30%' });
   });
 
   it('polls pipeline stages every 2 seconds and stops once settled', async () => {
@@ -535,15 +532,14 @@ describe('UploadPage', () => {
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(pollCount).toBe(2);
-    expect(screen.getByText('Extracting')).toBeInTheDocument();
+    expect(screen.getByText('Reading the receipt image')).toBeInTheDocument();
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(pollCount).toBe(3);
     expect(screen.getByText('Ready')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View receipt' })).toHaveAttribute(
-      'href',
-      '/receipts/rec-a',
-    );
+    expect(
+      screen.getByRole('link', { name: /^View receipt:/ }),
+    ).toHaveAttribute('href', '/receipts/rec-a');
 
     // No further polling once every tracked receipt has settled.
     await vi.advanceTimersByTimeAsync(10000);
@@ -683,11 +679,9 @@ describe('UploadPage', () => {
 
     expect(screen.getByLabelText('Choose receipt photos')).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: 'Select photos' }),
+      screen.getByRole('button', { name: 'Choose photos' }),
     ).toBeDisabled();
-    expect(
-      screen.getByRole('button', { name: 'Scan with camera' }),
-    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use camera' })).toBeDisabled();
     expect(
       screen.getByRole('region', { name: 'Receipt photo drop area' }),
     ).toHaveAttribute('aria-disabled', 'true');
@@ -737,7 +731,7 @@ describe('UploadPage', () => {
       screen.queryByRole('dialog', { name: 'Scan a receipt with the camera' }),
     ).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Scan with camera' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use camera' }));
 
     expect(
       await screen.findByRole('dialog', {
@@ -758,7 +752,7 @@ describe('UploadPage', () => {
 
   it('enqueues the plain photo when the overlay hands one over', async () => {
     renderUploadPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Scan with camera' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use camera' }));
     await screen.findByRole('dialog', {
       name: 'Scan a receipt with the camera',
     });
@@ -781,7 +775,7 @@ describe('UploadPage', () => {
 
   it('enqueues the scan with its untouched photo when the overlay hands both over', async () => {
     renderUploadPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Scan with camera' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use camera' }));
     await screen.findByRole('dialog', {
       name: 'Scan a receipt with the camera',
     });

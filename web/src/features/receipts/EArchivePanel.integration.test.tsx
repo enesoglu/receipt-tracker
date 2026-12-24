@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -17,6 +17,11 @@ function renderDetail(receipt: Receipt) {
       <QueryProvider client={client}>
         <ReceiptDetailContent
           receipt={receipt}
+          editing={false}
+          saved={false}
+          onEdit={() => {}}
+          onCancel={() => {}}
+          onSave={() => {}}
           isRefreshing={false}
           onRefresh={() => {}}
         />
@@ -39,7 +44,7 @@ afterAll(() => {
 });
 
 describe('e-archive panel in receipt detail', () => {
-  it('renders the panel under the Receipt details card in the right column', async () => {
+  it('opens the e-archive panel with the invoice details', async () => {
     server.use(
       http.get('/api/v1/receipts/:receiptId', () =>
         HttpResponse.json(chainReceipt),
@@ -48,18 +53,10 @@ describe('e-archive panel in receipt detail', () => {
 
     renderDetail(chainReceipt);
 
-    const details = await screen.findByRole('heading', {
-      name: 'Receipt details',
-    });
+    const details = screen.getByText('Invoice details');
+    fireEvent.click(details);
     const panel = await screen.findByRole('heading', { name: 'BİM e-archive' });
-    const gallery = screen.getByRole('heading', { name: 'Receipt image' });
-
-    // The details card and the panel share one flex-column child of the
-    // grid, so the panel lands below the card in column 2, not in a new row.
-    const column = details.closest('div.flex.flex-col.gap-6');
-    expect(column).not.toBeNull();
-    expect(column).toContainElement(panel);
-    expect(column).not.toContainElement(gallery);
+    expect(details.closest('details')).toContainElement(panel);
     expect(
       screen.getByRole('link', { name: 'Open arsiv.bim.com.tr' }),
     ).toBeInTheDocument();

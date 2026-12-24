@@ -6,6 +6,7 @@ export interface PageHeaderProps {
   eyebrow?: string;
   actions?: ReactNode;
   className?: string;
+  display?: boolean;
 }
 
 /** Top-of-page heading block with optional eyebrow, subtitle, and actions. */
@@ -15,16 +16,19 @@ export function PageHeader({
   eyebrow,
   actions,
   className = '',
+  display = false,
 }: PageHeaderProps) {
   return (
     <header
-      className={`flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between ${className}`.trim()}
+      className={`flex flex-col gap-4 sm:flex-row sm:justify-between ${display ? 'sm:items-center' : 'border-b border-border pb-6 sm:items-end'} ${className}`.trim()}
     >
-      <div className="flex flex-col gap-1.5">
+      <div className={`min-w-0 flex flex-col ${display ? 'gap-4' : 'gap-1.5'}`}>
         {eyebrow ? (
           <p className="text-small font-medium text-quiet">{eyebrow}</p>
         ) : null}
-        <h1 className="text-title font-extrabold tracking-headline text-ink">
+        <h1
+          className={`break-words font-extrabold tracking-headline text-ink ${display ? 'text-menu sm:text-brand lg:text-page' : 'text-title'}`}
+        >
           {title}
         </h1>
         {description ? (
