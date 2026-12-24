@@ -9,6 +9,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createAppQueryClient } from '../../api/query-client';
+import { queryKeys } from '../../api/query-keys';
 import { QueryProvider } from '../../api/QueryProvider';
 import type { components } from '../../api/schema.gen';
 import { mockReceipt, resetMockAuth, resetMockState } from '../../mocks/data';
@@ -19,7 +20,7 @@ type Receipt = components['schemas']['Receipt'];
 
 function renderDetailPage(receiptId: string) {
   const client = createAppQueryClient({ staleTime: 0 });
-  return render(
+  const view = render(
     <MemoryRouter initialEntries={[`/receipts/${receiptId}`]}>
       <QueryProvider client={client}>
         <Routes>
@@ -29,6 +30,7 @@ function renderDetailPage(receiptId: string) {
       </QueryProvider>
     </MemoryRouter>,
   );
+  return { ...view, client };
 }
 
 // The receipt header renders the creation day in the viewer's local zone.
@@ -862,6 +864,99 @@ describe('ReceiptDetailPage', () => {
       purchasedOn: '2026-11-15',
       total: '8.33',
     });
+  });
+
+  it('saves typed and cleared details alongside newly extracted values', async () => {
+    const base: Receipt = { ...mockReceipt, status: 'queued' };
+    let current = base;
+    let savedPayload: unknown;
+    server.use(
+      http.get('/api/v1/receipts/:receiptId', () => HttpResponse.json(current)),
+      http.put('/api/v1/receipts/:receiptId', async ({ request }) => {
+        savedPayload = await request.json();
+        return HttpResponse.json(current);
+      }),
+    );
+
+    renderDetailPage(base.id);
+    await editDetails();
+    fireEvent.change(screen.getByLabelText('Note'), {
+      target: { value: 'Weekly groceries' },
+    });
+    fireEvent.change(screen.getByLabelText('Branch'), {
+      target: { value: '' },
+    });
+
+    current = {
+      ...base,
+      title: 'Extracted note',
+      branchName: 'New branch',
+      total: '8.33',
+      status: 'needs_review',
+      updatedAt: '2026-11-02T16:06:31Z',
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Total')).toHaveValue('8.33'),
+    );
+    expect(screen.getByLabelText('Note')).toHaveValue('Weekly groceries');
+    expect(screen.getByLabelText('Branch')).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(savedPayload).toMatchObject({
+        title: 'Weekly groceries',
+        branchName: null,
+        total: '8.33',
+      }),
+    );
+  });
+
+  it('keeps the line editor open with typed text and refreshed amounts', async () => {
+    const item = mockReceipt.lineItems[0];
+    let current = mockReceipt;
+    let savedPayload: unknown;
+    server.use(
+      http.get('/api/v1/receipts/:receiptId', () => HttpResponse.json(current)),
+      http.put(
+        '/api/v1/receipts/:receiptId/line-items/:lineItemId',
+        async ({ request }) => {
+          savedPayload = await request.json();
+          return HttpResponse.json(current);
+        },
+      ),
+    );
+
+    const { client } = renderDetailPage(current.id);
+    fireEvent.click(
+      await screen.findByRole('button', { name: `Edit ${item.name}` }),
+    );
+    const editor = within(screen.getByRole('dialog', { name: 'Edit item' }));
+    fireEvent.change(editor.getByLabelText('Name'), {
+      target: { value: 'Corrected item' },
+    });
+
+    current = {
+      ...mockReceipt,
+      updatedAt: '2026-11-02T16:06:31Z',
+      lineItems: [{ ...item, name: 'Extracted item', lineTotal: '90.00' }],
+    };
+    await client.invalidateQueries({
+      queryKey: queryKeys.receipts.detail(current.id),
+    });
+    await screen.findByRole('button', { name: 'Edit Extracted item' });
+
+    expect(screen.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
+    expect(editor.getByLabelText('Name')).toHaveValue('Corrected item');
+    expect(editor.getByLabelText('Total')).toHaveValue('90.00');
+    fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(savedPayload).toMatchObject({
+        name: 'Corrected item',
+        lineTotal: '90.00',
+      }),
+    );
   });
 
   it('confirms reprocess and delete inside dialogs and navigates to /receipts on delete', async () => {
