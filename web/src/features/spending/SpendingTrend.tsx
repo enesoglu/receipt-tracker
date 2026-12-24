@@ -61,20 +61,23 @@ export function SpendingTrend({
         {receiptsHref ? (
           <Link
             to={receiptsHref}
-            className="hidden min-h-13 items-center rounded-control border-2 border-ink px-5 font-semibold md:inline-flex"
+            className="inline-flex min-h-11 items-center rounded-control border-2 border-ink px-3 font-semibold md:min-h-13 md:px-5"
           >
             Show receipts
           </Link>
         ) : null}
       </div>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 md:py-2">
-        {exclusionNotice ?? <span />}
+        <div className="text-small text-quiet md:text-body">
+          <p>
+            {group.totalReceipts}{' '}
+            {group.totalReceipts === 1 ? 'receipt' : 'receipts'} across{' '}
+            {group.rows.length} {group.rows.length === 1 ? 'month' : 'months'}
+          </p>
+          {exclusionNotice}
+        </div>
         {onChangeChartMonths ? (
-          <div
-            role="group"
-            aria-label="Chart period"
-            className="hidden gap-6 md:flex"
-          >
+          <div role="group" aria-label="Chart period" className="flex gap-6">
             {[6, 12].map((months) => (
               <button
                 key={months}

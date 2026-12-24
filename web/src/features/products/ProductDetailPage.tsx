@@ -11,7 +11,6 @@ import {
   useSplitProduct,
 } from '../../api/products';
 import type { components } from '../../api/schema.gen';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Checkbox } from '../../components/ui/Checkbox';
@@ -25,7 +24,6 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
-import { useOutsidePress } from '../../components/ui/useOutsidePress';
 import { ProductEditForm } from './ProductEditForm';
 import { ProductPriceHistoryCard } from './ProductPriceHistoryCard';
 import './product-detail.css';
@@ -41,11 +39,7 @@ const codeColumns: readonly TableColumn<ProductCodeRow>[] = [
   {
     key: 'kind',
     header: 'Kind',
-    cell: (row) => (
-      <Badge variant={row.kind === 'gtin' ? 'accent' : 'neutral'}>
-        {row.kind === 'gtin' ? 'GTIN' : 'Store code'}
-      </Badge>
-    ),
+    cell: (row) => (row.kind === 'gtin' ? 'GTIN' : 'Store code'),
   },
   {
     key: 'store',
@@ -73,12 +67,6 @@ export function ProductDetailPage() {
   const mergeMutation = useMergeProducts(productId ?? '');
   const splitMutation = useSplitProduct(productId ?? '');
   const [editOpen, setEditOpen] = useState(false);
-  useOutsidePress((pressed) => {
-    for (const menu of document.querySelectorAll<HTMLDetailsElement>(
-      '.alias-menu[open]',
-    ))
-      if (!menu.contains(pressed)) menu.open = false;
-  });
 
   const [statusMessage, setStatusMessage] = useState<{
     productId: string;
@@ -306,11 +294,18 @@ export function ProductDetailPage() {
             </h1>
             <p className="mt-2 text-quiet lg:text-nav">
               {descriptionSummary ? `${descriptionSummary}. ` : ''}
-              <span className="hidden sm:inline">
-                Bought {product.purchaseCount}{' '}
-                {product.purchaseCount === 1 ? 'time' : 'times'}.
-              </span>
+              Bought {product.purchaseCount}{' '}
+              {product.purchaseCount === 1 ? 'time' : 'times'}.
             </p>
+            {product.lastPurchase ? (
+              <p className="mt-1 text-small text-quiet">
+                Last bought
+                {product.lastPurchase.store
+                  ? ` at ${product.lastPurchase.store.name}`
+                  : ''}{' '}
+                on <DateText value={product.lastPurchase.purchasedOn} />
+              </p>
+            ) : null}
           </div>
           <div className="product-detail-actions flex shrink-0 items-center gap-4">
             <Button
@@ -332,17 +327,14 @@ export function ProductDetailPage() {
       </header>
 
       {activeStatus ? (
-        <div
-          role="status"
-          className="rounded-card border border-success/30 bg-success-soft px-4 py-3 text-small text-ink"
-        >
+        <div role="status" className="border-y border-line py-3 text-small">
           <span>{activeStatus.text}</span>
           {activeStatus.createdProduct ? (
             <>
               {' '}
               <Link
                 to={`/products/${activeStatus.createdProduct.id}`}
-                className="font-semibold text-accent hover:underline"
+                className="font-semibold underline"
               >
                 {activeStatus.createdProduct.canonicalName}
               </Link>
@@ -352,7 +344,7 @@ export function ProductDetailPage() {
           {activeStatus.mixedSizes ? (
             <div
               role="alert"
-              className="mt-2 rounded-control border border-warning bg-warning-soft px-3 py-2 text-small text-warning"
+              className="mt-2 border-t border-line pt-2 text-quiet"
             >
               The product now prints different sizes (
               {activeStatus.mixedSizes.sizes.join(', ')}). Consider price basis{' '}
@@ -403,89 +395,52 @@ export function ProductDetailPage() {
               </p>
             ) : (
               <>
+                <p className="mb-2 text-small text-quiet">
+                  Select aliases to split them into a new product.
+                </p>
                 <ul className="divide-y divide-line border-y border-line">
-                  {product.aliases.map((alias) => {
-                    const checked = aliasIdsSet.has(alias.id);
-                    return (
-                      <li
-                        key={alias.id}
-                        className="flex min-h-19 items-center justify-between gap-2 py-2"
+                  {product.aliases.map((alias) => (
+                    <li
+                      key={alias.id}
+                      className="flex min-h-19 items-center justify-between gap-2 py-2"
+                    >
+                      <div className="min-w-0 break-words">
+                        <Checkbox
+                          label={alias.rawName}
+                          checked={aliasIdsSet.has(alias.id)}
+                          onChange={(event) => {
+                            toggleAliasSelection(
+                              alias.id,
+                              event.target.checked,
+                            );
+                          }}
+                        />
+                        <p className="pl-9 text-small text-quiet">
+                          {alias.store?.name ?? 'Any store'},{' '}
+                          {alias.seenCount === 1
+                            ? 'once'
+                            : `${alias.seenCount} times`}
+                        </p>
+                        <p className="pl-9 text-small text-quiet">
+                          Last seen <DateText value={alias.lastSeenAt} />
+                        </p>
+                        <p className="pl-9 text-small text-quiet">
+                          Normalised: {alias.normalizedName}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove alias ${alias.rawName}`}
+                        onClick={() => {
+                          setRemoveAliasError(null);
+                          setAliasToRemove(alias);
+                        }}
                       >
-                        <div className="min-w-0 break-words">
-                          <p className="font-semibold">{alias.rawName}</p>
-                          <p className="text-small text-quiet">
-                            {alias.store?.name ?? 'Any store'},{' '}
-                            {alias.seenCount === 1
-                              ? 'once'
-                              : `${alias.seenCount} times`}
-                          </p>
-                        </div>
-                        <details
-                          className="alias-menu relative"
-                          onBlur={(event) => {
-                            if (
-                              event.relatedTarget &&
-                              !event.currentTarget.contains(event.relatedTarget)
-                            ) {
-                              event.currentTarget.open = false;
-                            }
-                          }}
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === 'Escape' &&
-                              event.currentTarget.open
-                            ) {
-                              event.preventDefault();
-                              event.currentTarget.open = false;
-                              event.currentTarget
-                                .querySelector('summary')
-                                ?.focus();
-                            }
-                          }}
-                        >
-                          <summary
-                            aria-label={`Actions for ${alias.rawName}`}
-                            className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center text-heading text-quiet"
-                          >
-                            …
-                          </summary>
-                          <div className="absolute right-0 z-10 flex w-64 flex-col gap-2 rounded-control border-2 border-ink bg-paper p-3">
-                            <Checkbox
-                              label={`Select ${alias.rawName} for split`}
-                              description={`Normalised: ${alias.normalizedName}`}
-                              checked={checked}
-                              onChange={(event) => {
-                                toggleAliasSelection(
-                                  alias.id,
-                                  event.target.checked,
-                                );
-                              }}
-                            />
-                            <p className="text-small text-quiet">
-                              Last seen <DateText value={alias.lastSeenAt} />
-                            </p>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Remove alias ${alias.rawName}`}
-                              onClick={(event) => {
-                                const menu =
-                                  event.currentTarget.closest('details');
-                                if (menu) {
-                                  menu.querySelector('summary')?.focus();
-                                  menu.open = false;
-                                }
-                                setRemoveAliasError(null);
-                                setAliasToRemove(alias);
-                              }}
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        </details>
-                      </li>
-                    );
-                  })}
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
                 </ul>
 
                 {selectedAliases.length > 0 ? (
@@ -515,9 +470,9 @@ export function ProductDetailPage() {
               </>
             )}
             <details>
-              <summary className="flex min-h-13 cursor-pointer list-none flex-wrap items-center justify-between gap-2 py-2">
-                <span>Codes</span>
-                <span className="min-w-0 break-all text-quiet">
+              <summary className="min-h-13 cursor-pointer py-3">
+                <span>Codes ({product.codes.length})</span>
+                <span className="ml-2 break-all text-quiet">
                   {product.codes[0]?.code ?? 'None'}
                 </span>
               </summary>
@@ -603,7 +558,7 @@ export function ProductDetailPage() {
 
           {selectedSourceId ? (
             sourceProductQuery.isPending ? (
-              <div className="rounded-card border border-border bg-surface-subtle p-4">
+              <div className="border-y border-line py-3">
                 <Spinner showLabel label="Loading selected product summary…" />
               </div>
             ) : sourceProductQuery.isError ? (
@@ -612,7 +567,7 @@ export function ProductDetailPage() {
                 message={getErrorMessage(sourceProductQuery.error)}
               />
             ) : (
-              <div className="flex flex-col gap-2 rounded-card border border-border bg-surface-subtle p-4 text-small">
+              <div className="flex flex-col gap-2 border-y border-line py-3 text-small">
                 <p className="font-semibold text-ink">
                   Summary of items moving from{' '}
                   {sourceProductQuery.data.canonicalName}
@@ -738,7 +693,7 @@ export function ProductDetailPage() {
             <ErrorState title="Could not split product" message={splitError} />
           ) : null}
 
-          <div className="flex flex-col gap-2 rounded-card border border-border bg-surface-subtle p-4">
+          <div className="flex flex-col gap-2 border-y border-line py-3">
             <p className="font-semibold text-ink">
               New product: {splitName.trim()}
             </p>

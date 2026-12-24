@@ -109,6 +109,35 @@ describe('ProductDetailPage', () => {
     ).toHaveAttribute('href', '/products');
   });
 
+  it('shows purchase facts and the number of linked codes', async () => {
+    const secondCode = {
+      ...mockProduct.codes[0],
+      id: '0193a1b2-0000-7000-8000-000000000509',
+      code: '009876',
+    };
+    server.use(
+      http.get('/api/v1/products/:productId', () =>
+        HttpResponse.json({
+          ...mockProduct,
+          codes: [...mockProduct.codes, secondCode],
+        }),
+      ),
+    );
+    renderProductDetail();
+
+    await screen.findByRole('heading', { name: mockProduct.canonicalName });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText(/Bought \d+ times/)).toBeVisible();
+    expect(
+      within(header).getByText(/Last bought at Example Market/),
+    ).toHaveTextContent('Nov 2, 2026');
+
+    fireEvent.click(screen.getByText('Codes (2)'));
+    const codes = screen.getByRole('table', { name: 'Linked product codes' });
+    expect(within(codes).getByText('004512')).toBeVisible();
+    expect(within(codes).getByText('009876')).toBeVisible();
+  });
+
   it('prefills the package size without trailing zeros', async () => {
     server.use(
       http.get('/api/v1/products/:productId', () =>
@@ -505,8 +534,11 @@ describe('ProductDetailPage', () => {
     );
 
     renderProductDetail();
-    fireEvent.click(await screen.findByLabelText('Actions for AYRN 1 L'));
-    fireEvent.click(screen.getByLabelText('Select AYRN 1 L for split'));
+    const alias = await screen.findByRole('checkbox', { name: 'AYRN 1 L' });
+    expect(alias.closest('details')).toBeNull();
+    expect(screen.getByText('Normalised: ayrn 1 l')).toBeVisible();
+    expect(screen.getAllByText(/Last seen/)).toHaveLength(2);
+    fireEvent.click(alias);
     fireEvent.change(screen.getByLabelText('New product name'), {
       target: { value: 'Ayran Corner 1 l' },
     });
@@ -566,10 +598,11 @@ describe('ProductDetailPage', () => {
     );
 
     renderProductDetail();
-    fireEvent.click(await screen.findByLabelText('Actions for AYRN 1 L'));
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Remove alias AYRN 1 L' }),
-    );
+    const remove = await screen.findByRole('button', {
+      name: 'Remove alias AYRN 1 L',
+    });
+    expect(remove.closest('details')).toBeNull();
+    fireEvent.click(remove);
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByText('Purchases already linked stay linked.'),
@@ -589,14 +622,13 @@ describe('ProductDetailPage', () => {
     fireEvent.click(confirm);
     await waitFor(() =>
       expect(
-        screen.queryByLabelText('Actions for AYRN 1 L'),
+        screen.queryByRole('button', { name: 'Remove alias AYRN 1 L' }),
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Removed the alias AYRN 1 L.',
     );
 
-    fireEvent.click(screen.getByLabelText('Actions for AYRAN 1LT'));
     fireEvent.click(
       screen.getByRole('button', { name: 'Remove alias AYRAN 1LT' }),
     );
@@ -786,9 +818,7 @@ describe('ProductDetailPage', () => {
     });
 
     // Filtering by store updates API query parameters.
-    fireEvent.click(
-      screen.getByText('Price history filters and store summaries'),
-    );
+    fireEvent.click(screen.getByText('Date and store filters'));
     fireEvent.click(screen.getByLabelText('Compare stores on the chart'));
     await waitFor(() => {
       const curves = [...container.querySelectorAll('.recharts-line-curve')];
