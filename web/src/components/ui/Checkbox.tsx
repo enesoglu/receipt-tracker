@@ -30,31 +30,30 @@ export function Checkbox({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-2.5">
+      <label
+        htmlFor={checkboxId}
+        className={`flex min-h-11 items-center gap-3 ${disabled ? 'cursor-not-allowed text-quiet' : 'cursor-pointer text-ink'}`}
+      >
         <input
           ref={ref}
           id={checkboxId}
           type="checkbox"
           disabled={disabled}
+          aria-labelledby={`${checkboxId}-label`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`mt-1 h-4 w-4 rounded-control border border-border accent-accent cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${className}`.trim()}
+          className={`size-6 shrink-0 rounded-check accent-accent disabled:opacity-50 ${className}`.trim()}
           {...rest}
         />
         <div className="flex flex-col gap-0.5">
-          <label
-            htmlFor={checkboxId}
-            className={`text-small font-medium ${disabled ? 'cursor-not-allowed text-muted' : 'cursor-pointer text-ink'}`}
-          >
-            {label}
-          </label>
+          <span id={`${checkboxId}-label`}>{label}</span>
           {description ? (
             <p id={descriptionId} className="text-caption text-muted">
               {description}
             </p>
           ) : null}
         </div>
-      </div>
+      </label>
       {error ? (
         <p id={errorId} className="text-caption text-danger">
           {error}

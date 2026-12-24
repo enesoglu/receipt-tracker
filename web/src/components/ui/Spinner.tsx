@@ -3,12 +3,13 @@ export interface SpinnerProps {
   label?: string;
   showLabel?: boolean;
   className?: string;
+  inButton?: boolean;
 }
 
 const sizeClasses: Record<NonNullable<SpinnerProps['size']>, string> = {
-  sm: 'h-4 w-4',
-  md: 'h-5 w-5',
-  lg: 'h-8 w-8',
+  sm: 'size-2',
+  md: 'size-3',
+  lg: 'size-4',
 };
 
 /** Static loading indicator (motion-free per UI policy). */
@@ -17,33 +18,17 @@ export function Spinner({
   label = 'Loading',
   showLabel = false,
   className = '',
+  inButton = false,
 }: SpinnerProps) {
   return (
     <span
       role="status"
-      className={`inline-flex items-center gap-2 text-accent ${className}`.trim()}
+      className={`inline-flex items-center gap-2 ${className}`.trim()}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
+      <span
         aria-hidden="true"
-        className={sizeClasses[size]}
-      >
-        <circle
-          cx="12"
-          cy="12"
-          r="9"
-          stroke="currentColor"
-          strokeOpacity="0.25"
-          strokeWidth="3"
-        />
-        <path
-          d="M21 12a9 9 0 0 0-9-9"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </svg>
+        className={`shrink-0 rounded-full ${sizeClasses[size]} ${inButton ? 'motion-wait bg-current' : 'bg-accent-text'}`}
+      />
       <span
         className={showLabel ? 'text-small font-medium text-muted' : 'sr-only'}
       >

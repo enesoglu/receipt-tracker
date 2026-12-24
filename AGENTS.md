@@ -141,8 +141,8 @@ rebase conflict in a generated file, regenerate instead of merging by hand.
 - Colours, spacing, radii and type sizes come from the tokens in
   `web/src/styles/tokens.css` via Tailwind theme utilities. Components use
   token utilities only: no hex values, no arbitrary values such as `w-[13px]`.
-- The UI is static: no animations, no transitions, charts render with
-  animation disabled.
+- Motion is allowed only through the shared presets, and never under reduced
+  motion. Charts render with animation disabled.
 - Money arrives as decimal strings and is formatted with one shared
   formatter. The client does no money arithmetic.
 - Every screen handles loading, empty and error states.

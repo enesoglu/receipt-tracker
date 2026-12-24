@@ -138,7 +138,7 @@ describe('App routing and authentication gate', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { name: 'Sign in to your account' }),
+        screen.getByRole('heading', { name: 'receipt' }),
       ).toBeInTheDocument(),
     );
     expect(

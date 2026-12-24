@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './Button';
 
 export interface DialogProps {
@@ -13,9 +14,10 @@ export interface DialogProps {
   onClose: () => void;
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  variant?: 'dialog' | 'confirmation' | 'sheet';
 }
 
 const focusableSelector =
@@ -30,6 +32,7 @@ export function Dialog({
   children,
   footer,
   className = '',
+  variant = 'dialog',
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -45,14 +48,20 @@ export function Dialog({
 
     const panel = panelRef.current;
     if (panel) {
-      const first = panel.querySelector<HTMLElement>(focusableSelector);
+      const first =
+        panel.querySelector<HTMLElement>(
+          '[data-dialog-focus]:not(:disabled)',
+        ) ??
+        (variant === 'confirmation'
+          ? null
+          : panel.querySelector<HTMLElement>(focusableSelector));
       (first ?? panel).focus();
     }
 
     return () => {
       previousFocusRef.current?.focus();
     };
-  }, [open]);
+  }, [open, variant]);
 
   if (!open) return null;
 
@@ -74,7 +83,10 @@ export function Dialog({
     }
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (!focusables.some((item) => item === document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -87,9 +99,12 @@ export function Dialog({
     if (event.target === event.currentTarget) onClose();
   }
 
-  return (
+  const sheet = variant === 'sheet';
+  const confirmation = variant === 'confirmation';
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
+      className={`fixed inset-0 z-50 flex justify-center bg-scrim ${sheet ? 'items-end sm:items-center sm:p-5' : 'items-center p-5'}`}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
     >
@@ -100,47 +115,65 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`w-full max-w-dialog rounded-card border border-border bg-surface ${className}`.trim()}
+        className={`max-h-full w-full max-w-dialog overflow-y-auto bg-paper ${
+          sheet
+            ? 'rounded-t-dialog p-5 sm:rounded-dialog sm:p-9'
+            : `rounded-dialog p-5 sm:p-9 ${confirmation ? 'sm:-mt-5 sm:pb-10' : ''}`
+        } ${className}`.trim()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
-          <div className="flex flex-col gap-1">
-            <h2 id={titleId} className="text-heading font-semibold text-ink">
+        {sheet ? (
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-6 h-1 w-10 rounded-full bg-line sm:hidden"
+          />
+        ) : null}
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-4">
+            <h2
+              id={titleId}
+              className={`${confirmation ? 'text-dialog-title' : 'text-title'} font-extrabold tracking-headline text-ink`}
+            >
               {title}
             </h2>
             {description ? (
-              <p id={descriptionId} className="text-small text-muted">
+              <p id={descriptionId} className="text-body text-quiet">
                 {description}
               </p>
             ) : null}
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Close dialog"
-            onClick={onClose}
-          >
-            <svg
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-              className="h-4 w-4"
+          {!confirmation && !sheet ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Close dialog"
+              onClick={onClose}
             >
-              <path
-                d="M5 5l10 10M15 5L5 15"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
-          </Button>
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+                className="h-4 w-4"
+              >
+                <path
+                  d="M5 5l10 10M15 5L5 15"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </Button>
+          ) : null}
         </div>
-        <div className="px-6 py-4">{children}</div>
+        {children ? <div className="mt-4">{children}</div> : null}
         {footer ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
+          <div
+            className={`flex flex-wrap items-center gap-4 ${confirmation ? 'mt-18 *:min-w-30' : 'mt-6'}`}
+          >
             {footer}
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -10,14 +10,14 @@ export interface BadgeProps {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  neutral: 'border-border bg-surface-subtle text-muted',
-  accent: 'border-accent/25 bg-accent-soft text-accent',
-  success: 'border-success/25 bg-success-soft text-success',
-  warning: 'border-warning/25 bg-warning-soft text-warning',
-  danger: 'border-danger/25 bg-danger-soft text-danger',
+  neutral: 'text-quiet',
+  accent: 'text-ink before:size-2.5 before:rounded-full before:bg-accent-text',
+  success: 'text-ink',
+  warning: 'text-ink before:size-2.5 before:rounded-full before:bg-accent-text',
+  danger: 'text-error',
 };
 
-/** Compact status pill using semantic colour tokens. */
+/** Inline status label with a dot for work that needs attention. */
 export function Badge({
   variant = 'neutral',
   children,
@@ -25,7 +25,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-pill border px-2.5 py-0.5 text-caption font-medium ${variantClasses[variant]} ${className}`.trim()}
+      className={`inline-flex items-center gap-2 text-small font-medium ${variantClasses[variant]} ${className}`.trim()}
     >
       {children}
     </span>

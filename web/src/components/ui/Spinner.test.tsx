@@ -10,6 +10,6 @@ describe('Spinner', () => {
     rerender(<Spinner size="lg" label="Uploading receipts" showLabel />);
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('Uploading receipts');
-    expect(status.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(status.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
   });
 });
