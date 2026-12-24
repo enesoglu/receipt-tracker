@@ -592,7 +592,9 @@ renamed to the suggested name and given the suggested category under the
 product-update rules (size and price basis preserved); for `needs_review`
 the flag closes exactly like a `different_product` resolution (rejections,
 product creation, alias and code learning); for `unmatched` the product is
-created and confirmed. Ignoring only records the decision. Neither path
+created and confirmed. A merge or split confirms the `new_product` lines it
+moves, so a suggestion made before it can no longer rename the product they
+moved to. Ignoring only records the decision. Neither path
 calls the LLM. Suggestions do not survive a reprocess: the line items are
 re-created, the cascade clears their rows, and the re-enqueued job
 regenerates only the still-eligible lines. Pending suggestions show under

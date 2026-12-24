@@ -709,7 +709,9 @@ func (q *Queries) MoveCodes(ctx context.Context, arg MoveCodesParams) error {
 }
 
 const moveProductLines = `-- name: MoveProductLines :many
-UPDATE line_items SET product_id = $1::uuid, updated_at = $2
+UPDATE line_items SET product_id = $1::uuid, updated_at = $2,
+    match_method = CASE WHEN match_status = 'new_product' THEN 'user' ELSE match_method END,
+    match_status = CASE WHEN match_status = 'new_product' THEN 'confirmed' ELSE match_status END
 WHERE user_id = $3 AND product_id = $4::uuid
   AND (cardinality($5::uuid[]) = 0 OR id = ANY($5::uuid[]))
 RETURNING id
@@ -724,7 +726,9 @@ type MoveProductLinesParams struct {
 }
 
 // MoveProductLines links the source's lines to the target; with line_ids
-// empty it moves all of them, otherwise only those.
+// empty it moves all of them, otherwise only those. A new_product line
+// becomes confirmed: the user chose its product, so a suggestion made for
+// the product matching created must not rename this one.
 func (q *Queries) MoveProductLines(ctx context.Context, arg MoveProductLinesParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, moveProductLines,
 		arg.TargetID,

@@ -15,7 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/enesoglu/receipt-tracker/internal/apperr"
+	"github.com/enesoglu/receipt-tracker/internal/db/sqlc"
 	"github.com/enesoglu/receipt-tracker/internal/products"
+	"github.com/enesoglu/receipt-tracker/internal/receipts"
 )
 
 // catalogue is every product row of one user in a readable form: products
@@ -394,5 +396,40 @@ func TestMerge_OpenReviewFlagsOfferTheTarget(t *testing.T) {
 				t.Errorf("detail (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestMerge_OldSuggestionCannotRenameTheTarget(t *testing.T) {
+	f := newFixture(t)
+	q := sqlc.New(f.pool)
+	target := f.product(f.alice, "Milk 1 L")
+	source := f.product(f.alice, "MLK 1LT")
+	receiptID := f.receipt(f.alice, receipt{date: "2026-11-01"})
+	lineID := f.line(f.alice, receiptID, 0, line{name: "MLK 1LT", total: "20.00", product: source})
+	f.exec(`UPDATE line_items SET match_status = 'new_product' WHERE id = $1`, lineID)
+	suggestion, err := q.InsertLineSuggestion(t.Context(), sqlc.InsertLineSuggestionParams{
+		UserID: f.alice, ReceiptID: receiptID, LineItemID: lineID, RawName: "MLK 1LT", SuggestedName: "Oat drink", Model: "synthetic-llm", PromptVersion: 1, Now: testNow(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Merge(t.Context(), f.alice, target, source); err != nil {
+		t.Fatal(err)
+	}
+
+	receiptService := receipts.New(f.pool, testNow)
+	if _, err := receiptService.AcceptSuggestion(t.Context(), f.alice, receiptID, suggestion.ID); !errors.Is(err, apperr.Conflict) {
+		t.Errorf("accept after merge: err = %v, want Conflict", err)
+	}
+	d, err := receiptService.Get(t.Context(), f.alice, receiptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := d.Lines[0]
+	if moved.Product == nil || moved.Product.ID != target || moved.Product.CanonicalName != "Milk 1 L" {
+		t.Errorf("product of the moved line = %+v, want the unchanged target", moved.Product)
+	}
+	if moved.Item.MatchStatus != "confirmed" || moved.Item.MatchMethod == nil || *moved.Item.MatchMethod != "user" {
+		t.Errorf("moved line = %s by %v, want confirmed by the user", moved.Item.MatchStatus, moved.Item.MatchMethod)
 	}
 }
