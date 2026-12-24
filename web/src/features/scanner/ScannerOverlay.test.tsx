@@ -365,7 +365,7 @@ describe('ScannerOverlay corner adjustment', () => {
     const box = screen.getByRole('img', {
       name: 'Captured photo with corner handles',
     });
-    expect(box.querySelector('canvas')?.width).toBe(1000);
+    await waitFor(() => expect(box.querySelector('canvas')?.width).toBe(1000));
     expect(box.querySelector('canvas')?.height).toBe(800);
   });
 
@@ -548,8 +548,11 @@ describe('ScannerOverlay quality warning', () => {
 
     await screen.findByText(/The scan may be blurry\./);
     expect(screen.getByText(/The scan may be too dark\./)).toBeTruthy();
-    // The exact pixels the queue would receive are on screen.
-    expect(document.querySelector('canvas')).toBe(fakeEngine.warpCanvas);
+    // The exact pixels the queue would receive are on screen. An effect
+    // mounts them, which may run after the text is already there.
+    await waitFor(() =>
+      expect(document.querySelector('canvas')).toBe(fakeEngine.warpCanvas),
+    );
     // Nothing was encoded or queued: the user decides first.
     expect(encodeState.calls).toHaveLength(0);
     expect(handlers.onEnqueueScan).not.toHaveBeenCalled();
