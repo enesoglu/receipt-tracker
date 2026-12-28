@@ -182,6 +182,10 @@ so every commit is held to the standard below.
   - Codex: `Co-Authored-By: Codex <model name> <noreply@openai.com>`
   - Antigravity / Gemini: `Co-Authored-By: Gemini <model name> <noreply@google.com>`
   - OpenCode: `Co-Authored-By: <Model name> (OpenCode) <noreply@opencode.ai>`
+
+  Exception: commits written by Dependabot carry no trailer, and CI skips the
+  check on its pull requests. Leave them as they are; a commit you add to one
+  still ends with yours.
 - Correct a mistake in the commit that made it: record the correction with
   `git commit --fixup=<sha>` and fold it in before the PR. A branch offered
   for review contains no `wip`, `fixup!`, "fix lint", "address review" or
