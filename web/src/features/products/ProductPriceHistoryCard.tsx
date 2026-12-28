@@ -86,7 +86,7 @@ const basePointColumns: readonly TableColumn<PricePointRow>[] = [
         to={`/receipts/${row.receiptId}`}
         className="inline-flex min-h-11 items-center text-quiet hover:underline"
       >
-        <DateText value={row.purchasedOn} locale="en-GB" />
+        <DateText value={row.purchasedOn} />
       </Link>
     ),
   },

@@ -13,7 +13,11 @@ import {
 } from '../../api/receipts';
 import { Button } from '../../components/ui/Button';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
-import { formatDateValue, formatMoney } from '../../components/ui/format';
+import {
+  DATE_LOCALE,
+  formatDateValue,
+  formatMoney,
+} from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { FieldFlagNotice } from './FieldFlagNotice';
 import { getOpenFlagsForField } from './flag-reasons';
@@ -173,8 +177,8 @@ export function ReceiptDetailsForm({
             type="date"
             displayValue={formatDateValue(
               values.purchasedOn,
-              'long-date',
-              'en-GB',
+              'date',
+              DATE_LOCALE,
               '',
             )}
             {...field('purchasedOn', 'purchased_on')}

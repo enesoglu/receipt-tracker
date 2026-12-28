@@ -130,11 +130,14 @@ export function SpendingPage() {
                   ? 'No store'
                   : 'No category'
                 : group.name;
+              // By store the API counts receipts; by category, their lines.
+              const unit = groupBy === 'store' ? 'receipt' : 'item';
+              const countLabel = `${group.itemCount} ${unit}${group.itemCount === 1 ? '' : 's'}`;
               return (
                 <li key={`${group.kind}-${group.id ?? group.name}`}>
                   <Link
                     to={buildBreakdownReceiptsHref(activeMonth, group, groupBy)}
-                    aria-label={`View receipts: ${name}, ${formatMoney(group.amount, currencyGroup.currency)}, ${formatSharePercentage(group.share)}, ${group.itemCount} line items`}
+                    aria-label={`View receipts: ${name}, ${formatMoney(group.amount, currencyGroup.currency)}, ${formatSharePercentage(group.share)}, ${countLabel}`}
                     className="group grid min-h-17 grid-cols-2 items-center gap-x-2 gap-y-1 py-3 md:grid-cols-12 md:gap-x-4"
                   >
                     <span
@@ -142,8 +145,7 @@ export function SpendingPage() {
                     >
                       {name}
                       <span className="block text-small font-normal text-quiet">
-                        {group.itemCount}{' '}
-                        {group.itemCount === 1 ? 'item' : 'items'}
+                        {countLabel}
                       </span>
                     </span>
                     <span

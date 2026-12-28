@@ -21,6 +21,7 @@ import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { DATE_LOCALE } from '../../components/ui/format';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
@@ -71,8 +72,8 @@ function getSuggestionsBadge(
 ): { label: string; variant: BadgeVariant } | null {
   if (!enabled) return { label: 'Off', variant: 'neutral' };
   if (!status) return null;
-  if (!status.available) return { label: 'Off', variant: 'neutral' };
-  if (status.offline) return { label: 'LLM offline', variant: 'danger' };
+  if (!status.available) return { label: 'Not available', variant: 'neutral' };
+  if (status.offline) return { label: 'Not reachable', variant: 'danger' };
   return { label: 'Online', variant: 'success' };
 }
 
@@ -130,7 +131,7 @@ export function SettingsPage() {
     : null;
   nextPeriod?.setUTCMonth(nextPeriod.getUTCMonth() + 1);
   const resetDate = nextPeriod
-    ? new Intl.DateTimeFormat('en-GB', {
+    ? new Intl.DateTimeFormat(DATE_LOCALE, {
         day: 'numeric',
         month: 'long',
         timeZone: 'UTC',
@@ -356,7 +357,6 @@ export function SettingsPage() {
                       <DateText
                         value={storageQuery.data.backup.lastSuccessAt}
                         format="datetime"
-                        locale="en-GB"
                       />
                     </>
                   ) : (

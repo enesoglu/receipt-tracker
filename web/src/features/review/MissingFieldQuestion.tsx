@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type Ref } from 'react';
 import { Button } from '../../components/ui/Button';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
-import { formatDateValue } from '../../components/ui/format';
+import { DATE_LOCALE, formatDateValue } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import type { ReviewQuestionProps } from './review-question';
 import { ReviewLink } from './ReviewLink';
@@ -49,7 +49,7 @@ export function MissingFieldQuestion({
         inputMode={isDate ? undefined : 'decimal'}
         placeholder={isDate ? '' : '0.00'}
         displayValue={
-          isDate ? formatDateValue(value, 'long-date', 'en-GB', '') : undefined
+          isDate ? formatDateValue(value, 'date', DATE_LOCALE, '') : undefined
         }
         error={error ?? undefined}
         value={value}

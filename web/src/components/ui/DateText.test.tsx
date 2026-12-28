@@ -16,12 +16,12 @@ describe('DateText', () => {
       </div>,
     );
 
-    expect(screen.getByText('Nov 2, 2026')).toHaveAttribute(
+    expect(screen.getByText('2 Nov 2026')).toHaveAttribute(
       'dateTime',
       '2026-11-02',
     );
     expect(screen.getByText('Nov 2026')).toHaveAttribute('dateTime', '2026-11');
-    expect(screen.getByText(/Nov 2, 2026.*19:05/)).toHaveAttribute(
+    expect(screen.getByText(/2 Nov 2026.*19:05/)).toHaveAttribute(
       'dateTime',
       '2026-11-02T16:05:12Z',
     );

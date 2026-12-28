@@ -188,7 +188,7 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText('Off')).toBeInTheDocument();
     expect(
-      screen.getByText('The model is not asked about your receipts.'),
+      screen.getByText('Nothing about your receipts is sent for suggestions.'),
     ).toBeInTheDocument();
 
     expect(putBodies).toEqual([
@@ -212,9 +212,10 @@ describe('SettingsPage', () => {
 
     const { unmount } = renderSettingsPage();
 
-    expect(await screen.findByText('Off')).toBeInTheDocument();
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+    expect(screen.queryByText('Off')).not.toBeInTheDocument();
     expect(
-      screen.getByText(/this instance has no suggestion endpoint configured/i),
+      screen.getByText(/not set up on this server yet/i),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Suggest names and categories')).toBeChecked();
 
@@ -228,11 +229,9 @@ describe('SettingsPage', () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText('LLM offline')).toBeInTheDocument();
+    expect(await screen.findByText('Not reachable')).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /The most recent suggestion job could not reach the model\./i,
-      ),
+      screen.getByText(/The last try did not get an answer\./i),
     ).toBeInTheDocument();
   });
 
@@ -271,7 +270,7 @@ describe('SettingsPage', () => {
     expect(toggle).not.toBeChecked();
     expect(await screen.findByText('Off')).toBeInTheDocument();
     expect(
-      screen.getByText('The model is not asked about your receipts.'),
+      screen.getByText('Nothing about your receipts is sent for suggestions.'),
     ).toBeInTheDocument();
 
     fireEvent.click(toggle);

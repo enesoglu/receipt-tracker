@@ -8,7 +8,7 @@ import { useAllStores } from '../../api/stores';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { currentMonthKey } from '../../components/ui/format';
+import { DATE_LOCALE, currentMonthKey } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
 import { MonthStepper } from '../../components/ui/MonthStepper';
@@ -31,16 +31,16 @@ const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
 ];
 
 const MONTH_PATTERN = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
-const MONTH_FORMAT = new Intl.DateTimeFormat('en-US', {
+const MONTH_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'long',
   year: 'numeric',
   timeZone: 'UTC',
 });
-const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
+const DAY_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
   weekday: 'short',
   timeZone: 'UTC',
 });
-const FULL_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
+const FULL_DATE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
   dateStyle: 'long',
   timeZone: 'UTC',
 });

@@ -61,8 +61,8 @@ describe('groupPriceHistoryByCurrency', () => {
     expect(group.chartRows).toHaveLength(2);
     expect(group.chartRows.map((row) => row.store_0)).toEqual([99, 32.5]);
     expect(group.chartRows.map((row) => row.dateLabel)).toEqual([
-      'Nov 3, 2026',
-      'Nov 3, 2026',
+      '3 Nov 2026',
+      '3 Nov 2026',
     ]);
   });
 
