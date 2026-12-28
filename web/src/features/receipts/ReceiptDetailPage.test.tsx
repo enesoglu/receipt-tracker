@@ -496,7 +496,7 @@ describe('ReceiptDetailPage', () => {
 
     expect(
       await screen.findByText(
-        'enter a number with up to two decimal places, using . or , — such as 351.90',
+        'write 12345.00 if you mean thousands, or use at most two decimal places',
       ),
     ).toBeInTheDocument();
     expect(
@@ -773,7 +773,7 @@ describe('ReceiptDetailPage', () => {
     // The item editor shows the message before submit and saves on valid input.
     fireEvent.click(screen.getByRole('button', { name: 'Edit Olive oil' }));
     const editTotalInput = screen.getByLabelText('Total');
-    fireEvent.change(editTotalInput, { target: { value: '12.345' } });
+    fireEvent.change(editTotalInput, { target: { value: '12.3456' } });
     expect(editTotalInput).not.toHaveClass('text-transparent!');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -785,7 +785,7 @@ describe('ReceiptDetailPage', () => {
     expect(
       screen.getByText('Check the highlighted fields.'),
     ).toBeInTheDocument();
-    expect(editTotalInput).toHaveValue('12.345');
+    expect(editTotalInput).toHaveValue('12.3456');
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
 
     fireEvent.change(editTotalInput, { target: { value: '255,50' } });

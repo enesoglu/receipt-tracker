@@ -142,7 +142,7 @@ describe('ReceiptLineItemsCard', () => {
       target: { value: 'Olive oil' },
     });
     fireEvent.change(screen.getByLabelText('Total'), {
-      target: { value: '1.234,56' },
+      target: { value: '1.23,456' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
 
@@ -155,7 +155,7 @@ describe('ReceiptLineItemsCard', () => {
       screen.getByText('Check the highlighted fields.'),
     ).toBeInTheDocument();
     expect(created).toHaveLength(0);
-    expect(screen.getByLabelText('Total')).toHaveValue('1.234,56');
+    expect(screen.getByLabelText('Total')).toHaveValue('1.23,456');
   });
 
   it('rejects a blank line total and a non-positive quantity', async () => {
