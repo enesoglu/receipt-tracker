@@ -1,5 +1,6 @@
 import type { components } from '../../api/schema.gen';
 import type { BadgeVariant } from '../../components/ui/Badge';
+import { formatQuantity } from '../../components/ui/format';
 
 export type ReceiptStatus = components['schemas']['ReceiptStatus'];
 export type ReviewFlag = components['schemas']['ReviewFlag'];
@@ -81,7 +82,7 @@ export function formatReviewFlagSummary(flag: ReviewFlag): {
     case 'line_math':
       return {
         label: 'Line math mismatch',
-        reason: `Quantity (${flag.detail.quantity}) × unit price (${flag.detail.unitPrice}) = ${flag.detail.expectedTotal}, which differs from ${flag.detail.lineTotal}.`,
+        reason: `Quantity (${formatQuantity(flag.detail.quantity)}) × unit price (${flag.detail.unitPrice}) = ${flag.detail.expectedTotal}, which differs from ${flag.detail.lineTotal}.`,
       };
     case 'sum_mismatch':
       return {

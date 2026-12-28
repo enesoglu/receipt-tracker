@@ -959,7 +959,7 @@ describe('ReviewQueuePage', () => {
 
     await waitFor(() => expect(screen.getByText('1 of 1')).toBeInTheDocument());
     const totalInput = screen.getByLabelText(/Correct total/i);
-    fireEvent.change(totalInput, { target: { value: '1.234,56' } });
+    fireEvent.change(totalInput, { target: { value: '1.23,456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
 
     expect(
@@ -968,7 +968,7 @@ describe('ReviewQueuePage', () => {
       ),
     ).toBeInTheDocument();
     expect(resolves).toBe(0);
-    expect(totalInput).toHaveValue('1.234,56');
+    expect(totalInput).toHaveValue('1.23,456');
   });
 
   it('validates line corrections, then sends them normalised', async () => {

@@ -5,6 +5,7 @@ import {
   normaliseDecimal,
   validateDecimal,
 } from '../../components/ui/decimal';
+import { formatQuantity } from '../../components/ui/format';
 
 type LineItemInput = components['schemas']['LineItemInput'];
 
@@ -36,7 +37,7 @@ export function initialLineValues({
   const detail = flag.kind === 'line_math' ? flag.detail : null;
   return {
     name: lineItem?.name ?? '',
-    quantity: lineItem?.quantity ?? detail?.quantity ?? '',
+    quantity: formatQuantity(lineItem?.quantity ?? detail?.quantity, ''),
     quantityUnit: lineItem?.quantityUnit ?? '',
     unitPrice: lineItem?.unitPrice ?? detail?.unitPrice ?? '',
     lineTotal: lineItem?.lineTotal ?? detail?.lineTotal ?? '',
