@@ -429,7 +429,7 @@ describe('ReceiptsListPage', () => {
       screen.getByRole('link', { name: /Weekly groceries/ }),
     ).toHaveAttribute('href', `/receipts/${receiptA.id}`);
     expect(screen.getByText('2 to check')).toBeInTheDocument();
-    expect(screen.getByText('November 12, 2026')).toBeInTheDocument();
+    expect(screen.getByText('12 November 2026')).toBeInTheDocument();
     const monthAndStatus = screen.getByRole('button', {
       name: 'Month and status',
     });

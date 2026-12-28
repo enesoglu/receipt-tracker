@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Money } from '../../components/ui/Money';
-import { formatMoney } from '../../components/ui/format';
+import { DATE_LOCALE, formatMoney } from '../../components/ui/format';
 import type { CurrencyMonthlySpendingGroup } from './spending-helpers';
 
-const shortMonth = new Intl.DateTimeFormat('en', {
+const shortMonth = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'short',
   timeZone: 'UTC',
 });
@@ -30,6 +30,7 @@ export function SpendingTrend({
   const selectedIndex = group.rows.findIndex(
     ({ month }) => month === activeMonth,
   );
+  const receiptCount = group.rows[selectedIndex]?.receiptCount ?? 0;
   const start = Math.max(
     0,
     Math.min(selectedIndex, group.rows.length - chartMonths),
@@ -70,9 +71,8 @@ export function SpendingTrend({
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 md:py-2">
         <div className="text-small text-quiet md:text-body">
           <p>
-            {group.totalReceipts}{' '}
-            {group.totalReceipts === 1 ? 'receipt' : 'receipts'} across{' '}
-            {group.rows.length} {group.rows.length === 1 ? 'month' : 'months'}
+            {receiptCount} {receiptCount === 1 ? 'receipt' : 'receipts'} in{' '}
+            {group.rows[selectedIndex]?.monthLabel}
           </p>
           {exclusionNotice}
         </div>
@@ -119,7 +119,7 @@ export function SpendingTrend({
               key={row.month}
               type="button"
               aria-label={`${row.monthLabel}: ${exactAmount}`}
-              title={`${exactAmount}, ${row.receiptCount} receipts`}
+              title={`${exactAmount}, ${row.receiptCount} ${row.receiptCount === 1 ? 'receipt' : 'receipts'}`}
               aria-pressed={selected}
               onClick={() => onSelectMonth(row.month)}
               className="group flex min-w-0 flex-col justify-end pb-1"

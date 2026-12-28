@@ -1,3 +1,5 @@
+import { DATE_LOCALE } from './format';
+
 export interface MonthStepperProps {
   /** The selected calendar month in YYYY-MM format. */
   value: string;
@@ -7,7 +9,7 @@ export interface MonthStepperProps {
   compact?: boolean;
 }
 
-const monthLabel = new Intl.DateTimeFormat('en', {
+const monthLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'long',
   year: 'numeric',
   timeZone: 'UTC',

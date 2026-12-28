@@ -197,7 +197,7 @@ describe('ReceiptDetailPage', () => {
 
     fireEvent.click(await screen.findByText('Receipt information'));
     await waitFor(() =>
-      expect(screen.getByText(/Created Nov 20, 2026/)).toBeInTheDocument(),
+      expect(screen.getByText(/Created 20 Nov 2026/)).toBeInTheDocument(),
     );
   });
 

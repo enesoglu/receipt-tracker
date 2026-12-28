@@ -42,22 +42,20 @@ export function LineSuggestionsSettingsForm({
   const status = statusQuery.data;
   const statusNote = !settings.llmSuggestionsEnabled ? (
     <p className="text-small text-muted">
-      The model is not asked about your receipts.
+      Nothing about your receipts is sent for suggestions.
     </p>
   ) : statusQuery.isError ? (
     <p className="text-small text-danger">
-      Could not load the suggestion model status.
+      Could not check whether suggestions are working.
     </p>
   ) : !status ? null : !status.available ? (
     <p className="text-small text-muted">
-      Your switch is on, but this instance has no suggestion endpoint
-      configured. Nothing is sent to any model until an administrator configures
-      one.
+      Suggestions are not set up on this server yet, so nothing is sent. Your
+      choice is kept and starts to count once they are.
     </p>
   ) : status.offline ? (
     <p className="text-small text-warning">
-      The most recent suggestion job could not reach the model. Suggestions
-      resume automatically; no action is needed.
+      The last try did not get an answer. Suggestions start again by themselves.
     </p>
   ) : null;
 

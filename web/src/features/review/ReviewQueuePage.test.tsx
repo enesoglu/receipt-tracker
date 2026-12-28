@@ -1384,7 +1384,7 @@ describe('ReviewQueuePage', () => {
       name: 'The other receipt',
     });
     await waitFor(() => expect(other).toHaveTextContent('Other Market'));
-    expect(other).toHaveTextContent('Oct 30, 2026');
+    expect(other).toHaveTextContent('30 Oct 2026');
     expect(other).toHaveTextContent('77.00');
     expect(within(other).getByRole('img')).toBeInTheDocument();
     const current = screen.getByRole('region', { name: 'This receipt' });

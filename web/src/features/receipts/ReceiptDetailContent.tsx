@@ -8,7 +8,11 @@ import {
 } from '../../api/receipts';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
-import { formatDateValue, formatMoney } from '../../components/ui/format';
+import {
+  DATE_LOCALE,
+  formatDateValue,
+  formatMoney,
+} from '../../components/ui/format';
 import { useOutsidePress } from '../../components/ui/useOutsidePress';
 import { EArchivePanel } from './EArchivePanel';
 import {
@@ -77,7 +81,7 @@ export function ReceiptDetailContent({
     '—',
     'narrowSymbol',
   );
-  const dayMonth = date?.toLocaleDateString('en-GB', {
+  const dayMonth = date?.toLocaleDateString(DATE_LOCALE, {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',
@@ -166,7 +170,7 @@ export function ReceiptDetailContent({
     [
       store,
       date
-        ?.toLocaleDateString('en-GB', {
+        ?.toLocaleDateString(DATE_LOCALE, {
           weekday: short ? 'short' : 'long',
           day: 'numeric',
           month: short ? 'short' : 'long',
@@ -262,9 +266,16 @@ export function ReceiptDetailContent({
                     •••
                   </span>
                   <span className="hidden lg:inline">More</span>
-                  <span className="hidden lg:inline" aria-hidden="true">
-                    ⌄
-                  </span>
+                  <svg
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
+                    className="hidden size-3 lg:block"
+                  >
+                    <path d="m2 4 4 4 4-4" />
+                  </svg>
                 </summary>
                 <div className="absolute right-0 z-10 grid w-48 gap-1 rounded-control border border-line bg-paper p-2">
                   <div className="lg:hidden">

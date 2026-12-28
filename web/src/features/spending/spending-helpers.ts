@@ -14,7 +14,6 @@ export interface SpendingChartRow {
 
 export interface CurrencyMonthlySpendingGroup {
   currency: string;
-  totalReceipts: number;
   rows: SpendingChartRow[];
 }
 
@@ -81,7 +80,6 @@ export function groupMonthlySpendingByCurrency(
   }
 
   return currencies.map((currency) => {
-    let totalReceipts = 0;
     const rows: SpendingChartRow[] = spending.months.map((monthEntry) => {
       const match = monthEntry.totals.find(
         (total) => total.currency === currency,
@@ -89,7 +87,6 @@ export function groupMonthlySpendingByCurrency(
       const amount = match?.amount ?? '0.00';
       const numeric = Number(amount);
       const receiptCount = match?.receiptCount ?? 0;
-      totalReceipts += receiptCount;
 
       return {
         month: monthEntry.month,
@@ -102,7 +99,6 @@ export function groupMonthlySpendingByCurrency(
 
     return {
       currency,
-      totalReceipts,
       rows,
     };
   });

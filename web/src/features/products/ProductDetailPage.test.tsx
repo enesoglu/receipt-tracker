@@ -130,7 +130,7 @@ describe('ProductDetailPage', () => {
     expect(within(header).getByText(/Bought \d+ times/)).toBeVisible();
     expect(
       within(header).getByText(/Last bought at Example Market/),
-    ).toHaveTextContent('Nov 2, 2026');
+    ).toHaveTextContent('2 Nov 2026');
 
     fireEvent.click(screen.getByText('Codes (2)'));
     const codes = screen.getByRole('table', { name: 'Linked product codes' });

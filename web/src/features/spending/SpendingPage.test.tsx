@@ -232,8 +232,9 @@ describe('SpendingPage', () => {
     expect(
       screen.getByRole('region', { name: 'EUR monthly spending' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('15 receipts across 3 months')).toBeVisible();
-    expect(screen.getByText('1 receipt across 3 months')).toBeVisible();
+    // The counts belong to the selected month, like the amount above them.
+    expect(screen.getByText('9 receipts in Nov 2026')).toBeVisible();
+    expect(screen.getByText('1 receipt in Nov 2026')).toBeVisible();
     const showReceipts = screen.getByRole('link', { name: 'Show receipts' });
     expect(showReceipts.closest('details')).toBeNull();
     expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-11');
@@ -293,7 +294,9 @@ describe('SpendingPage', () => {
     })) {
       expect(button).toHaveAttribute('aria-pressed', 'true');
     }
-    const september = screen.getByRole('button', { name: 'Sep 2026: ₺980.50' });
+    const september = screen.getByRole('button', {
+      name: 'Sept 2026: ₺980.50',
+    });
     expect(september).toHaveTextContent('₺981');
 
     // Switching breakdown tab to "By store" adds storeId to receipt links.
@@ -324,7 +327,7 @@ describe('SpendingPage', () => {
     fireEvent.click(september);
     expect(showReceipts).toHaveAttribute('href', '/receipts?month=2026-09');
     expect(
-      await screen.findByRole('region', { name: 'Breakdown for Sep 2026' }),
+      await screen.findByRole('region', { name: 'Breakdown for Sept 2026' }),
     ).toBeInTheDocument();
     expect(await screen.findByText('63.2%')).toBeInTheDocument();
 
@@ -401,6 +404,7 @@ describe('SpendingPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('100.0%')).toBeInTheDocument();
+    expect(screen.getByText('15 items')).toBeVisible();
 
     // Setting From month after To month blocks invalid query and shows inline alert.
     fireEvent.click(screen.getByText('Date range'));
@@ -420,5 +424,41 @@ describe('SpendingPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
     );
+  });
+
+  it('counts receipts, not items, when grouping by store', async () => {
+    server.use(
+      http.get('/api/v1/reports/month-breakdown', ({ request }) =>
+        HttpResponse.json({
+          month: '2026-11',
+          groupBy: new URL(request.url).searchParams.get('groupBy'),
+          currencies: [
+            {
+              currency: 'TRY',
+              total: '1294.00',
+              groups: [
+                {
+                  kind: 'store',
+                  id: '0193a1b2-0000-7000-8000-000000000021',
+                  name: 'Market',
+                  amount: '1294.00',
+                  share: '1.0000',
+                  itemCount: 1,
+                },
+              ],
+            },
+          ],
+          excludedReceipts: 0,
+        }),
+      ),
+    );
+
+    renderSpendingPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'By store' }));
+
+    const market = await screen.findByRole('link', {
+      name: /View receipts: Market.*, 1 receipt$/,
+    });
+    expect(within(market).getByText('1 receipt')).toBeVisible();
   });
 });

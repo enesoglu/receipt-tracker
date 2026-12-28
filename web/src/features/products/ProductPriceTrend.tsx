@@ -10,16 +10,17 @@ import {
   YAxis,
 } from 'recharts';
 import type { components } from '../../api/schema.gen';
+import { DATE_LOCALE } from '../../components/ui/format';
 import { formatMoney } from '../../components/ui/format';
 import { Money } from '../../components/ui/Money';
 import type { CurrencyPriceHistoryGroup } from './price-history-chart';
 import { PriceAxisTick } from './PriceAxisTick';
 
-const dayLabel = new Intl.DateTimeFormat('en-US', {
+const dayLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
   day: 'numeric',
   timeZone: 'UTC',
 });
-const monthLabel = new Intl.DateTimeFormat('en-US', {
+const monthLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
   month: 'short',
   timeZone: 'UTC',
 });

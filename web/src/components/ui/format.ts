@@ -1,5 +1,7 @@
-export type DateDisplayFormat =
-  'date' | 'long-date' | 'day' | 'datetime' | 'month';
+export type DateDisplayFormat = 'date' | 'day' | 'datetime' | 'month';
+
+/** Every date is written day first, such as 14 Nov 2026. */
+export const DATE_LOCALE = 'en-GB';
 
 /** Returns the current month in local calendar time as YYYY-MM. */
 export function currentMonthKey() {
@@ -55,7 +57,7 @@ export function formatQuantity(
 export function formatDateValue(
   value: string | null | undefined,
   format: DateDisplayFormat = 'date',
-  locale = 'en-US',
+  locale = DATE_LOCALE,
   fallback = '—',
 ): string {
   if (value == null) return fallback;
@@ -74,7 +76,7 @@ export function formatDateValue(
     }).format(new Date(Date.UTC(year, month - 1, 1)));
   }
 
-  if (format === 'date' || format === 'long-date' || format === 'day') {
+  if (format === 'date' || format === 'day') {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
     if (match) {
       const year = Number(match[1]);
@@ -90,7 +92,7 @@ export function formatDateValue(
       }
       return new Intl.DateTimeFormat(locale, {
         year: format === 'day' ? undefined : 'numeric',
-        month: format === 'long-date' ? 'long' : 'short',
+        month: 'short',
         day: 'numeric',
         timeZone: 'UTC',
       }).format(utcDate);
