@@ -170,7 +170,7 @@ so every commit is held to the standard below.
   the seams its prompt names, each merged before the next starts. Branch
   names: `<type>/<nn>-<slug>` for work-package PRs (`feat/05-matching-core`),
   `<type>/<slug>` for anything else. Types: `feat`, `fix`, `chore`, `docs`,
-  `refactor`, `test`, `ci`.
+  `refactor`, `test`, `ci`, `style`, `perf`, `build`, `revert`.
 - Each commit is **atomic**: one logical change, with its tests, that builds
   and passes `task check` on its own.
 - Commit messages follow Conventional Commits: `<type>(<scope>): <subject>`,

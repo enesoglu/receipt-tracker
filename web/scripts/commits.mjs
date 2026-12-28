@@ -4,7 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const types = '(?:feat|fix|chore|docs|refactor|test|ci)';
+const types =
+  '(?:feat|fix|chore|docs|refactor|test|ci|style|perf|build|revert)';
 const subjectPattern = new RegExp(`^${types}\\([a-z][a-z0-9-]*\\): [a-z].+$`);
 const branchPattern = new RegExp(`^${types}/[a-z0-9]+(?:-[a-z0-9]+)*$`);
 // Paths that no part of `task check` reads. A commit that touches only these
