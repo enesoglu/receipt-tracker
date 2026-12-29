@@ -21,7 +21,9 @@ export function LineSuggestionsSettingsForm({
   onSaved,
 }: LineSuggestionsSettingsFormProps) {
   const { t } = useTranslation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{ error: unknown } | null>(
+    null,
+  );
   const approvalNoteId = useId();
 
   async function handleToggle() {
@@ -33,7 +35,7 @@ export function LineSuggestionsSettingsForm({
       });
       onSaved(updated.llmSuggestionsEnabled);
     } catch (error) {
-      setSubmitError(getErrorMessage(error));
+      setSubmitError({ error });
     }
   }
 
@@ -59,7 +61,10 @@ export function LineSuggestionsSettingsForm({
   return (
     <div className="flex flex-col gap-4">
       {submitError ? (
-        <ErrorState title={t('settings.saveFailed')} message={submitError} />
+        <ErrorState
+          title={t('settings.saveFailed')}
+          message={getErrorMessage(submitError.error)}
+        />
       ) : null}
 
       <Switch

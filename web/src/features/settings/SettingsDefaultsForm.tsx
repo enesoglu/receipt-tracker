@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatApiError } from '../../api/errors';
+import { formatApiError, getErrorMessage } from '../../api/errors';
 import type { useUpdateSettings, Settings } from '../../api/settings';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -33,7 +33,9 @@ export function SettingsDefaultsForm({
   );
   const [currencyError, setCurrencyError] = useState<FieldError | null>(null);
   const [titleError, setTitleError] = useState<FieldError | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{ error: unknown } | null>(
+    null,
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,7 +84,7 @@ export function SettingsDefaultsForm({
       if (formatted.fieldErrors.defaultReceiptTitle) {
         setTitleError({ message: formatted.fieldErrors.defaultReceiptTitle });
       }
-      setSubmitError(formatted.message);
+      setSubmitError({ error });
     }
   }
 
@@ -95,7 +97,10 @@ export function SettingsDefaultsForm({
       className="flex flex-col gap-4"
     >
       {submitError ? (
-        <ErrorState title={t('settings.saveFailed')} message={submitError} />
+        <ErrorState
+          title={t('settings.saveFailed')}
+          message={getErrorMessage(submitError.error)}
+        />
       ) : null}
 
       <div className="grid max-w-120 grid-cols-1 gap-4 sm:grid-cols-3">

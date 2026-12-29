@@ -7,6 +7,17 @@ import type { components, paths } from './schema.gen';
  */
 export type Problem = components['schemas']['Problem'];
 
+/** Title of a failed answer that names no reason; `errors.ts` translates it. */
+export const REQUEST_FAILED = 'Request failed';
+
+/** Identifies a fetch failure before the API could return a response. */
+export class NetworkError extends Error {
+  constructor(cause: TypeError) {
+    super('Network request failed', { cause });
+    this.name = 'NetworkError';
+  }
+}
+
 /**
  * ApiError is thrown by `unwrap` when an API call fails. It always carries a
  * problem document, also when the failure did not come from the application
@@ -58,7 +69,14 @@ export function createApiClient(options: ClientOptions = {}): Client<paths> {
   return createClient<paths>({
     baseUrl: resolveDefaultBaseUrl(),
     // Resolve global fetch per call so MSW in tests can intercept after imports.
-    fetch: (request) => fetch(request),
+    fetch: async (request) => {
+      try {
+        return await fetch(request);
+      } catch (error) {
+        if (error instanceof TypeError) throw new NetworkError(error);
+        throw error;
+      }
+    },
     // The contract sends lists as one comma-separated value (`ids=a,b`).
     querySerializer: { array: { style: 'form', explode: false } },
     ...options,
@@ -90,7 +108,7 @@ export async function unwrap<Data>(
   if (isProblem(error)) throw new ApiError(error);
   throw new ApiError({
     type: 'about:blank',
-    title: response.statusText || 'Request failed',
+    title: response.statusText || REQUEST_FAILED,
     status: response.status,
   });
 }

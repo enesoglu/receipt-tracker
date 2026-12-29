@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { ApiError } from './client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../i18n/i18n';
+import { ApiError, createApiClient, unwrap } from './client';
 import {
   formatApiError,
   getErrorMessage,
@@ -23,6 +24,22 @@ function makeApiError(
 }
 
 describe('api error helpers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('translates its own title but not what the server wrote', () => {
+    setLanguage('tr');
+    const silent = makeApiError(502, { detail: undefined });
+    const spoken = makeApiError(502, {
+      title: 'Bad Gateway',
+      detail: undefined,
+    });
+
+    expect(getErrorMessage(silent)).toBe('İstek başarısız oldu');
+    expect(getErrorMessage(spoken)).toBe('Bad Gateway');
+  });
+
   it('detects 401 and 403 ApiError instances', () => {
     const err401 = makeApiError(401);
     const err403 = makeApiError(403);
@@ -61,6 +78,20 @@ describe('api error helpers', () => {
         amount: 'must be positive',
       },
     });
+  });
+
+  it('translates a rejected fetch without exposing the browser message', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
+      new TypeError('Failed to fetch'),
+    );
+    const client = createApiClient();
+    setLanguage('tr');
+
+    const failure = await unwrap(client.GET('/me')).catch(
+      (error: unknown) => error,
+    );
+
+    expect(getErrorMessage(failure)).toBe('Sunucuya ulaşılamadı.');
   });
 
   it('falls back gracefully for native errors and unknown throwables', () => {
