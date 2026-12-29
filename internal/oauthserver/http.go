@@ -328,7 +328,11 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		h.sessions.Put(r.Context(), "oauth_consent_expires", int(h.service.now().UTC().Add(10*time.Minute).Unix()))
 		redirect, _ := url.Parse(input.RedirectURI)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		// Under no-referrer a browser sends "Origin: null" with the form, and the
+		// origin check below would refuse every approval.
+		w.Header().Set("Referrer-Policy", "same-origin")
+		// Browsers apply form-action to the redirect after the form as well.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'"+formTarget(redirect)+"; frame-ancestors 'none'; base-uri 'none'")
 		if err := h.consent.Execute(w, struct {
 			Name, Host, CSRF string
 			Loopback         bool

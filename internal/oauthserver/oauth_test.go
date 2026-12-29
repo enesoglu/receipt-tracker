@@ -296,7 +296,7 @@ func TestOAuth_AuthorizationValidationAndConsentBinding(t *testing.T) {
 			}
 		})
 	}
-	for _, tc := range []string{"missing csrf", "cross origin", "changed request", "different user", "denial", "replay", "expired"} {
+	for _, tc := range []string{"missing csrf", "cross origin", "null origin", "changed request", "different user", "denial", "replay", "expired"} {
 		t.Run(tc, func(t *testing.T) {
 			p := parameters(client)
 			w := f.request(t, "GET", "/oauth/authorize?"+p.Encode(), "", "", f.cookie)
@@ -323,6 +323,9 @@ func TestOAuth_AuthorizationValidationAndConsentBinding(t *testing.T) {
 			r.AddCookie(cookie)
 			if tc == "cross origin" {
 				r.Header.Set("Origin", "https://evil.example.test")
+			}
+			if tc == "null origin" {
+				r.Header.Set("Origin", "null")
 			}
 			w = httptest.NewRecorder()
 			f.handler.ServeHTTP(w, r)
@@ -864,5 +867,43 @@ func TestOAuth_ResponseWriteFailureLogsItsCause(t *testing.T) {
 	handler.ServeHTTP(&failingWriter{header: make(http.Header)}, r)
 	if !strings.Contains(logs.String(), "write oauth response") || !strings.Contains(logs.String(), "synthetic write failure") {
 		t.Fatalf("log lacks the write failure: %s", logs.String())
+	}
+}
+
+// Browsers send "Origin: null" from a form on a no-referrer page, and apply
+// form-action to the redirect that follows the form. Requests built by hand
+// show neither, so this pins the headers that let a real browser finish.
+func TestOAuth_ConsentHeadersLetBrowserReturnToClient(t *testing.T) {
+	f := setup(t)
+	for _, tc := range []struct{ name, redirect, formAction string }{
+		{"hosted client", "https://client.example.test/callback?from=mcp", "form-action 'self' https://client.example.test;"},
+		{"local client", "http://127.0.0.1:43123/callback", "form-action 'self' http://127.0.0.1:43123;"},
+		{"host that would alter the policy", "https://client.example.test;sandbox/callback", "form-action 'self';"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := f.request(t, "POST", "/oauth/register", `{"redirect_uris":["`+tc.redirect+`"],"token_endpoint_auth_method":"none"}`, "application/json", nil)
+			status(t, w, 201)
+			var client struct {
+				ID uuid.UUID `json:"client_id"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &client); err != nil {
+				t.Fatal(err)
+			}
+			p := parameters(client.ID)
+			p.Set("redirect_uri", tc.redirect)
+			w = f.request(t, "GET", "/oauth/authorize?"+p.Encode(), "", "", f.cookie)
+			status(t, w, 200)
+			if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+				t.Errorf("Referrer-Policy = %q, want same-origin", got)
+			}
+			if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, tc.formAction) {
+				t.Errorf("Content-Security-Policy = %q, want it to contain %q", got, tc.formAction)
+			}
+		})
+	}
+	w := f.request(t, "GET", "/oauth/authorize", "", "", f.cookie)
+	status(t, w, 400)
+	if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+		t.Errorf("error Referrer-Policy = %q, want no-referrer", got)
 	}
 }
