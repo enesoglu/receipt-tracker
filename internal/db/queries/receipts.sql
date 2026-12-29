@@ -45,7 +45,8 @@ SET seen_count = product_codes.seen_count + 1;
 
 -- name: FindDuplicateReceipts :many
 SELECT id FROM receipts WHERE user_id = @user_id AND id <> @receipt_id
- AND store_id = @store_id AND purchased_on = @purchased_on AND total = @total ORDER BY id LIMIT 1;
+ AND store_id = @store_id AND purchased_on = @purchased_on AND total = @total
+ AND currency = @currency ORDER BY id LIMIT 1;
 
 -- name: RefreshReviewStatus :exec
 UPDATE receipts SET status = CASE WHEN EXISTS (

@@ -159,6 +159,49 @@ func TestApplyResult_MapsGoldenExtraction(t *testing.T) {
 	}
 }
 
+func TestApplyResult_DuplicateNeedsSameCurrency(t *testing.T) {
+	pool := dbtest.New(t)
+	q := sqlc.New(pool)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	user := resolutionUser(t, q, "duplicate-currency@example.com")
+	service := New(pool, func() time.Time { return now })
+	// seed applies one receipt to the one store, on one date, with one
+	// 50.00 total in the given currency.
+	seed := func(currency string) uuid.UUID {
+		t.Helper()
+		amount := extract.Field[decimal.Decimal]{Value: decimal.New(50, 0), Confidence: .9, Found: true}
+		result := storeResult("Synthetic Market", "", .9)
+		result.Date = extract.Field[time.Time]{Value: now.Truncate(24 * time.Hour), Confidence: .9, Found: true}
+		result.Total = amount
+		result.Currency = extract.Field[string]{Value: currency, Confidence: .9, Found: true}
+		result.Lines = []extract.Line{{Name: extract.Field[string]{Value: "BREAD", Confidence: .9, Found: true}, Total: amount, Confidence: .9}}
+		id := queuedReceipt(t, q, user, now)
+		if err := service.ApplyResult(t.Context(), user, id, result); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	eur := seed("EUR")
+	// The same store, date and total in another currency is no duplicate.
+	foreign := seed("TRY")
+	if got := flagsOfKind(t, q, user, foreign, "possible_duplicate"); len(got) != 0 {
+		t.Fatalf("possible_duplicate flags = %+v, want none across currencies", got)
+	}
+	// The same amounts in one currency still flag, naming the first.
+	same := seed("EUR")
+	flags := flagsOfKind(t, q, user, same, "possible_duplicate")
+	if len(flags) != 1 {
+		t.Fatalf("possible_duplicate flags = %+v, want one", flags)
+	}
+	var detail struct{ OtherReceiptID uuid.UUID }
+	if err := json.Unmarshal(flags[0].Detail, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.OtherReceiptID != eur {
+		t.Errorf("other receipt = %v, want %v", detail.OtherReceiptID, eur)
+	}
+}
+
 func TestApplyResult_UnreadableLinesNeverShareAProduct(t *testing.T) {
 	pool := dbtest.New(t)
 	q := sqlc.New(pool)

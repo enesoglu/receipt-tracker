@@ -121,7 +121,14 @@ func parse(raw json.RawMessage) (extract.Result, error) {
 			Confidence:  confidence(item),
 		})
 	}
-	return extract.CompleteTotal(result), nil
+	// A missing total is inferred only from amounts of one currency: the
+	// service reports each amount without the code printed beside it, so
+	// adding a foreign subtotal or tax would invent a total. A
+	// disagreement leaves the total missing for the review rules to flag.
+	if oneCurrency(fields) {
+		result = extract.CompleteTotal(result)
+	}
+	return result, nil
 }
 
 // unit reads an item's QuantityUnit. When the service found a quantity but
@@ -290,4 +297,31 @@ func currency(fields map[string]field, names ...string) extract.Field[string] {
 		}
 	}
 	return extract.Field[string]{}
+}
+
+// oneCurrency reports whether the amounts a missing total is inferred
+// from — the subtotal, the tax and the line totals — carry either no
+// known currency code or the same one. The service reports an amount
+// without the code printed beside it, so a foreign subtotal or tax would
+// otherwise be added to the rest of the receipt.
+func oneCurrency(fields map[string]field) bool {
+	code := ""
+	agrees := func(f field) bool {
+		if f.ValueCurrency == nil || !isCurrencyCode(f.ValueCurrency.CurrencyCode) {
+			return true
+		}
+		if code == "" {
+			code = f.ValueCurrency.CurrencyCode
+		}
+		return code == f.ValueCurrency.CurrencyCode
+	}
+	if !agrees(fields["Subtotal"]) || !agrees(fields["TotalTax"]) {
+		return false
+	}
+	for _, item := range fields["Items"].ValueArray {
+		if values := item.ValueObject; values != nil && !agrees(values["TotalPrice"]) {
+			return false
+		}
+	}
+	return true
 }
