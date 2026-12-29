@@ -48,10 +48,13 @@ func (s *Service) CLI(ctx context.Context, args []string, out io.Writer) error {
 			if err != nil {
 				return err
 			}
-			if err := q.RevokeOAuthClientCodes(ctx, sqlc.RevokeOAuthClientCodesParams{UserID: userID, ClientID: clientID, UsedAt: &now}); err != nil {
+			// A consent can hold only an unexchanged code: revoking it must
+			// commit even though no token row was affected.
+			codes, err := q.RevokeOAuthClientCodes(ctx, sqlc.RevokeOAuthClientCodesParams{UserID: userID, ClientID: clientID, UsedAt: &now})
+			if err != nil {
 				return err
 			}
-			if count == 0 {
+			if count+codes == 0 {
 				return failure("invalid_grant")
 			}
 			return nil

@@ -286,7 +286,7 @@ func (q *Queries) LockOAuthUser(ctx context.Context, userID uuid.UUID) (uuid.UUI
 	return id, err
 }
 
-const revokeOAuthClientCodes = `-- name: RevokeOAuthClientCodes :exec
+const revokeOAuthClientCodes = `-- name: RevokeOAuthClientCodes :execrows
 UPDATE oauth_codes SET used_at = $3 WHERE user_id = $1 AND client_id = $2 AND used_at IS NULL
 `
 
@@ -296,9 +296,12 @@ type RevokeOAuthClientCodesParams struct {
 	UsedAt   *time.Time
 }
 
-func (q *Queries) RevokeOAuthClientCodes(ctx context.Context, arg RevokeOAuthClientCodesParams) error {
-	_, err := q.db.Exec(ctx, revokeOAuthClientCodes, arg.UserID, arg.ClientID, arg.UsedAt)
-	return err
+func (q *Queries) RevokeOAuthClientCodes(ctx context.Context, arg RevokeOAuthClientCodesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOAuthClientCodes, arg.UserID, arg.ClientID, arg.UsedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeOAuthClientTokens = `-- name: RevokeOAuthClientTokens :execrows

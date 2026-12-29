@@ -51,7 +51,7 @@ UPDATE oauth_codes SET used_at = $2 WHERE user_id = $1 AND used_at IS NULL;
 -- name: RevokeOAuthClientTokens :execrows
 UPDATE oauth_tokens SET revoked_at = $3 WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL;
 
--- name: RevokeOAuthClientCodes :exec
+-- name: RevokeOAuthClientCodes :execrows
 UPDATE oauth_codes SET used_at = $3 WHERE user_id = $1 AND client_id = $2 AND used_at IS NULL;
 
 -- name: ListOAuthConnections :many
