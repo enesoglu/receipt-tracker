@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { type LineEditValues } from './review-form-values';
@@ -31,20 +32,21 @@ export function LineEditForm({
   onChange,
   onSubmit,
 }: LineEditFormProps) {
+  const { t } = useTranslation();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
-      aria-label="Correct the line"
+      aria-label={t('review.line.correct')}
       className="flex flex-col gap-4"
     >
-      <h2 className="font-semibold">Correct the line</h2>
+      <h2 className="font-semibold">{t('review.line.correct')}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Input
-            label="Item name"
+            label={t('review.line.itemName')}
             required
             value={values.name}
             error={pickFieldError(fieldErrors, 'name')}
@@ -54,7 +56,7 @@ export function LineEditForm({
           />
         </div>
         <Input
-          label="Quantity"
+          label={t('common.quantity')}
           value={values.quantity}
           error={pickFieldError(fieldErrors, 'quantity')}
           onChange={(event) =>
@@ -62,7 +64,7 @@ export function LineEditForm({
           }
         />
         <Input
-          label="Unit"
+          label={t('common.unit')}
           value={values.quantityUnit}
           error={pickFieldError(fieldErrors, 'quantityUnit')}
           onChange={(event) =>
@@ -70,7 +72,7 @@ export function LineEditForm({
           }
         />
         <Input
-          label="Unit price"
+          label={t('review.line.unitPrice')}
           value={values.unitPrice}
           error={pickFieldError(fieldErrors, 'unitPrice')}
           onChange={(event) =>
@@ -78,7 +80,7 @@ export function LineEditForm({
           }
         />
         <Input
-          label="Line total"
+          label={t('review.line.lineTotal')}
           required
           value={values.lineTotal}
           error={pickFieldError(fieldErrors, 'lineTotal')}
@@ -88,7 +90,7 @@ export function LineEditForm({
         />
         <div className="sm:col-span-2">
           <Input
-            label="Product code"
+            label={t('receipts.lines.productCode')}
             value={values.productCode}
             error={pickFieldError(fieldErrors, 'productCode')}
             onChange={(event) =>
@@ -104,7 +106,7 @@ export function LineEditForm({
           className="min-h-15"
           loading={isSubmitting}
         >
-          Save corrected line
+          {t('review.line.save')}
         </Button>
       </div>
     </form>

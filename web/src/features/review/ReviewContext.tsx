@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { ReviewFlagEntry } from '../../api/review';
 import { DateText } from '../../components/ui/DateText';
 import { formatQuantity } from '../../components/ui/format';
@@ -12,14 +13,15 @@ interface ReviewContextProps {
 export function ReviewContext({
   entry: { receipt, lineItem },
 }: ReviewContextProps) {
-  const storeName = receipt.store?.name ?? 'Unknown store';
+  const { t } = useTranslation();
+  const storeName = receipt.store?.name ?? t('common.unknownStore');
   const title = receipt.title.trim();
   const { currency } = receipt;
   return (
     <div className="space-y-5 wrap-anywhere">
       <div
         role="group"
-        aria-label="About this receipt"
+        aria-label={t('review.context.receipt')}
         className="flex flex-wrap gap-x-4 text-small text-quiet"
       >
         <span className="font-semibold">{storeName}</span>
@@ -27,18 +29,18 @@ export function ReviewContext({
         {receipt.purchasedOn ? (
           <DateText value={receipt.purchasedOn} />
         ) : (
-          <span>No date</span>
+          <span>{t('common.noDate')}</span>
         )}
         {receipt.total ? (
           <Money value={receipt.total} currency={currency} narrow />
         ) : (
-          <span>No total</span>
+          <span>{t('common.noTotal')}</span>
         )}
         <span>{formatReceiptStatus(receipt.status).label}</span>
       </div>
       {lineItem ? (
-        <div role="group" aria-label="Printed on the receipt">
-          <p className="text-small text-quiet">Printed on the receipt</p>
+        <div role="group" aria-label={t('review.context.printed')}>
+          <p className="text-small text-quiet">{t('review.context.printed')}</p>
           <div className="flex items-baseline justify-between gap-3 text-heading font-bold">
             <span className="min-w-0 wrap-anywhere">
               {lineItem.rawName || lineItem.name}
@@ -62,15 +64,19 @@ export function ReviewContext({
               </span>
             ) : lineItem.unitPrice ? (
               <span>
-                Unit price{' '}
+                {t('review.line.unitPrice')}{' '}
                 <Money value={lineItem.unitPrice} currency={currency} narrow />
               </span>
             ) : null}
             {lineItem.productCode ? (
-              <span>Code {lineItem.productCode}</span>
+              <span>
+                {t('review.context.code', { code: lineItem.productCode })}
+              </span>
             ) : null}
             {lineItem.rawName && lineItem.name !== lineItem.rawName ? (
-              <span>Saved as {lineItem.name}</span>
+              <span>
+                {t('review.context.savedAs', { name: lineItem.name })}
+              </span>
             ) : null}
           </p>
         </div>

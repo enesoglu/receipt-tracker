@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
@@ -16,6 +17,7 @@ export function SumMismatchQuestion({
   isSubmitting,
   onSubmit,
 }: ReviewQuestionProps<'sum_mismatch'>) {
+  const { t } = useTranslation();
   const receiptQuery = useReceipt(receipt.id);
   const { currency } = receipt;
 
@@ -24,19 +26,19 @@ export function SumMismatchQuestion({
       <ReviewFacts
         facts={[
           {
-            label: 'Lines together',
+            label: t('review.sum.linesTogether'),
             value: (
               <Money value={flag.detail.lineSum} currency={currency} narrow />
             ),
           },
           {
-            label: 'Receipt total',
+            label: t('review.sum.receiptTotal'),
             value: (
               <Money value={flag.detail.total} currency={currency} narrow />
             ),
           },
           {
-            label: 'Difference',
+            label: t('review.sum.difference'),
             value: (
               <Money
                 value={flag.detail.difference}
@@ -53,17 +55,17 @@ export function SumMismatchQuestion({
           loading={isSubmitting}
           onClick={() => void onSubmit({ action: 'accept' })}
         >
-          Accept difference
+          {t('review.sum.accept')}
         </Button>
         <ReviewLink to={`/receipts/${receipt.id}?edit=details`}>
-          Correct the total
+          {t('review.sum.correctTotal')}
         </ReviewLink>
       </div>
       <div>
-        <h2 className="font-semibold">Choose a line to correct it</h2>
+        <h2 className="font-semibold">{t('review.sum.chooseLine')}</h2>
         {receiptQuery.data ? (
           <ul
-            aria-label="Lines"
+            aria-label={t('review.sum.lines')}
             className="mt-2 divide-y divide-line border-y border-line"
           >
             {receiptQuery.data.lineItems.map((item) => (
@@ -85,12 +87,12 @@ export function SumMismatchQuestion({
           </ul>
         ) : receiptQuery.isError ? (
           <ErrorState
-            title="Could not load the lines"
+            title={t('review.sum.linesFailed')}
             message={getErrorMessage(receiptQuery.error)}
             onRetry={() => void receiptQuery.refetch()}
           />
         ) : (
-          <Spinner label="Loading lines..." showLabel />
+          <Spinner label={t('review.sum.loadingLines')} showLabel />
         )}
       </div>
     </div>

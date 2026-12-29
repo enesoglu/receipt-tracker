@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type Ref } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
 import { formatDateValue, localDecimal } from '../../components/ui/format';
@@ -22,6 +23,7 @@ export function MissingFieldQuestion({
 }: ReviewQuestionProps<'missing_field'> & {
   actionBarRef: Ref<HTMLDivElement>;
 }) {
+  const { t } = useTranslation();
   const isDate = flag.detail.field === 'purchased_on';
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function MissingFieldQuestion({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <Input
-        label={isDate ? 'Date' : 'Total'}
+        label={isDate ? t('common.date') : t('common.total')}
         required
         type={isDate ? 'date' : 'text'}
         inputMode={isDate ? undefined : 'decimal'}
@@ -65,14 +67,14 @@ export function MissingFieldQuestion({
             size="sm"
             onClick={() => setValue(localDate(0))}
           >
-            Today
+            {t('review.missing.today')}
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setValue(localDate(1))}
           >
-            Yesterday
+            {t('review.missing.yesterday')}
           </Button>
         </div>
       ) : null}
@@ -85,14 +87,18 @@ export function MissingFieldQuestion({
           loading={isSubmitting}
           onClick={() => void onSubmit({ action: 'accept' })}
         >
-          Leave it empty
+          {t('review.missing.leaveEmpty')}
         </Button>
         <Button type="submit" loading={isSubmitting} className="min-h-15">
-          {isDate ? 'Save date' : 'Save total'}
+          {isDate
+            ? t('review.missing.saveDate')
+            : t('review.missing.saveTotal')}
         </Button>
       </div>
       <div>
-        <ReviewLink to={`/receipts/${receipt.id}`}>Open receipt</ReviewLink>
+        <ReviewLink to={`/receipts/${receipt.id}`}>
+          {t('review.openReceipt')}
+        </ReviewLink>
       </div>
     </form>
   );

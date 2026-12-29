@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { getErrorMessage } from '../../api/errors';
 import {
   useAcceptReceiptSuggestion,
@@ -14,6 +15,7 @@ interface LineSuggestionBlockProps {
 
 /** Shows one pending model suggestion for a line with accept and ignore controls. */
 export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
+  const { t } = useTranslation();
   const acceptSuggestion = useAcceptReceiptSuggestion();
   const ignoreSuggestion = useIgnoreReceiptSuggestion();
   const [error, setError] = useState<string | null>(null);
@@ -49,19 +51,28 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-caption font-medium text-quiet">
-            Model suggestion for &quot;{suggestion.rawName}&quot;
+            {t('receipts.suggestion.title', { name: suggestion.rawName })}
           </span>
           <span className="text-body font-medium text-ink">
             {suggestion.suggestedName}
           </span>
           <span className="text-small text-quiet">
             {suggestion.category
-              ? `Suggested category: ${suggestion.category.name}`
-              : 'No category suggested'}
+              ? t('receipts.suggestion.category', {
+                  name: suggestion.category.name,
+                })
+              : t('receipts.suggestion.noCategory')}
           </span>
           <span className="text-caption text-quiet">
-            From {suggestion.model} on{' '}
-            <DateText value={suggestion.createdAt} format="datetime" />
+            <Trans
+              i18nKey="receipts.suggestion.origin"
+              values={{ model: suggestion.model }}
+              components={{
+                date: (
+                  <DateText value={suggestion.createdAt} format="datetime" />
+                ),
+              }}
+            />
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -69,23 +80,27 @@ export function LineSuggestionBlock({ suggestion }: LineSuggestionBlockProps) {
             size="sm"
             variant="secondary"
             loading={isDeciding}
-            aria-label={`Accept model suggestion for ${suggestion.rawName}`}
+            aria-label={t('receipts.suggestion.acceptLabel', {
+              name: suggestion.rawName,
+            })}
             onClick={() => {
               void handleAccept();
             }}
           >
-            Accept
+            {t('receipts.suggestion.accept')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
             loading={isDeciding}
-            aria-label={`Ignore model suggestion for ${suggestion.rawName}`}
+            aria-label={t('receipts.suggestion.ignoreLabel', {
+              name: suggestion.rawName,
+            })}
             onClick={() => {
               void handleIgnore();
             }}
           >
-            Ignore
+            {t('receipts.suggestion.ignore')}
           </Button>
         </div>
       </div>

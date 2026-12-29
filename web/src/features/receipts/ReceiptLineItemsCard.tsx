@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { formatApiError } from '../../api/errors';
 import {
@@ -104,6 +105,7 @@ export interface ReceiptLineItemsCardProps {
 
 /** Receipt lines and their on-demand editor. */
 export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
+  const { t } = useTranslation();
   const createLineItem = useCreateLineItem(receipt.id);
   const updateLineItem = useUpdateLineItem(receipt.id);
   const deleteLineItem = useDeleteLineItem(receipt.id);
@@ -169,7 +171,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
     if (Object.keys(errors).length > 0) {
       setEditError({
         title: 'Bad Request',
-        message: 'Check the highlighted fields.',
+        message: t('common.checkFields'),
         fieldErrors: errors,
       });
       return;
@@ -192,7 +194,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
     if (Object.keys(errors).length > 0) {
       setAddError({
         title: 'Bad Request',
-        message: 'Check the highlighted fields.',
+        message: t('common.checkFields'),
         fieldErrors: errors,
       });
       return;
@@ -226,11 +228,11 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
   }
 
   return (
-    <section aria-label="Line items">
+    <section aria-label={t('receipts.lines.title')}>
       {receipt.lineItems.length === 0 && !adding ? (
         <EmptyState
-          title="No line items yet"
-          description="Extracted line items will appear here, or you can add items manually."
+          title={t('receipts.lines.emptyTitle')}
+          description={t('receipts.lines.emptyDescription')}
         />
       ) : null}
       {receipt.lineItems.length > 0 ? (
@@ -239,10 +241,10 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
             aria-hidden="true"
             className="receipt-line-grid hidden gap-3 border-b border-line pb-2 text-small text-quiet lg:grid"
           >
-            <span>Item</span>
-            <span>Quantity</span>
-            <span>Price each</span>
-            <span>Total</span>
+            <span>{t('receipts.lines.item')}</span>
+            <span>{t('common.quantity')}</span>
+            <span>{t('receipts.lines.priceEach')}</span>
+            <span>{t('common.total')}</span>
           </div>
           <ul>
             {receipt.lineItems.map((item) => {
@@ -266,19 +268,24 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
               const mobileQuantity =
                 unit && unit !== 'ad'
                   ? `${quantity} ${unit}${item.unitPrice ? ` × ${money(item.unitPrice)}` : ''}`
-                  : `${quantity} ${quantity === '1' ? 'piece' : 'pieces'}`;
+                  : t('receipts.lines.pieces', {
+                      count: quantity === '1' ? 1 : 2,
+                      quantity,
+                    });
               const productName = item.product?.canonicalName;
               const matchLabel = productName
                 ? productName === item.name
-                  ? 'Matched'
-                  : `Product: ${productName}`
-                : 'Unmatched';
+                  ? t('receipts.lines.matched')
+                  : t('receipts.lines.product', { name: productName })
+                : t('receipts.lines.unmatched');
               const detailsId = `receipt-line-${item.id}-details`;
               return (
                 <li key={item.id} className="border-b border-line">
                   <button
                     type="button"
-                    aria-label={`Edit ${item.name}`}
+                    aria-label={t('receipts.lines.editItem', {
+                      name: item.name,
+                    })}
                     aria-describedby={detailsId}
                     onClick={() => startEdit(item)}
                     className={`receipt-line-grid group grid min-h-17.75 w-full cursor-pointer items-center gap-x-3 py-3 text-left ${match ? 'lg:min-h-11 lg:pt-4 lg:pb-0' : 'lg:min-h-15'}`}
@@ -291,10 +298,10 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                         {match ? (
                           <span className="inline-flex items-center gap-2.5 text-ink before:size-2.5 before:rounded-full before:bg-accent-text">
                             {candidate
-                              ? 'Same as before?'
+                              ? t('receipts.lines.sameShort')
                               : formatReviewFlagSummary(match).reason}
                             {candidate && candidate.canonicalName !== item.name
-                              ? ` Suggested product: ${candidate.canonicalName}.`
+                              ? ` ${t('receipts.lines.suggestedProduct', { name: candidate.canonicalName })}`
                               : null}
                           </span>
                         ) : quantity ? (
@@ -307,11 +314,17 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                       >
                         <span>{matchLabel}</span>
                         {item.productCode ? (
-                          <span>Code: {item.productCode}</span>
+                          <span>
+                            {t('receipts.lines.code', {
+                              code: item.productCode,
+                            })}
+                          </span>
                         ) : null}
                         {item.rawName && item.rawName !== item.name ? (
                           <span className={match ? 'lg:sr-only' : undefined}>
-                            Printed as “{item.rawName}”
+                            {t('receipts.lines.printedAs', {
+                              name: item.rawName,
+                            })}
                           </span>
                         ) : null}
                       </span>
@@ -332,7 +345,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                         aria-hidden="true"
                         className="hidden text-small text-quiet underline lg:block"
                       >
-                        Edit
+                        {t('common.edit')}
                       </span>
                     </span>
                   </button>
@@ -340,12 +353,15 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                     <div className="hidden flex-wrap items-center justify-between gap-2 pb-4 text-small lg:flex">
                       <span className="inline-flex items-baseline gap-3 before:size-2.5 before:shrink-0 before:rounded-full before:bg-accent-text">
                         <span>
-                          Printed as “{item.rawName || item.name}”.{' '}
+                          {t('receipts.lines.printedAs', {
+                            name: item.rawName || item.name,
+                          })}
+                          .{' '}
                           {candidate
-                            ? 'Same product as before?'
+                            ? t('receipts.lines.same')
                             : formatReviewFlagSummary(match).reason}
                           {candidate && candidate.canonicalName !== item.name
-                            ? ` Suggested product: ${candidate.canonicalName}.`
+                            ? ` ${t('receipts.lines.suggestedProduct', { name: candidate.canonicalName })}`
                             : null}
                         </span>
                       </span>
@@ -354,7 +370,9 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                           <Button
                             size="sm"
                             className="min-w-30"
-                            aria-label={`Yes, same as ${candidate.canonicalName}`}
+                            aria-label={t('receipts.lines.yesLabel', {
+                              name: candidate.canonicalName,
+                            })}
                             loading={
                               resolveFlag.isPending &&
                               resolveFlag.variables?.flagId === match.id
@@ -380,14 +398,16 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                               );
                             }}
                           >
-                            Yes, same
+                            {t('receipts.lines.yes')}
                           </Button>
                         ) : null}
                         <Link
                           to={`/review?flag=${encodeURIComponent(match.id)}`}
                           className="inline-flex min-h-11 items-center rounded-control border-2 border-ink px-4 font-semibold"
                         >
-                          {candidate ? 'Choose another' : 'Choose product'}
+                          {candidate
+                            ? t('receipts.lines.chooseAnother')
+                            : t('receipts.lines.chooseProduct')}
                         </Link>
                       </div>
                     </div>
@@ -417,11 +437,11 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
         {receipt.subtotal !== null || receipt.taxTotal !== null ? (
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-small">
             <div className="flex flex-wrap gap-x-2">
-              <dt>Subtotal</dt>
+              <dt>{t('receipts.form.subtotal')}</dt>
               <dd>{money(receipt.subtotal)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-              <dt>Tax</dt>
+              <dt>{t('receipts.form.tax')}</dt>
               <dd>{money(receipt.taxTotal)}</dd>
             </div>
           </dl>
@@ -433,7 +453,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
             className="ml-auto min-w-28.5"
             onClick={startAdd}
           >
-            Add a line
+            {t('receipts.lines.addLine')}
           </Button>
         ) : null}
       </div>
@@ -441,7 +461,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
       <PhoneSheet
         open={Boolean(editingItem)}
         onClose={closeEditor}
-        title="Edit item"
+        title={t('receipts.lines.editTitle')}
         className="receipt-item-sheet"
       >
         {editingItem ? (
@@ -457,7 +477,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
             </div>
             {deletingId === editingItem.id ? (
               <>
-                <p role="status">Item marked for deletion. Undo to keep it.</p>
+                <p role="status">{t('receipts.lines.markedForDeletion')}</p>
                 {deleteError ? (
                   <p role="alert" className="text-small text-error">
                     {deleteError}
@@ -474,14 +494,14 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                       setDeletingId(null);
                     }}
                   >
-                    Undo
+                    {t('receipts.lines.undo')}
                   </Button>
                   <Button
                     variant="danger"
                     loading={deleteLineItem.isPending}
                     onClick={() => void handleDelete(editingItem)}
                   >
-                    Delete permanently
+                    {t('receipts.lines.deletePermanently')}
                   </Button>
                 </div>
               </>
@@ -497,7 +517,9 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                 />
                 {editingItem.product ? (
                   <p className="text-small text-quiet">
-                    Product: {editingItem.product.canonicalName}
+                    {t('receipts.lines.product', {
+                      name: editingItem.product.canonicalName,
+                    })}
                   </p>
                 ) : null}
                 {editError ? (
@@ -515,14 +537,14 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                       setDeletingId(editingItem.id);
                     }}
                   >
-                    Delete item
+                    {t('receipts.lines.delete')}
                   </Button>
                   <Button
                     variant="ghost"
                     disabled={updateLineItem.isPending}
                     onClick={closeEditor}
                   >
-                    Cancel
+                    {t('ui.cancel')}
                   </Button>
                 </div>
                 <Button
@@ -530,7 +552,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                   loading={updateLineItem.isPending}
                   className="mt-7 min-h-15 w-full"
                 >
-                  Save
+                  {t('common.save')}
                 </Button>
               </>
             )}
@@ -543,7 +565,9 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
           onSubmit={(event) => void handleAddSubmit(event)}
           className="flex flex-col gap-4 rounded-control border border-border bg-surface-subtle p-4"
         >
-          <h3 className="text-small font-semibold text-ink">New line item</h3>
+          <h3 className="text-small font-semibold text-ink">
+            {t('receipts.lines.newTitle')}
+          </h3>
           <LineItemEditorFields
             values={addValues}
             currency={receipt.currency}
@@ -559,7 +583,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" loading={createLineItem.isPending}>
-              Add line
+              {t('receipts.lines.add')}
             </Button>
             <Button
               type="button"
@@ -570,7 +594,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
                 setAddError(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
           </div>
         </form>

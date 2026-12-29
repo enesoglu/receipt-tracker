@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatApiError } from '../../api/errors';
 import {
   useUpdateReceipt,
@@ -19,12 +20,13 @@ import {
   localDecimal,
 } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
+import { i18n } from '../../i18n/i18n';
 import { FieldFlagNotice } from './FieldFlagNotice';
 import { getOpenFlagsForField } from './flag-reasons';
 
 function toFormValues(receipt: Receipt) {
   return {
-    title: receipt.title.trim() || 'Home shopping',
+    title: receipt.title.trim() || i18n.t('receipts.defaultTitle'),
     storeName: receipt.store?.name ?? '',
     branchName: receipt.branchName ?? '',
     purchasedOn: receipt.purchasedOn ?? '',
@@ -72,6 +74,7 @@ export function ReceiptDetailsForm({
   onCancel,
   children,
 }: ReceiptDetailsFormProps) {
+  const { t } = useTranslation();
   const updateReceipt = useUpdateReceipt(receipt.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const currencyDetails = useRef<HTMLDetailsElement>(null);
@@ -108,9 +111,10 @@ export function ReceiptDetailsForm({
     event.preventDefault();
     setError(null);
     const fieldErrors: Record<string, string> = {};
-    if (!values.title.trim()) fieldErrors.title = 'Enter a receipt note.';
+    if (!values.title.trim())
+      fieldErrors.title = t('receipts.form.noteRequired');
     if (!/^[a-z]{3}$/i.test(values.currency.trim())) {
-      fieldErrors.currency = 'Enter a three-letter currency code, such as TRY.';
+      fieldErrors.currency = t('receipts.form.currencyInvalid');
     }
     for (const name of amounts) {
       const problem = validateDecimal(values[name], 'money');
@@ -119,7 +123,7 @@ export function ReceiptDetailsForm({
     if (Object.keys(fieldErrors).length) {
       setError({
         title: 'Bad Request',
-        message: 'Check the highlighted fields.',
+        message: t('common.checkFields'),
         fieldErrors,
       });
       return;
@@ -152,28 +156,29 @@ export function ReceiptDetailsForm({
     >
       <div>
         <h1 className="receipt-screen-heading" tabIndex={-1} ref={heading}>
-          Edit details
+          {t('receipts.form.title')}
         </h1>
-        <p className="mt-2 text-quiet">
-          These are the values read from the photo.
-        </p>
+        <p className="mt-2 text-quiet">{t('receipts.form.description')}</p>
       </div>
       {children}
       <div className="grid grid-cols-2 gap-4">
         <div className="min-w-0">
           <Input
-            label="Store"
-            placeholder="Store name"
+            label={t('common.store')}
+            placeholder={t('receipts.form.storeName')}
             {...field('storeName', 'store_name', 'store')}
           />
           <FieldFlagNotice
             flags={getOpenFlagsForField(receipt.flags, 'store')}
           />
         </div>
-        <Input label="Branch" {...field('branchName', 'branch_name')} />
+        <Input
+          label={t('receipts.form.branch')}
+          {...field('branchName', 'branch_name')}
+        />
         <div className="min-w-0">
           <Input
-            label="Date"
+            label={t('common.date')}
             type="date"
             displayValue={formatDateValue(
               values.purchasedOn,
@@ -188,35 +193,35 @@ export function ReceiptDetailsForm({
           />
         </div>
         <Input
-          label="Time"
+          label={t('receipts.form.time')}
           type="time"
           displayValue={values.purchasedTime.slice(0, 5)}
           {...field('purchasedTime', 'purchased_time')}
         />
       </div>
       <Input
-        label="Note"
+        label={t('receipts.form.note')}
         required
-        placeholder="Home shopping"
+        placeholder={t('receipts.defaultTitle')}
         {...field('title')}
       />
       <div className="grid grid-cols-3 gap-4">
         <Input
-          label="Subtotal"
+          label={t('receipts.form.subtotal')}
           placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('subtotal')}
           {...field('subtotal')}
         />
         <Input
-          label="Tax"
+          label={t('receipts.form.tax')}
           placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('taxTotal')}
           {...field('taxTotal', 'tax_total')}
         />
         <Input
-          label="Total"
+          label={t('common.total')}
           placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('total')}
@@ -225,19 +230,22 @@ export function ReceiptDetailsForm({
       </div>
       <FieldFlagNotice flags={getOpenFlagsForField(receipt.flags, 'total')} />
       <div className="grid grid-cols-2 gap-4">
-        <Input label="Invoice number" {...field('invoiceNumber')} />
         <Input
-          label="Seller tax number"
-          placeholder="10 digits"
-          hint="Printed as VKN"
+          label={t('receipts.form.invoiceNumber')}
+          {...field('invoiceNumber')}
+        />
+        <Input
+          label={t('receipts.form.sellerTaxNumber')}
+          placeholder={t('receipts.form.sellerTaxNumberPlaceholder')}
+          hint={t('receipts.form.sellerTaxNumberHint')}
           inputMode="numeric"
           {...field('sellerTaxNumber')}
         />
       </div>
       <Input
-        label="ETTN"
-        placeholder="Long code under the invoice number"
-        hint="Needed only to open the e-archive copy"
+        label={t('receipts.form.ettn')}
+        placeholder={t('receipts.form.ettnPlaceholder')}
+        hint={t('receipts.form.ettnHint')}
         {...field('ettn')}
       />
       {error ? (
@@ -251,7 +259,7 @@ export function ReceiptDetailsForm({
           loading={updateReceipt.isPending}
           className="min-h-15 min-w-45"
         >
-          Save
+          {t('common.save')}
         </Button>
         <Button
           variant="secondary"
@@ -259,16 +267,21 @@ export function ReceiptDetailsForm({
           onClick={onCancel}
           className="min-h-15 min-w-32"
         >
-          Cancel
+          {t('ui.cancel')}
         </Button>
         <details
           ref={currencyDetails}
           className="text-small text-quiet sm:ml-auto"
         >
           <summary className="flex min-h-11 cursor-pointer items-center gap-2">
-            Currency <span>{values.currency}</span>
+            {t('receipts.form.currency')} <span>{values.currency}</span>
           </summary>
-          <Input label="Currency" required placeholder="TRY" {...currency} />
+          <Input
+            label={t('receipts.form.currency')}
+            required
+            placeholder="TRY"
+            {...currency}
+          />
         </details>
       </div>
     </form>

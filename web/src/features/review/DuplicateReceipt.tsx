@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
 import { DateText } from '../../components/ui/DateText';
@@ -20,6 +21,7 @@ export function DuplicateReceipt({
   title,
   linkText,
 }: DuplicateReceiptProps) {
+  const { t } = useTranslation();
   const receiptQuery = useReceipt(receiptId);
   const receipt = receiptQuery.data;
   return (
@@ -29,27 +31,36 @@ export function DuplicateReceipt({
         <>
           <ReviewFacts
             facts={[
-              { label: 'Store', value: receipt.store?.name ?? 'Unknown store' },
               {
-                label: 'Date',
+                label: t('common.store'),
+                value: receipt.store?.name ?? t('common.unknownStore'),
+              },
+              {
+                label: t('common.date'),
                 value: (
-                  <DateText value={receipt.purchasedOn} fallback="No date" />
+                  <DateText
+                    value={receipt.purchasedOn}
+                    fallback={t('common.noDate')}
+                  />
                 ),
               },
               {
-                label: 'Total',
+                label: t('common.total'),
                 value: (
                   <Money
                     value={receipt.total}
                     currency={receipt.currency}
-                    fallback="No total"
+                    fallback={t('common.noTotal')}
                     narrow
                   />
                 ),
               },
-              { label: 'Items', value: receipt.lineItems.length },
               {
-                label: 'Added',
+                label: t('review.duplicate.items'),
+                value: receipt.lineItems.length,
+              },
+              {
+                label: t('review.duplicate.added'),
                 value: <DateText value={receipt.createdAt} format="datetime" />,
               },
             ]}
@@ -58,12 +69,12 @@ export function DuplicateReceipt({
         </>
       ) : receiptQuery.isError ? (
         <ErrorState
-          title="Could not load this receipt"
+          title={t('review.duplicate.failed')}
           message={getErrorMessage(receiptQuery.error)}
           onRetry={() => void receiptQuery.refetch()}
         />
       ) : (
-        <Spinner label="Loading receipt..." showLabel />
+        <Spinner label={t('receipts.detail.loading')} showLabel />
       )}
       <div>
         <ReviewLink to={`/receipts/${receiptId}`}>{linkText}</ReviewLink>

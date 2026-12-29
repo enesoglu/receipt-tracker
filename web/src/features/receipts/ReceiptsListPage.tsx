@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import type { ReceiptListParams } from '../../api/query-keys';
@@ -22,24 +23,23 @@ import { UploadPage } from '../upload/UploadPage';
 import { formatReceiptStatus, type ReceiptStatus } from './flag-reasons';
 import './ReceiptsListPage.css';
 
-const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
-  { value: 'queued', label: 'Queued' },
-  { value: 'processing', label: 'Processing' },
-  { value: 'waiting_quota', label: 'Waiting for quota' },
-  { value: 'needs_review', label: 'Needs review' },
-  { value: 'ready', label: 'Ready' },
-  { value: 'failed', label: 'Failed' },
+const STATUSES: readonly ReceiptStatus[] = [
+  'queued',
+  'processing',
+  'waiting_quota',
+  'needs_review',
+  'ready',
+  'failed',
 ];
 
 const MONTH_PATTERN = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
-const GROUP_LABELS = {
-  unallocated: 'Unallocated',
-  discounts: 'Discounts',
-  uncategorised: 'Uncategorised',
-  'no-store': 'No store',
-} satisfies Record<NonNullable<ReceiptListParams['group']>, string>;
-
-type GroupKey = keyof typeof GROUP_LABELS;
+type GroupKey = NonNullable<ReceiptListParams['group']>;
+const GROUPS: readonly GroupKey[] = [
+  'unallocated',
+  'discounts',
+  'uncategorised',
+  'no-store',
+];
 
 const SEARCH_DELAY_MS = 250;
 
@@ -69,15 +69,10 @@ const hasLimit = ({ status, storeId, categoryId, group, q }: Filters) =>
 function readFilters(params: URLSearchParams, currentMonth: string): Filters {
   const filters: Filters = {
     month: '',
-    status:
-      STATUS_OPTIONS.find(({ value }) => value === params.get('status'))
-        ?.value ?? '',
+    status: STATUSES.find((value) => value === params.get('status')) ?? '',
     storeId: params.get('storeId') ?? '',
     categoryId: params.get('categoryId') ?? '',
-    group:
-      (Object.keys(GROUP_LABELS) as GroupKey[]).find(
-        (value) => value === params.get('group'),
-      ) ?? '',
+    group: GROUPS.find((value) => value === params.get('group')) ?? '',
     q: params.get('q')?.trim() ?? '',
   };
   // A link that limits the list, such as one from a store, means all dates.
@@ -122,6 +117,7 @@ function formatDay(date: Date, options: Intl.DateTimeFormatOptions) {
 
 /** Filterable, cursor-paginated receipt list with calendar-day groups. */
 export function ReceiptsListPage() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = currentMonthKey();
   const filters = readFilters(searchParams, currentMonth);
@@ -218,7 +214,6 @@ export function ReceiptsListPage() {
     [
       {
         key: 'month',
-        name: 'month',
         label:
           month &&
           formatDay(new Date(`${month}-01T00:00:00Z`), {
@@ -228,25 +223,25 @@ export function ReceiptsListPage() {
       },
       {
         key: 'status',
-        name: 'status',
         label: status && formatReceiptStatus(status).label,
       },
       {
         key: 'storeId',
-        name: 'store',
-        label: storeId && (selectedStore?.name ?? 'Selected store'),
+        label: storeId && (selectedStore?.name ?? t('common.selectedStore')),
       },
       {
         key: 'categoryId',
-        name: 'spending category',
-        label: categoryId && 'Spending category',
+        label: categoryId && t('receipts.list.spendingCategory'),
       },
       {
         key: 'group',
-        name: 'breakdown group',
-        label: group && `Breakdown group · ${GROUP_LABELS[group]}`,
+        label:
+          group &&
+          t('receipts.list.breakdownGroup', {
+            group: t(`receipts.list.groups.${group}`),
+          }),
       },
-      { key: 'q', name: 'search', label: q && `“${q}”` },
+      { key: 'q', label: q && `“${q}”` },
     ] as const
   ).filter(({ label }) => label);
 
@@ -268,9 +263,11 @@ export function ReceiptsListPage() {
 
   const storeFilter = (hideLabel: boolean) => (
     <Select
-      label="Store"
+      label={t('common.store')}
       hideLabel={hideLabel}
-      placeholder={stores.isPending ? 'Loading stores…' : 'All stores'}
+      placeholder={
+        stores.isPending ? t('common.loadingStores') : t('common.allStores')
+      }
       options={storeOptions}
       value={storeId}
       disabled={!stores.data}
@@ -278,13 +275,13 @@ export function ReceiptsListPage() {
       className={hideLabel && !storeId ? 'receipts-all-stores' : undefined}
     >
       {storeId && !selectedStore ? (
-        <option value={storeId}>Selected store</option>
+        <option value={storeId}>{t('common.selectedStore')}</option>
       ) : null}
     </Select>
   );
   const onlyToCheck = (
     <Switch
-      label="Only to check"
+      label={t('receipts.list.onlyToCheck')}
       checked={status === 'needs_review'}
       onChange={(event) =>
         applyFilters({ status: event.target.checked ? 'needs_review' : '' })
@@ -293,7 +290,7 @@ export function ReceiptsListPage() {
   );
   const storesError = stores.isError ? (
     <ErrorState
-      title="Could not load stores"
+      title={t('common.storesFailed')}
       message={getErrorMessage(stores.error)}
       onRetry={() => void stores.refetch()}
     />
@@ -302,7 +299,14 @@ export function ReceiptsListPage() {
   if (isNewLibrary) return <UploadPage firstReceipt />;
 
   const exactCount = receiptsQuery.isSuccess && !nextCursor;
-  const count = `${rows.length}${exactCount ? '' : '+'} ${hasExtraFilters ? 'matching ' : ''}${rows.length === 1 && exactCount ? 'receipt' : 'receipts'}`;
+  const count = t(
+    hasExtraFilters ? 'receipts.list.matching' : 'receipts.list.count',
+    {
+      // More pages follow, so the plural is right even for one row so far.
+      count: exactCount ? rows.length : 2,
+      amount: `${rows.length}${exactCount ? '' : '+'}`,
+    },
+  );
   const checkingLibrary = monthIsEmpty && library.isPending;
   const libraryError = monthIsEmpty && library.isError;
 
@@ -323,7 +327,7 @@ export function ReceiptsListPage() {
             size="sm"
             onClick={() => setMonth(currentMonth)}
           >
-            All dates · Go to this month
+            {t('receipts.list.allDates')}
           </Button>
         )}
       </div>
@@ -339,7 +343,9 @@ export function ReceiptsListPage() {
           >
             {totals.length ? (
               <>
-                <span className="sr-only">Monthly spending: </span>
+                <span className="sr-only">
+                  {t('receipts.list.monthlySpending')}{' '}
+                </span>
                 {totals.map(({ amount, currency }) => (
                   <Money
                     key={currency}
@@ -353,14 +359,19 @@ export function ReceiptsListPage() {
             ) : hasExtraFilters && (exactCount || rows.length > 0) ? (
               count
             ) : (
-              'Receipts'
+              t('receipts.title')
             )}
           </h1>
           {!hasExtraFilters && rows.length > 0 ? (
             <p className="receipts-count text-quiet">
               {`${count}. `}
               {notCounted > 0
-                ? `${exactCount ? '' : 'At least '}${notCounted} ${notCounted === 1 ? 'is' : 'are'} not counted yet.`
+                ? t(
+                    exactCount
+                      ? 'receipts.list.notCounted'
+                      : 'receipts.list.atLeastNotCounted',
+                    { count: notCounted },
+                  )
                 : null}
             </p>
           ) : null}
@@ -370,14 +381,14 @@ export function ReceiptsListPage() {
             to="/upload"
             className="motion-press flex h-15 items-center justify-center rounded-control bg-accent text-nav font-bold text-on-accent focus-visible:outline-on-accent focus-visible:outline-offset-0"
           >
-            Add receipt
+            {t('receipts.list.add')}
           </Link>
         </div>
       </div>
 
       {showMonthlySpending && report.isError ? (
         <ErrorState
-          title="Could not load monthly spending"
+          title={t('receipts.list.monthlySpendingFailed')}
           message={getErrorMessage(report.error)}
           onRetry={() => void report.refetch()}
         />
@@ -386,9 +397,9 @@ export function ReceiptsListPage() {
       <div className="receipts-filters">
         <div className="min-w-0 lg:hidden">
           <Input
-            label="Search"
+            label={t('common.search')}
             hideLabel
-            placeholder="Search receipts"
+            placeholder={t('receipts.list.search')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className="receipts-search"
@@ -396,9 +407,9 @@ export function ReceiptsListPage() {
         </div>
         <div className="hidden min-w-0 lg:block">
           <Input
-            label="Search"
+            label={t('common.search')}
             hideLabel
-            placeholder="Search store, title or item"
+            placeholder={t('receipts.list.searchWide')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -412,14 +423,14 @@ export function ReceiptsListPage() {
             aria-haspopup="dialog"
             onClick={() => setFiltersOpen(true)}
           >
-            Month and status
+            {t('receipts.list.monthAndStatus')}
           </Button>
         </div>
         <Button
           variant="secondary"
           size="sm"
           className="receipts-filter-trigger h-12 w-full p-0 lg:hidden"
-          aria-label="Filters"
+          aria-label={t('receipts.list.filters')}
           aria-haspopup="dialog"
           onClick={() => setFiltersOpen(true)}
         >
@@ -439,10 +450,10 @@ export function ReceiptsListPage() {
 
       {activeFilters.length ? (
         <ul
-          aria-label="Active filters"
+          aria-label={t('receipts.list.activeFilters')}
           className="mb-4 flex flex-wrap gap-x-3 border-t border-line"
         >
-          {activeFilters.map(({ key, name, label }) => (
+          {activeFilters.map(({ key, label }) => (
             <li key={key} className="min-w-0 max-w-full">
               <Button
                 variant="ghost"
@@ -450,7 +461,9 @@ export function ReceiptsListPage() {
                 className="max-w-full text-left text-quiet"
                 onClick={() => applyFilters({ [key]: '' })}
               >
-                <span className="sr-only">Remove {name} filter </span>
+                <span className="sr-only">
+                  {t(`receipts.list.remove.${key}`)}{' '}
+                </span>
                 <span className="min-w-0 wrap-break-word">{label}</span>
                 <span aria-hidden="true" className="shrink-0">
                   ×
@@ -466,13 +479,13 @@ export function ReceiptsListPage() {
 
       {(receiptsQuery.isPending && rows.length === 0) || checkingLibrary ? (
         <div className="py-8">
-          <Spinner showLabel label="Loading receipts..." />
+          <Spinner showLabel label={t('receipts.list.loading')} />
         </div>
       ) : null}
 
       {libraryError ? (
         <ErrorState
-          title="Could not check your receipt library"
+          title={t('receipts.list.libraryFailed')}
           message={getErrorMessage(library.error)}
           onRetry={() => void library.refetch()}
         />
@@ -485,20 +498,22 @@ export function ReceiptsListPage() {
         <EmptyState
           title={
             hasExtraFilters
-              ? 'No receipts match these filters'
-              : 'No receipts this month'
+              ? t('receipts.list.noMatchTitle')
+              : t('receipts.list.emptyMonthTitle')
           }
           description={
             hasExtraFilters
-              ? 'Adjust your filters or add a receipt.'
-              : 'Choose another month or show all receipts.'
+              ? t('receipts.list.noMatchDescription')
+              : t('receipts.list.emptyMonthDescription')
           }
           action={
             <Button
               variant="secondary"
               onClick={hasExtraFilters ? clearFilters : () => setMonth('')}
             >
-              {hasExtraFilters ? 'Clear filters' : 'Show all receipts'}
+              {hasExtraFilters
+                ? t('common.clearFilters')
+                : t('receipts.list.showAll')}
             </Button>
           }
         />
@@ -529,12 +544,12 @@ export function ReceiptsListPage() {
                     )}
                   </time>
                 ) : (
-                  'No date'
+                  t('common.noDate')
                 )}
               </h2>
               <ul className="min-w-0">
                 {groupRows.map((row) => {
-                  const storeName = row.store?.name ?? 'Unknown store';
+                  const storeName = row.store?.name ?? t('common.unknownStore');
                   const title = row.title !== storeName ? row.title : null;
                   const statusLabel =
                     row.status === 'ready' ||
@@ -543,7 +558,7 @@ export function ReceiptsListPage() {
                       : formatReceiptStatus(row.status).label;
                   const reviewLabel =
                     row.openFlagCount > 0
-                      ? `${row.openFlagCount} to check`
+                      ? t('receipts.list.toCheck', { count: row.openFlagCount })
                       : null;
                   const canAddTotal =
                     row.status === 'needs_review' ||
@@ -590,17 +605,19 @@ export function ReceiptsListPage() {
                               {statusLabel}
                             </span>
                           ) : !reviewLabel ? (
-                            <span className="sr-only">Ready</span>
+                            <span className="sr-only">
+                              {t('receipts.status.ready')}
+                            </span>
                           ) : null}
                         </span>
                         <span className="receipts-row-value">
                           {row.total === null ? (
                             canAddTotal ? (
-                              'Add total'
+                              t('receipts.list.addTotal')
                             ) : (
                               <span
                                 className="text-quiet"
-                                aria-label="No total"
+                                aria-label={t('common.noTotal')}
                               >
                                 —
                               </span>
@@ -638,8 +655,8 @@ export function ReceiptsListPage() {
         <ErrorState
           title={
             rows.length
-              ? 'Could not load more receipts'
-              : 'Could not load receipts'
+              ? t('receipts.list.moreFailed')
+              : t('receipts.list.failed')
           }
           message={getErrorMessage(receiptsQuery.error)}
           onRetry={() => void receiptsQuery.refetch()}
@@ -655,7 +672,7 @@ export function ReceiptsListPage() {
               setPaging({ filterKey, cursor: nextCursor, accumulated: rows })
             }
           >
-            Load more
+            {t('common.loadMore')}
           </Button>
         </div>
       ) : null}
@@ -663,19 +680,21 @@ export function ReceiptsListPage() {
       <PhoneSheet
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
-        title="Filter receipts"
+        title={t('receipts.list.filterTitle')}
         footer={
           <>
-            <Button onClick={() => setFiltersOpen(false)}>Done</Button>
+            <Button onClick={() => setFiltersOpen(false)}>
+              {t('receipts.list.done')}
+            </Button>
             <Button variant="ghost" onClick={clearFilters}>
-              Clear filters
+              {t('common.clearFilters')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
           <Input
-            label="Month"
+            label={t('ui.month')}
             type="month"
             value={month}
             min="0001-01"
@@ -691,20 +710,21 @@ export function ReceiptsListPage() {
             className="self-start"
             onClick={() => setMonth('')}
           >
-            Show all dates
+            {t('receipts.list.showAllDates')}
           </Button>
           {storeFilter(false)}
           <Select
-            label="Status"
-            placeholder="All statuses"
-            options={STATUS_OPTIONS}
+            label={t('receipts.list.status')}
+            placeholder={t('receipts.list.allStatuses')}
+            options={STATUSES.map((value) => ({
+              value,
+              label: formatReceiptStatus(value).label,
+            }))}
             value={status}
             onChange={(event) => {
               applyFilters({
                 status:
-                  STATUS_OPTIONS.find(
-                    ({ value }) => value === event.target.value,
-                  )?.value ?? '',
+                  STATUSES.find((value) => value === event.target.value) ?? '',
               });
             }}
           />

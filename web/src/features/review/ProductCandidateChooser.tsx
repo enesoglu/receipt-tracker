@@ -1,4 +1,6 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { type ReviewFlagEntry, type ReviewResolution } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { Button } from '../../components/ui/Button';
@@ -20,25 +22,31 @@ function formatCandidateSize(candidate: MatchCandidate): string | null {
 }
 
 function buildProductChoicePreview(
+  t: TFunction,
   lineName: string,
   chosenCandidate: MatchCandidate | null,
   newProductName: string,
   rememberName: boolean,
   hasCode: boolean,
 ): string {
-  const itemLabel = lineName || 'this item';
+  const item = lineName || t('review.product.thisItem');
   if (chosenCandidate) {
-    const link = `Links "${itemLabel}" to existing product "${chosenCandidate.canonicalName}"`;
-    const remembered = [
-      rememberName ? 'name' : null,
-      hasCode ? 'code' : null,
-    ].filter(Boolean);
-    return remembered.length > 0
-      ? `${link} and remembers this store item ${remembered.join(' and ')} for future receipts.`
-      : `${link} for this receipt only.`;
+    const remembered = rememberName
+      ? hasCode
+        ? 'nameAndCode'
+        : 'name'
+      : hasCode
+        ? 'code'
+        : 'once';
+    return t(`review.product.preview.${remembered}`, {
+      item,
+      product: chosenCandidate.canonicalName,
+    });
   }
-  const targetName = newProductName.trim() || itemLabel;
-  return `Creates a new product named "${targetName}" for "${itemLabel}" and excludes the suggested matches for this line name.`;
+  return t('review.product.preview.create', {
+    item,
+    product: newProductName.trim() || item,
+  });
 }
 
 interface ProductCandidateChooserProps {
@@ -56,7 +64,8 @@ export function ProductCandidateChooser({
   onSubmit,
   onRegisterShortcutAction,
 }: ProductCandidateChooserProps) {
-  const rawLineName = entry.lineItem?.name ?? 'this line item';
+  const { t } = useTranslation();
+  const rawLineName = entry.lineItem?.name ?? t('review.product.thisLine');
   const candidates: Array<{
     key: string;
     roleLabel?: string;
@@ -70,12 +79,12 @@ export function ProductCandidateChooser({
       : [
           {
             key: `code:${flag.detail.codeProduct.productId}`,
-            roleLabel: `Owns code ${flag.detail.code}`,
+            roleLabel: t('review.product.ownsCode', { code: flag.detail.code }),
             candidate: flag.detail.codeProduct,
           },
           {
             key: `name:${flag.detail.nameProduct.productId}`,
-            roleLabel: 'Best name match',
+            roleLabel: t('review.product.bestName'),
             candidate: flag.detail.nameProduct,
           },
         ];
@@ -93,6 +102,7 @@ export function ProductCandidateChooser({
     candidates.find((option) => option.key === selectedKey)?.candidate ?? null;
 
   const previewText = buildProductChoicePreview(
+    t,
     rawLineName,
     selectedCandidate,
     canonicalName,
@@ -131,14 +141,16 @@ export function ProductCandidateChooser({
     <form onSubmit={handleFormSubmit} className="flex flex-col gap-4">
       {flag.kind === 'code_conflict' ? (
         <p className="text-small text-pretty text-quiet wrap-anywhere">
-          Code <strong>{flag.detail.code}</strong> belongs to one product while
-          the printed item name matches another. Choose which product this line
-          represents.
+          <Trans
+            i18nKey="review.product.codeConflict"
+            values={{ code: flag.detail.code }}
+            components={{ strong: <strong /> }}
+          />
         </p>
       ) : null}
 
       <fieldset className="divide-y divide-line border-y border-line">
-        <legend className="sr-only">Product options</legend>
+        <legend className="sr-only">{t('review.product.options')}</legend>
 
         {candidates.map(({ key, roleLabel, candidate }) => {
           const sizeLabel = formatCandidateSize(candidate);
@@ -162,8 +174,12 @@ export function ProductCandidateChooser({
                 </span>
                 <span className="text-small text-quiet">
                   {roleLabel ? `${roleLabel} · ` : ''}
-                  {formatPercent(scorePercent)} similar
-                  {sizeLabel ? ` · Size ${sizeLabel}` : ''}
+                  {t('review.product.similar', {
+                    percent: formatPercent(scorePercent),
+                  })}
+                  {sizeLabel
+                    ? ` · ${t('review.product.size', { size: sizeLabel })}`
+                    : ''}
                 </span>
               </div>
             </label>
@@ -181,16 +197,18 @@ export function ProductCandidateChooser({
           />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="text-nav font-semibold text-ink">
-              None of these
+              {t('review.product.none')}
             </span>
-            <span className="text-small text-quiet">Create a new product</span>
+            <span className="text-small text-quiet">
+              {t('review.product.createNew')}
+            </span>
           </div>
         </label>
       </fieldset>
 
       {selectedKey === '__new__' ? (
         <Input
-          label="New product name"
+          label={t('review.product.newName')}
           placeholder={rawLineName}
           value={canonicalName}
           onChange={(event) => setCanonicalName(event.target.value)}
@@ -198,13 +216,12 @@ export function ProductCandidateChooser({
       ) : (
         <div>
           <Switch
-            label="Use this answer for the same text next time"
+            label={t('review.product.remember')}
             checked={rememberName}
             onChange={(event) => setRememberName(event.target.checked)}
           />
           <p className="text-small text-quiet">
-            Turn it off when the receipt was read wrongly, so the misreading is
-            not saved.
+            {t('review.product.rememberHint')}
           </p>
         </div>
       )}
@@ -223,10 +240,12 @@ export function ProductCandidateChooser({
           loading={isSubmitting}
           className="min-h-15 w-full max-w-75"
         >
-          {selectedCandidate ? 'Use this product' : 'Create product'}
+          {selectedCandidate
+            ? t('review.product.use')
+            : t('review.product.create')}
         </Button>
         <ReviewLink to={`/receipts/${entry.receipt.id}`}>
-          Open receipt
+          {t('review.openReceipt')}
         </ReviewLink>
       </div>
     </form>

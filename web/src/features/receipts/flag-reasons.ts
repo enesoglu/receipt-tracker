@@ -5,114 +5,113 @@ import {
   formatQuantity,
   localDecimal,
 } from '../../components/ui/format';
+import { i18n } from '../../i18n/i18n';
 
 export type ReceiptStatus = components['schemas']['ReceiptStatus'];
 export type ReviewFlag = components['schemas']['ReviewFlag'];
 export type ReviewFlagKind = components['schemas']['ReviewFlagKind'];
 export type FlaggedField = components['schemas']['FlaggedField'];
 
-const STATUS_PRESENTATION: Record<
-  ReceiptStatus,
-  { label: string; variant: BadgeVariant }
-> = {
-  queued: { label: 'Queued', variant: 'neutral' },
-  processing: { label: 'Processing', variant: 'accent' },
-  waiting_quota: { label: 'Waiting for quota', variant: 'warning' },
-  needs_review: { label: 'Needs review', variant: 'warning' },
-  ready: { label: 'Ready', variant: 'success' },
-  failed: { label: 'Failed', variant: 'danger' },
+const STATUS_VARIANTS: Record<ReceiptStatus, BadgeVariant> = {
+  queued: 'neutral',
+  processing: 'accent',
+  waiting_quota: 'warning',
+  needs_review: 'warning',
+  ready: 'success',
+  failed: 'danger',
 };
 
-const UNCERTAIN_MATCH_REASONS: Record<string, string> = {
-  size_conflict:
-    'The name matches, but the unit or package size differs from the existing product.',
-  code_name_mismatch:
-    'The printed barcode or product code matches an existing product, but the item name differs.',
-  similar_name:
-    'No exact match was found; this name looks similar to an existing product.',
-  ambiguous_code:
-    'This product code is shared by more than one existing product.',
-};
-
-const FLAGGED_FIELD_LABELS: Record<FlaggedField, string> = {
-  store: 'Store',
-  purchased_on: 'Purchase date',
-  total: 'Total',
-  line_item: 'Line item',
-};
+const UNCERTAIN_MATCH_REASONS = [
+  'size_conflict',
+  'code_name_mismatch',
+  'similar_name',
+  'ambiguous_code',
+] as const;
 
 /** Returns badge label and visual tone for any receipt status. */
 export function formatReceiptStatus(status: ReceiptStatus): {
   label: string;
   variant: BadgeVariant;
 } {
-  return STATUS_PRESENTATION[status];
+  return {
+    label: i18n.t(`receipts.status.${status}`),
+    variant: STATUS_VARIANTS[status],
+  };
 }
 
 /** Formats uncertain-match reason codes by string with a safe fallback for future codes. */
 export function formatUncertainMatchReason(reason: string): string {
-  return (
-    UNCERTAIN_MATCH_REASONS[reason] ??
-    'Automatic product matching could not decide cleanly; please confirm.'
-  );
+  const known = UNCERTAIN_MATCH_REASONS.find((value) => value === reason);
+  return i18n.t(`receipts.flags.uncertainMatchReason.${known ?? 'other'}`);
 }
 
-/** Returns human-readable name for a flagged receipt field. */
-export function formatFlaggedFieldLabel(field: FlaggedField): string {
-  return FLAGGED_FIELD_LABELS[field];
-}
-
-/** Returns short badge label and plain-English explanation for any review flag. */
+/** Returns a short badge label and a plain explanation for any review flag. */
 export function formatReviewFlagSummary(flag: ReviewFlag): {
   label: string;
   reason: string;
 } {
   switch (flag.kind) {
-    case 'low_confidence': {
-      const percent = Math.round(flag.detail.confidence * 100);
-      const fieldLabel = formatFlaggedFieldLabel(flag.detail.field);
+    case 'low_confidence':
       return {
-        label: 'Low confidence',
-        reason: `Extractor confidence was ${formatPercent(percent)} for ${fieldLabel.toLowerCase()}.`,
+        label: i18n.t('receipts.flags.lowConfidence'),
+        reason: i18n.t(
+          `receipts.flags.lowConfidenceReason.${flag.detail.field}`,
+          {
+            percent: formatPercent(Math.round(flag.detail.confidence * 100)),
+          },
+        ),
       };
-    }
-    case 'missing_field': {
-      const fieldLabel = formatFlaggedFieldLabel(flag.detail.field);
+    case 'missing_field':
       return {
-        label: 'Missing field',
-        reason: `${fieldLabel} could not be extracted from the receipt.`,
+        label: i18n.t('receipts.flags.missingField'),
+        reason: i18n.t(
+          `receipts.flags.missingFieldReason.${flag.detail.field}`,
+        ),
       };
-    }
     case 'line_math':
       return {
-        label: 'Line math mismatch',
-        reason: `Quantity (${formatQuantity(flag.detail.quantity)}) × unit price (${localDecimal(flag.detail.unitPrice)}) = ${localDecimal(flag.detail.expectedTotal)}, which differs from ${localDecimal(flag.detail.lineTotal)}.`,
+        label: i18n.t('receipts.flags.lineMath'),
+        reason: i18n.t('receipts.flags.lineMathReason', {
+          quantity: formatQuantity(flag.detail.quantity),
+          unitPrice: localDecimal(flag.detail.unitPrice),
+          expected: localDecimal(flag.detail.expectedTotal),
+          total: localDecimal(flag.detail.lineTotal),
+        }),
       };
     case 'sum_mismatch':
       return {
-        label: 'Total mismatch',
-        reason: `Line items sum to ${localDecimal(flag.detail.lineSum)} vs receipt total ${localDecimal(flag.detail.total)} (difference ${localDecimal(flag.detail.difference)}).`,
+        label: i18n.t('receipts.flags.sumMismatch'),
+        reason: i18n.t('receipts.flags.sumMismatchReason', {
+          sum: localDecimal(flag.detail.lineSum),
+          total: localDecimal(flag.detail.total),
+          difference: localDecimal(flag.detail.difference),
+        }),
       };
     case 'uncertain_match':
       return {
-        label: 'Uncertain match',
+        label: i18n.t('receipts.flags.uncertainMatch'),
         reason: formatUncertainMatchReason(flag.detail.reason),
       };
     case 'code_conflict':
       return {
-        label: 'Code conflict',
-        reason: `Code ${flag.detail.code} belongs to "${flag.detail.codeProduct.canonicalName}", while the name matches "${flag.detail.nameProduct.canonicalName}".`,
+        label: i18n.t('receipts.flags.codeConflict'),
+        reason: i18n.t('receipts.flags.codeConflictReason', {
+          code: flag.detail.code,
+          codeProduct: flag.detail.codeProduct.canonicalName,
+          nameProduct: flag.detail.nameProduct.canonicalName,
+        }),
       };
     case 'possible_duplicate':
       return {
-        label: 'Possible duplicate',
-        reason:
-          'Another receipt already has the same store, purchase date, and total.',
+        label: i18n.t('receipts.flags.possibleDuplicate'),
+        reason: i18n.t('receipts.flags.possibleDuplicateReason'),
       };
     case 'new_store':
       return {
-        label: 'New store',
-        reason: `No known store matched the printed name "${flag.detail.name}"; it was saved as a new store.`,
+        label: i18n.t('receipts.flags.newStore'),
+        reason: i18n.t('receipts.flags.newStoreReason', {
+          name: flag.detail.name,
+        }),
       };
   }
 }

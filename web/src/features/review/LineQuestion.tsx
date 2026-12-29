@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { formatQuantity } from '../../components/ui/format';
 import { Money } from '../../components/ui/Money';
@@ -19,6 +20,7 @@ export function LineQuestion({
   isSubmitting,
   onSubmit,
 }: ReviewQuestionProps<'low_confidence' | 'line_math'>) {
+  const { t } = useTranslation();
   const { receipt } = entry;
   const [initialValues] = useState(() => initialLineValues(entry));
   const [values, setValues] = useState(initialValues);
@@ -39,7 +41,7 @@ export function LineQuestion({
         <ReviewFacts
           facts={[
             {
-              label: 'Quantity × unit price',
+              label: t('review.line.quantityTimesPrice'),
               value: (
                 <>
                   {formatQuantity(flag.detail.quantity)} ×{' '}
@@ -52,7 +54,7 @@ export function LineQuestion({
               ),
             },
             {
-              label: 'Calculated',
+              label: t('review.line.calculated'),
               value: (
                 <Money
                   value={flag.detail.expectedTotal}
@@ -62,7 +64,7 @@ export function LineQuestion({
               ),
             },
             {
-              label: 'Printed total',
+              label: t('review.line.printedTotal'),
               value: (
                 <Money
                   value={flag.detail.lineTotal}
@@ -83,9 +85,11 @@ export function LineQuestion({
             void onSubmit({ action: isMath ? 'accept' : 'confirm' })
           }
         >
-          {isMath ? 'Accept printed total' : 'Confirm as extracted'}
+          {isMath ? t('review.line.acceptTotal') : t('review.confirm')}
         </Button>
-        <ReviewLink to={`/receipts/${receipt.id}`}>Open receipt</ReviewLink>
+        <ReviewLink to={`/receipts/${receipt.id}`}>
+          {t('review.openReceipt')}
+        </ReviewLink>
       </div>
       <LineEditForm
         values={values}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ReceiptChain } from '../../api/receipts';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -6,12 +7,6 @@ import { Card } from '../../components/ui/Card';
 interface EArchivePanelProps {
   chain: ReceiptChain | null;
 }
-
-const captchaNotes: Record<ReceiptChain['captcha'], string | null> = {
-  none: null,
-  image: 'The portal shows an image captcha; type it yourself.',
-  turnstile: 'The portal shows a Cloudflare Turnstile challenge.',
-};
 
 function portalHost(url: string): string {
   try {
@@ -23,6 +18,7 @@ function portalHost(url: string): string {
 
 /** Portal link and paste-ready values for a known chain; nothing otherwise. */
 export function EArchivePanel({ chain }: EArchivePanelProps) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,8 +36,10 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
   if (missing.length > 0) {
     return (
       <p className="text-small text-muted">
-        {chain.name} e-archive — this receipt is missing:{' '}
-        {missing.map((field) => field.description).join(', ')}.
+        {t('receipts.eArchive.missing', {
+          chain: chain.name,
+          fields: missing.map((field) => field.description).join(', '),
+        })}
       </p>
     );
   }
@@ -69,12 +67,15 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
     }
   }
 
-  const captchaNote = captchaNotes[chain.captcha];
+  const captchaNote =
+    chain.captcha === 'none'
+      ? null
+      : t(`receipts.eArchive.captcha.${chain.captcha}`);
 
   return (
     <Card
-      title={`${chain.name} e-archive`}
-      description="Open the portal, paste each value and complete the challenge yourself."
+      title={t('receipts.eArchive.title', { chain: chain.name })}
+      description={t('receipts.eArchive.description')}
     >
       <div className="flex flex-col gap-4">
         <a
@@ -83,15 +84,15 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
           rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center self-start font-medium text-accent underline underline-offset-2"
         >
-          Open {portalHost(chain.portalUrl)}
+          {t('receipts.eArchive.open', { host: portalHost(chain.portalUrl) })}
         </a>
         {chain.fields.map((field) => {
           const label =
             failed === field.name
-              ? 'Copy failed'
+              ? t('receipts.eArchive.copyFailed')
               : copied === field.name
-                ? 'Copied'
-                : 'Copy';
+                ? t('receipts.eArchive.copied')
+                : t('receipts.eArchive.copy');
           return (
             <div key={field.name} className="flex flex-col gap-1">
               <span className="text-caption font-medium text-muted">
@@ -102,7 +103,9 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  aria-label={`Copy ${field.description}`}
+                  aria-label={t('receipts.eArchive.copyLabel', {
+                    field: field.description,
+                  })}
                   onClick={() => void copyValue(field.name, field.value ?? '')}
                 >
                   {label}
@@ -113,7 +116,7 @@ export function EArchivePanel({ chain }: EArchivePanelProps) {
         })}
         {chain.fields.length === 0 ? (
           <p className="text-small text-muted">
-            The fields this portal asks for are not recorded yet.
+            {t('receipts.eArchive.unknownFields')}
           </p>
         ) : null}
         {captchaNote ? (

@@ -5,6 +5,7 @@ import {
   useState,
   type FocusEvent,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
@@ -31,13 +32,13 @@ import { ReviewContext } from './ReviewContext';
 import { SumMismatchQuestion } from './SumMismatchQuestion';
 
 const CONFIRM_HINTS = {
-  low_confidence: 'to confirm',
-  new_store: 'to confirm',
-  uncertain_match: 'to confirm',
-  code_conflict: 'to confirm',
-  line_math: 'to accept the printed total',
-  sum_mismatch: 'to accept the difference',
-  possible_duplicate: 'to keep both',
+  low_confidence: 'review.keys.confirm',
+  new_store: 'review.keys.confirm',
+  uncertain_match: 'review.keys.confirm',
+  code_conflict: 'review.keys.confirm',
+  line_math: 'review.keys.acceptTotal',
+  sum_mismatch: 'review.keys.acceptDifference',
+  possible_duplicate: 'review.keys.keepBoth',
   missing_field: null,
 } as const;
 
@@ -71,6 +72,7 @@ export function FlagResolutionCard({
   onPrevious,
   onNext,
 }: FlagResolutionCardProps) {
+  const { t } = useTranslation();
   const { flag, receipt, lineItem } = entry;
   const resolveMutation = useResolveReviewFlag();
   const receiptDetailQuery = useReceipt(receipt.id);
@@ -129,10 +131,16 @@ export function FlagResolutionCard({
   // The queue entry carries only a summary, so the printed identity comes
   // from the same detail fetch that supplies the image preview.
   const identityFacts = [
-    { label: 'Invoice number', value: receiptDetail?.invoiceNumber },
-    { label: 'ETTN', value: receiptDetail?.ettn },
-    { label: 'Seller tax number', value: receiptDetail?.sellerTaxNumber },
-  ].filter((fact): fact is { label: string; value: string } =>
+    {
+      label: t('receipts.form.invoiceNumber'),
+      value: receiptDetail?.invoiceNumber,
+    },
+    { label: t('receipts.form.ettn'), value: receiptDetail?.ettn },
+    {
+      label: t('receipts.form.sellerTaxNumber'),
+      value: receiptDetail?.sellerTaxNumber,
+    },
+  ].filter((fact): fact is typeof fact & { value: string } =>
     Boolean(fact.value),
   );
 
@@ -244,9 +252,9 @@ export function FlagResolutionCard({
 
   const confirmHint = CONFIRM_HINTS[flag.kind];
   const keyHints = [
-    confirmHint ? `C ${confirmHint}` : null,
-    hasOthers ? 'N for the next one' : null,
-    hasOthers ? 'P for the previous one' : null,
+    confirmHint ? t(confirmHint) : null,
+    hasOthers ? t('review.keys.next') : null,
+    hasOthers ? t('review.keys.previous') : null,
   ].filter(Boolean);
 
   return (
@@ -261,7 +269,7 @@ export function FlagResolutionCard({
         <div className="flex items-center gap-1 lg:-mt-3">
           <button
             type="button"
-            aria-label="Previous question"
+            aria-label={t('review.previous')}
             disabled={!hasOthers}
             className="-ml-4 grid size-11 place-items-center disabled:cursor-not-allowed disabled:opacity-50"
             onClick={onPrevious}
@@ -282,8 +290,10 @@ export function FlagResolutionCard({
             </svg>
           </button>
           <span className="text-quiet">
-            {index + 1} of {totalOpen}
-            {totalOpen > totalInPage ? ` (${totalInPage} shown)` : ''}
+            {t('review.position', { index: index + 1, total: totalOpen })}
+            {totalOpen > totalInPage
+              ? ` ${t('review.shown', { count: totalInPage })}`
+              : ''}
           </span>
           <Button
             variant="ghost"
@@ -292,12 +302,12 @@ export function FlagResolutionCard({
             onClick={onNext}
             className="-mr-3 ml-auto"
           >
-            Skip
+            {t('review.skip')}
           </Button>
           {/* Phones have no app header here, so the page needs its own way out. */}
           <Link
             to="/receipts"
-            aria-label="Back to receipts"
+            aria-label={t('receipts.detail.back')}
             className="-mr-4 grid size-11 place-items-center sm:hidden"
           >
             <svg
@@ -315,7 +325,11 @@ export function FlagResolutionCard({
             </svg>
           </Link>
         </div>
-        <Progress label="Review progress" value={index + 1} max={totalOpen} />
+        <Progress
+          label={t('review.progress')}
+          value={index + 1}
+          max={totalOpen}
+        />
         <h1 className="receipt-review-heading mt-4 text-balance lg:mt-6">
           {heading}
         </h1>
@@ -330,12 +344,12 @@ export function FlagResolutionCard({
             <ReceiptPhoto receipt={receiptDetail} mode="review" />
           ) : receiptDetailQuery.isError ? (
             <ErrorState
-              title="Could not load receipt photo"
+              title={t('review.photoFailed')}
               message={getErrorMessage(receiptDetailQuery.error)}
               onRetry={() => void receiptDetailQuery.refetch()}
             />
           ) : (
-            <Spinner label="Loading photo..." showLabel />
+            <Spinner label={t('review.loadingPhoto')} showLabel />
           )}
         </div>
       )}
@@ -354,14 +368,13 @@ export function FlagResolutionCard({
         {renderQuestion()}
         {keyHints.length > 0 ? (
           <p className="hidden text-small text-quiet lg:block">
-            Press {keyHints.join(', ')}.
+            {t('review.keys.press', { keys: keyHints.join(', ') })}
           </p>
         ) : null}
         {identityFacts.length > 0 && !isDuplicate ? (
           <details className="border-t border-line text-small text-quiet">
             <summary className="flex min-h-11 cursor-pointer items-center justify-between font-semibold">
-              Invoice number, ETTN and tax number{' '}
-              <span aria-hidden="true">+</span>
+              {t('review.identity')} <span aria-hidden="true">+</span>
             </summary>
             {identityFacts.map((fact) => (
               <p key={fact.label} className="mt-2 wrap-anywhere">

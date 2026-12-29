@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { receiptImageUrl, type Receipt } from '../../api/receipts';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { i18n } from '../../i18n/i18n';
 
 interface ReceiptPhotoProps {
   receipt: Pick<Receipt, 'id' | 'title' | 'images'>;
@@ -13,11 +15,15 @@ function imageCaption({
   position,
   contentType,
 }: Receipt['images'][number]): string {
-  return `Page ${position + 1} · ${contentType}`;
+  return i18n.t('receipts.photo.caption', {
+    page: position + 1,
+    type: contentType,
+  });
 }
 
 /** Shows the stored receipt and opens its full-size view without changing the file. */
 export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState(0);
   const [unavailable, setUnavailable] = useState<Record<string, boolean>>({});
@@ -25,8 +31,8 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
   if (!first) {
     return (
       <EmptyState
-        title="No image attached"
-        description="No receipt image file is stored for this entry."
+        title={t('receipts.photo.noneTitle')}
+        description={t('receipts.photo.noneDescription')}
       />
     );
   }
@@ -40,11 +46,16 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
             {imageCaption(image)}
           </figcaption>
           {unavailable[image.id] ? (
-            <p className="text-small text-error">Could not load photo.</p>
+            <p className="text-small text-error">
+              {t('receipts.photo.failed')}.
+            </p>
           ) : (
             <img
               src={url}
-              alt={`${receipt.title.trim() || 'Receipt'} image ${index + 1}`}
+              alt={t('receipts.photo.alt', {
+                title: receipt.title.trim() || t('receipts.photo.receipt'),
+                page: index + 1,
+              })}
               onError={() =>
                 setUnavailable((previous) => ({
                   ...previous,
@@ -67,7 +78,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
       className="min-h-12 min-w-25.5"
       onClick={() => setTurns((previous) => (previous + 1) % 4)}
     >
-      Rotate
+      {t('receipts.photo.rotate')}
     </Button>
   );
   const downloads = (
@@ -83,14 +94,16 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
           download
           className="inline-flex min-h-12 min-w-31.5 items-center justify-center rounded-control border-2 border-ink px-6 text-small font-semibold"
         >
-          {image.original ? 'Download original' : 'Download'}
+          {image.original
+            ? t('receipts.photo.downloadOriginal')
+            : t('receipts.photo.download')}
         </a>
       ))}
     </>
   );
 
   return (
-    <section aria-label="Receipt image" className="min-w-0">
+    <section aria-label={t('receipts.photo.section')} className="min-w-0">
       {!isPlain ? (
         <button
           type="button"
@@ -111,16 +124,16 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
             />
           )}
           <span className="flex-1">
-            <strong className="block">Photo</strong>
+            <strong className="block">{t('receipts.photo.photo')}</strong>
             <span className="block text-caption text-quiet">
               {receipt.images.length === 1
                 ? imageCaption(first)
-                : `${receipt.images.length} pages`}
+                : t('receipts.photo.pages', { count: receipt.images.length })}
             </span>
             <span className="text-small text-quiet">
               {unavailable[first.id]
-                ? 'Could not load photo'
-                : 'Tap to compare'}
+                ? t('receipts.photo.failed')
+                : t('receipts.photo.compare')}
             </span>
           </span>
           <span aria-hidden="true" className="text-heading text-quiet">
@@ -140,7 +153,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
           <button
             type="button"
             className="absolute right-1 bottom-1 grid size-11 place-items-center text-ink"
-            aria-label="Zoom in"
+            aria-label={t('receipts.photo.zoom')}
             onClick={() => setOpen(true)}
           >
             <svg
@@ -168,7 +181,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
             onClick={() => setOpen(true)}
             className="min-h-12 min-w-27.5"
           >
-            Zoom in
+            {t('receipts.photo.zoom')}
           </Button>
           {downloads}
         </div>
@@ -176,7 +189,7 @@ export function ReceiptPhoto({ receipt, mode }: ReceiptPhotoProps) {
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Receipt photo"
+        title={t('receipts.photo.title')}
         className="max-w-content"
         footer={
           <>
