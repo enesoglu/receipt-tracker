@@ -62,15 +62,27 @@ func combinationProblem() *apperr.Error {
 	return apperr.New(apperr.Invalid, "Send the original photo with exactly one file.").WithField("original", "only with one file")
 }
 
+// readProblem maps a multipart read failure to the request error the problem
+// writer turns into a response: an over-limit body stays 413, anything else
+// is a 400 invalid multipart form.
+func readProblem(err error) error {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return err
+	}
+	return apperr.Wrap(apperr.Invalid, "The upload is not a valid multipart form.", err)
+}
+
 // UploadReceipts submits the uploaded files, one receipt each, and reports
 // a result per file. A request with exactly one file may also carry one
 // `original` part, the untouched photo the file was made from, which pairs
 // with the file in either part order.
 //
 // Parts are collected before submission so that a request with more than
-// the limit, or an invalid original, is rejected before any receipt is
-// committed. A body that breaks after a complete part still commits that
-// part's receipt and is reported as a bad request with no per-file results.
+// the limit, or an invalid or unreadable original, is rejected before any
+// receipt is committed. A body that breaks after a complete part still
+// commits that part's receipt (unless it breaks inside a known original
+// part) and is reported as a bad request with no per-file results.
 // The web client never sends more than four files.
 func (h uploadsHandlers) UploadReceipts(ctx context.Context, request UploadReceiptsRequestObject) (UploadReceiptsResponseObject, error) {
 	if h.uploads == nil {
@@ -81,10 +93,11 @@ func (h uploadsHandlers) UploadReceipts(ctx context.Context, request UploadRecei
 		return nil, unauthenticated()
 	}
 	// Collect the parts first so that a request with more than the limit,
-	// or an invalid original, is rejected before any receipt is committed.
-	// A broken body still commits any complete parts collected before it.
-	// The parts are small enough to hold in memory for the duration of one
-	// request.
+	// or an invalid or unreadable original, is rejected before any receipt
+	// is committed. A broken body still commits any complete parts
+	// collected before it, except when the failure happens inside a known
+	// original part. The parts are small enough to hold in memory for the
+	// duration of one request.
 	// bufferedOriginal is an original part seen before its file, waiting
 	// for that file. The contract allows one original per request, so
 	// this is the only original body ever held at once.
@@ -154,9 +167,7 @@ parse:
 				data, err := io.ReadAll(io.LimitReader(next, maxUploadFileBytes+1))
 				_ = next.Close()
 				if err != nil {
-					collectedFiles = append(collectedFiles, entry)
-					readErr = err
-					break parse
+					return nil, readProblem(err)
 				}
 				original, problem := judgeOriginal(next.FileName(), data)
 				if problem != nil {
@@ -179,8 +190,7 @@ parse:
 			data, err := io.ReadAll(io.LimitReader(part, maxUploadFileBytes+1))
 			_ = part.Close()
 			if err != nil {
-				readErr = err
-				break parse
+				return nil, readProblem(err)
 			}
 			original, problem := judgeOriginal(part.FileName(), data)
 			if problem != nil {
@@ -222,12 +232,9 @@ parse:
 	}
 	results := h.uploads.Submit(ctx, userID, ingest.SourceWeb, files)
 
-	var tooLarge *http.MaxBytesError
 	switch {
-	case errors.As(readErr, &tooLarge):
-		return nil, readErr
 	case readErr != nil:
-		return nil, apperr.Wrap(apperr.Invalid, "The upload is not a valid multipart form.", readErr)
+		return nil, readProblem(readErr)
 	case len(results) == 0:
 		return nil, apperr.New(apperr.Invalid, "Choose at least one photo to upload.").WithField("files", "at least one file is required")
 	}

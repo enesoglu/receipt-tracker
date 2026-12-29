@@ -358,6 +358,82 @@ func TestUploadReceipts_RefusesSeparatedOriginal(t *testing.T) {
 	}
 }
 
+func TestUploadReceipts_RefusesTruncatedOriginalWithoutCommittingFile(t *testing.T) {
+	tests := []struct {
+		name           string
+		unrelatedParts []part
+	}{
+		{"original after file", nil},
+		{"original after unrelated part", []part{{"note", "note.txt", []byte("an unrelated field")}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newUploadServer(t)
+			scan := smallJPEG(t, 51)
+			camera := smallJPEG(t, 52)
+
+			var broken bytes.Buffer
+			form := multipart.NewWriter(&broken)
+			parts := make([]part, 0, len(tt.unrelatedParts)+2)
+			parts = append(parts, part{"files", "scan.jpg", scan})
+			parts = append(parts, tt.unrelatedParts...)
+			parts = append(parts, part{"original", "camera.jpg", camera[:len(camera)/2]})
+			for _, p := range parts {
+				w, err := form.CreateFormFile(p.field, p.name)
+				if err != nil {
+					t.Fatalf("create part: %v", err)
+				}
+				if _, err := w.Write(p.content); err != nil {
+					t.Fatalf("write part: %v", err)
+				}
+			}
+			// Leave the multipart writer unclosed so the original part's MIME
+			// body ends prematurely without a closing boundary.
+			response := s.call(s.alice, &broken, form.FormDataContentType())
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400; body: %s", response.Code, response.Body)
+			}
+			decodeProblem(t, response)
+
+			var receiptCount, imageCount int
+			if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM receipts WHERE user_id = $1", s.alice).Scan(&receiptCount); err != nil {
+				t.Fatalf("count receipts: %v", err)
+			}
+			if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM receipt_images WHERE user_id = $1", s.alice).Scan(&imageCount); err != nil {
+				t.Fatalf("count receipt images: %v", err)
+			}
+			if receiptCount != 0 || imageCount != 0 {
+				t.Fatalf("rows after malformed upload = %d receipts, %d images; want 0 and 0", receiptCount, imageCount)
+			}
+
+			// Retrying the same scan with a complete original creates the
+			// receipt and stores both images rather than reporting a duplicate.
+			body, contentType := multipartBody(t,
+				part{"files", "scan.jpg", scan},
+				part{"original", "camera.jpg", camera},
+			)
+			got := decodeUpload(t, s.call(s.alice, body, contentType))
+			if len(got.Results) != 1 || got.Results[0].Outcome != httpapi.UploadOutcomeCreated {
+				t.Fatalf("retry results = %+v, want one created receipt", got.Results)
+			}
+			receiptID := *got.Results[0].ReceiptId
+			imageID, originalType, originalSize := s.imageOf(t, receiptID)
+			if originalType != "image/jpeg" || originalSize != int64(len(camera)) {
+				t.Fatalf("original columns = %s %d, want the complete jpeg original", originalType, originalSize)
+			}
+
+			imageResp := s.get(s.alice, fmt.Sprintf("/api/v1/receipts/%s/images/%s", receiptID, imageID))
+			if imageResp.Code != http.StatusOK || !bytes.Equal(imageResp.Body.Bytes(), scan) {
+				t.Errorf("GET image = %d, want the scan bytes untouched", imageResp.Code)
+			}
+			originalResp := s.get(s.alice, fmt.Sprintf("/api/v1/receipts/%s/images/%s?variant=original", receiptID, imageID))
+			if originalResp.Code != http.StatusOK || !bytes.Equal(originalResp.Body.Bytes(), camera) {
+				t.Errorf("GET variant=original = %d, want the original bytes untouched", originalResp.Code)
+			}
+		})
+	}
+}
+
 func TestUploadReceipts_HEICFileWithExplicitOriginalStoresTheExplicitOne(t *testing.T) {
 	s := newUploadServer(t)
 	heic, err := os.ReadFile("../ingest/testdata/sample.heic")
