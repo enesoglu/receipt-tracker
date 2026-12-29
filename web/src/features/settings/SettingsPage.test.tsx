@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,6 +11,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { components } from '../../api/schema.gen';
+import { setLanguage } from '../../i18n/i18n';
 import { mockUser, resetMockState, setMockAuthMode } from '../../mocks/data';
 import { server } from '../../mocks/server';
 import { ThemeDot } from '../shell/ThemeDot';
@@ -342,6 +344,39 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText('Note')).toHaveValue('Weekly groceries');
   });
 
+  it.each(['defaults', 'line suggestions'])(
+    'retranslates a failed %s save after switching languages',
+    async (form) => {
+      server.use(
+        http.put(
+          '/api/v1/settings',
+          () =>
+            new HttpResponse(null, {
+              status: 500,
+              statusText: 'Request failed',
+            }),
+        ),
+      );
+      renderSettingsPage();
+
+      if (form === 'defaults') {
+        fireEvent.change(await screen.findByLabelText('Currency'), {
+          target: { value: 'EUR' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+      } else {
+        fireEvent.click(await screen.findByRole('switch'));
+      }
+
+      expect(await screen.findByText('Request failed')).toBeVisible();
+      fireEvent.click(screen.getByRole('radio', { name: 'Türkçe' }));
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Ayarlar kaydedilemedi');
+      expect(alert).toHaveTextContent('İstek başarısız oldu');
+    },
+  );
+
   it('shows the singular when one extraction page remains', async () => {
     server.use(
       http.get('/api/v1/usage', () =>
@@ -432,6 +467,30 @@ describe('SettingsPage', () => {
     expect(
       screen.getByText('Google Drive is not connected'),
     ).toBeInTheDocument();
+  });
+
+  it('retranslates a failed Drive disconnect after switching languages', async () => {
+    server.use(
+      http.delete(
+        '/api/v1/storage/connection',
+        () =>
+          new HttpResponse(null, { status: 500, statusText: 'Request failed' }),
+      ),
+    );
+    renderSettingsPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Confirm disconnect' }),
+    );
+    expect(await within(dialog).findByText('Request failed')).toBeVisible();
+
+    act(() => setLanguage('tr'));
+
+    const alert = within(dialog).getByRole('alert');
+    expect(alert).toHaveTextContent('Google Drive bağlantısı kesilemedi');
+    expect(alert).toHaveTextContent('İstek başarısız oldu');
   });
 
   it('shows not_connected state with Connect Google Drive link for admins', async () => {

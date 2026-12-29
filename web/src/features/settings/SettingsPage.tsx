@@ -75,7 +75,9 @@ export function SettingsPage() {
     | null
   >(null);
   const [disconnectDialogOpen, setDisconnectDialogOpen] = useState(false);
-  const [disconnectError, setDisconnectError] = useState<string | null>(null);
+  const [disconnectError, setDisconnectError] = useState<{
+    error: unknown;
+  } | null>(null);
 
   async function handleConfirmDisconnect() {
     setDisconnectError(null);
@@ -84,7 +86,7 @@ export function SettingsPage() {
       setDisconnectDialogOpen(false);
       setNotice('backup.disconnected');
     } catch (error) {
-      setDisconnectError(getErrorMessage(error));
+      setDisconnectError({ error });
     }
   }
 
@@ -521,7 +523,7 @@ export function SettingsPage() {
           {disconnectError ? (
             <ErrorState
               title={t('settings.backup.disconnectFailed')}
-              message={disconnectError}
+              message={getErrorMessage(disconnectError.error)}
             />
           ) : null}
 

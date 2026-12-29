@@ -1,5 +1,5 @@
 import { i18n } from '../i18n/i18n';
-import { ApiError } from './client';
+import { ApiError, NetworkError, REQUEST_FAILED } from './client';
 
 export interface FormattedApiError {
   title: string;
@@ -35,9 +35,14 @@ export function formatApiError(
         fieldErrors[entry.field] = entry.message;
       }
     }
+    // The client's own title, for an answer that was no problem document.
+    const title =
+      error.problem.title === REQUEST_FAILED
+        ? i18n.t('errors.requestFailed')
+        : error.problem.title;
     return {
-      title: error.problem.title,
-      message: error.problem.detail ?? error.problem.title,
+      title,
+      message: error.problem.detail ?? title,
       status: error.problem.status,
       code: error.problem.code,
       requestId: error.problem.requestId,
@@ -48,7 +53,10 @@ export function formatApiError(
   if (error instanceof Error) {
     return {
       title: i18n.t('errors.connection'),
-      message: error.message || fallback,
+      message:
+        error instanceof NetworkError
+          ? i18n.t('errors.unreachable')
+          : error.message || fallback,
       fieldErrors: {},
     };
   }
