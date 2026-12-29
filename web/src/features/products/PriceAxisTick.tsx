@@ -16,7 +16,7 @@ export function PriceAxisTick({
   const ticks = useYAxisTicks();
   const values = [...new Set(ticks?.map(({ value }) => String(value)))];
   const format = (amount: string, digits: number) =>
-    formatMoney(amount, currency, 'en-US', '—', 'narrowSymbol', digits);
+    formatMoney(amount, currency, undefined, '—', 'narrowSymbol', digits);
   const digits =
     [0, 2, 3, 4, 5, 6].find(
       (digits) =>

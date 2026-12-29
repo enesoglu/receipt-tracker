@@ -217,7 +217,6 @@ export function ProductsListPage() {
                                   : ''}
                                 <DateText
                                   value={row.lastPurchase.purchasedOn}
-                                  locale="en-GB"
                                   format="day"
                                 />
                               </span>

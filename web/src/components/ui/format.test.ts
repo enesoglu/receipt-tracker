@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateValue, formatMoney, formatQuantity } from './format';
+import { setLanguage } from '../../i18n/i18n';
+import {
+  formatDateValue,
+  formatMoney,
+  formatPercent,
+  formatQuantity,
+  localDecimal,
+} from './format';
 
 // Audit timestamps render in the viewer's local zone. Pin UTC+3 so the
 // midnight rollover is deterministic on any host.
@@ -45,5 +52,54 @@ describe('formatMoney', () => {
     expect(formatMoney('84.50', 'JPY')).toMatch(/84\.50/);
     expect(formatMoney('1234.56', 'KWD')).toMatch(/1,234\.56(?!\d)/);
     expect(formatMoney('1234.56', 'KWD')).not.toMatch(/1,234\.560/);
+  });
+});
+
+describe('formats by language', () => {
+  const written = () => ({
+    lira: formatMoney('1125.50', 'TRY', undefined, '—', 'narrowSymbol'),
+    euro: formatMoney('-1125.50', 'EUR'),
+    unknownCurrency: formatMoney('1125.50', 'not a code'),
+    quantity: formatQuantity('1.250'),
+    amount: localDecimal('1125.50'),
+    percent: formatPercent(12),
+    date: formatDateValue('2026-11-20'),
+    day: formatDateValue('2026-11-20', 'day'),
+    month: formatDateValue('2026-11', 'month'),
+  });
+
+  it('writes English the way it always has', () => {
+    expect(written()).toEqual({
+      lira: '₺1,125.50',
+      euro: '-€1,125.50',
+      unknownCurrency: '1125.50 not a code',
+      quantity: '1.25',
+      amount: '1125.50',
+      percent: '12%',
+      date: '20 Nov 2026',
+      day: '20 Nov',
+      month: 'Nov 2026',
+    });
+  });
+
+  it('writes Turkish with a decimal comma, a leading percent sign and Turkish months', () => {
+    setLanguage('tr');
+
+    expect(written()).toEqual({
+      lira: '₺1.125,50',
+      euro: '-€1.125,50',
+      unknownCurrency: '1125,50 not a code',
+      quantity: '1,25',
+      amount: '1125,50',
+      percent: '%12',
+      date: '20 Kas 2026',
+      day: '20 Kas',
+      month: 'Kas 2026',
+    });
+  });
+
+  it('keeps absent amounts blank in an edit field', () => {
+    expect(localDecimal(null)).toBe('');
+    expect(localDecimal(undefined)).toBe('');
   });
 });

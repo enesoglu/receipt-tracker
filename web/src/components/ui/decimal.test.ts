@@ -6,6 +6,8 @@ import {
   positiveQuantityMessage,
   validateDecimal,
 } from './decimal';
+import { formatQuantity, localDecimal } from './format';
+import { setLanguage } from '../../i18n/i18n';
 
 describe('normaliseDecimal', () => {
   it('trims, turns the decimal comma into a dot and blanks empty input', () => {
@@ -115,4 +117,29 @@ describe('validateDecimal', () => {
     expect(validateDecimal('', 'money')).toBeNull();
     expect(validateDecimal('   ', 'quantity')).toBeNull();
   });
+});
+
+describe.each(['en', 'tr'] as const)('amounts typed in %s', (language) => {
+  it.each(['1.125,50', '1,125.50', '1125.50', '1125,50'])(
+    'reads %s as the same amount',
+    (value) => {
+      setLanguage(language);
+
+      expect(validateDecimal(value, 'money')).toBeNull();
+      expect(normaliseDecimal(value)).toBe('1125.50');
+    },
+  );
+
+  it('reads back the start value of an edit field', () => {
+    setLanguage(language);
+
+    expect(normaliseDecimal(localDecimal('1125.50'))).toBe('1125.50');
+    expect(normaliseDecimal(formatQuantity('1.250'))).toBe('1.25');
+  });
+});
+
+it('explains an ambiguous amount with the decimal mark of the language', () => {
+  setLanguage('tr');
+
+  expect(validateDecimal('1.125', 'money')).toContain('1125,00');
 });

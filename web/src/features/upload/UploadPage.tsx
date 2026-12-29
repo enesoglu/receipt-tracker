@@ -23,6 +23,7 @@ import type { UploadItem } from '../../api/upload-queue';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { formatPercent } from '../../components/ui/format';
 import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
 import { ReceiptThumbnail } from './ReceiptThumbnail';
@@ -92,7 +93,7 @@ function describeQueueItem(
       variant: 'accent',
       detail:
         sent && percent !== null
-          ? `Uploading, ${percent}%`
+          ? `Uploading, ${formatPercent(percent)}`
           : 'Sending photo to the server...',
       percent,
       receiptId: null,

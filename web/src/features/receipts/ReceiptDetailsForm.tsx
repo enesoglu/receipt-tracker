@@ -14,9 +14,9 @@ import {
 import { Button } from '../../components/ui/Button';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
 import {
-  DATE_LOCALE,
   formatDateValue,
   formatMoney,
+  localDecimal,
 } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { FieldFlagNotice } from './FieldFlagNotice';
@@ -30,9 +30,9 @@ function toFormValues(receipt: Receipt) {
     purchasedOn: receipt.purchasedOn ?? '',
     purchasedTime: receipt.purchasedTime ?? '',
     currency: receipt.currency,
-    subtotal: receipt.subtotal ?? '',
-    taxTotal: receipt.taxTotal ?? '',
-    total: receipt.total ?? '',
+    subtotal: localDecimal(receipt.subtotal),
+    taxTotal: localDecimal(receipt.taxTotal),
+    total: localDecimal(receipt.total),
     invoiceNumber: receipt.invoiceNumber ?? '',
     ettn: receipt.ettn ?? '',
     sellerTaxNumber: receipt.sellerTaxNumber ?? '',
@@ -139,7 +139,7 @@ export function ReceiptDetailsForm({
       : formatMoney(
           normaliseDecimal(values[name]),
           values.currency,
-          'en-US',
+          undefined,
           '',
           'narrowSymbol',
         );
@@ -178,7 +178,7 @@ export function ReceiptDetailsForm({
             displayValue={formatDateValue(
               values.purchasedOn,
               'date',
-              DATE_LOCALE,
+              undefined,
               '',
             )}
             {...field('purchasedOn', 'purchased_on')}
@@ -203,21 +203,21 @@ export function ReceiptDetailsForm({
       <div className="grid grid-cols-3 gap-4">
         <Input
           label="Subtotal"
-          placeholder="0.00"
+          placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('subtotal')}
           {...field('subtotal')}
         />
         <Input
           label="Tax"
-          placeholder="0.00"
+          placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('taxTotal')}
           {...field('taxTotal', 'tax_total')}
         />
         <Input
           label="Total"
-          placeholder="0.00"
+          placeholder={localDecimal('0.00')}
           inputMode="decimal"
           displayValue={amount('total')}
           {...field('total')}

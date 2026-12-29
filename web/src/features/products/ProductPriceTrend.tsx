@@ -10,20 +10,11 @@ import {
   YAxis,
 } from 'recharts';
 import type { components } from '../../api/schema.gen';
-import { DATE_LOCALE } from '../../components/ui/format';
 import { formatMoney } from '../../components/ui/format';
 import { Money } from '../../components/ui/Money';
 import type { CurrencyPriceHistoryGroup } from './price-history-chart';
+import { dateLocale } from '../../i18n/i18n';
 import { PriceAxisTick } from './PriceAxisTick';
-
-const dayLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-const monthLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
-  month: 'short',
-  timeZone: 'UTC',
-});
 
 /** A price timeline with its latest comparable value; purchase rows provide the exact data. */
 export function ProductPriceTrend({
@@ -43,6 +34,14 @@ export function ProductPriceTrend({
         ? lastPurchase.unitPrice
         : points[0]?.unitPrice
       : points.find((point) => point.basisPrice !== null)?.basisPrice;
+  const dayLabel = new Intl.DateTimeFormat(dateLocale(), {
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+  const monthLabel = new Intl.DateTimeFormat(dateLocale(), {
+    month: 'short',
+    timeZone: 'UTC',
+  });
   const data = chartRows
     .map((row) => {
       const date = new Date(`${row.purchasedOn}T00:00:00Z`);
@@ -125,7 +124,7 @@ export function ProductPriceTrend({
                   formatMoney(
                     String(value),
                     currency,
-                    'en-US',
+                    undefined,
                     '—',
                     'narrowSymbol',
                   )

@@ -19,7 +19,11 @@ import {
   normaliseDecimal,
   validateDecimal,
 } from '../../components/ui/decimal';
-import { formatMoney, formatQuantity } from '../../components/ui/format';
+import {
+  formatMoney,
+  formatQuantity,
+  localDecimal,
+} from '../../components/ui/format';
 import {
   formatReviewFlagSummary,
   getOpenFlagsForLineItem,
@@ -43,8 +47,8 @@ function toFormValues(item: LineItem): LineItemFormValues {
     name: item.name,
     quantity: formatQuantity(item.quantity, ''),
     quantityUnit: item.quantityUnit ?? '',
-    unitPrice: item.unitPrice ?? '',
-    lineTotal: item.lineTotal ?? '',
+    unitPrice: localDecimal(item.unitPrice),
+    lineTotal: localDecimal(item.lineTotal),
     productCode: item.productCode ?? '',
   };
 }
@@ -137,7 +141,7 @@ export function ReceiptLineItemsCard({ receipt }: ReceiptLineItemsCardProps) {
     ...editDraft,
   };
   const money = (value: string | null) =>
-    formatMoney(value, receipt.currency, 'en-US', '—', 'narrowSymbol');
+    formatMoney(value, receipt.currency, undefined, '—', 'narrowSymbol');
 
   function startEdit(item: LineItem) {
     setAdding(false);

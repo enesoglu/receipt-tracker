@@ -5,7 +5,7 @@ import {
   normaliseDecimal,
   validateDecimal,
 } from '../../components/ui/decimal';
-import { formatQuantity } from '../../components/ui/format';
+import { formatQuantity, localDecimal } from '../../components/ui/format';
 
 type LineItemInput = components['schemas']['LineItemInput'];
 
@@ -39,8 +39,8 @@ export function initialLineValues({
     name: lineItem?.name ?? '',
     quantity: formatQuantity(lineItem?.quantity ?? detail?.quantity, ''),
     quantityUnit: lineItem?.quantityUnit ?? '',
-    unitPrice: lineItem?.unitPrice ?? detail?.unitPrice ?? '',
-    lineTotal: lineItem?.lineTotal ?? detail?.lineTotal ?? '',
+    unitPrice: localDecimal(lineItem?.unitPrice ?? detail?.unitPrice),
+    lineTotal: localDecimal(lineItem?.lineTotal ?? detail?.lineTotal),
     productCode: lineItem?.productCode ?? '',
   };
 }
