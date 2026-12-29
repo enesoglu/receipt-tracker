@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Money } from '../../components/ui/Money';
 import type { CurrencyMonthlySpendingGroup } from './spending-helpers';
 
@@ -11,19 +12,21 @@ export function SpendingTotals({
   activeMonth: string;
   onSelectMonth: (month: string) => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="mb-5 flex min-w-0 flex-col gap-4">
       {groups.map((group) => (
         <table key={group.currency} className="w-full text-left text-small">
           <caption className="mb-2 text-left font-bold">
-            {group.currency} monthly totals
+            {t('spending.monthlyTotals', { currency: group.currency })}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Month</th>
-              <th scope="col">Receipts</th>
+              <th scope="col">{t('ui.month')}</th>
+              <th scope="col">{t('spending.receipts')}</th>
               <th scope="col" className="text-right">
-                Total
+                {t('common.total')}
               </th>
             </tr>
           </thead>

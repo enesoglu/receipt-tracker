@@ -1,0 +1,47 @@
+/** Texts of the spending report. */
+export const spending = {
+  title: 'Spending',
+  monthly: '{{currency}} monthly spending',
+  receiptsIn_one: '{{count}} receipt in {{month}}',
+  receiptsIn_other: '{{count}} receipts in {{month}}',
+  chartPeriod: 'Chart period',
+  sixMonths: '6 months',
+  year: 'Year',
+  monthlyTotals: '{{currency}} monthly totals',
+  receipts: 'Receipts',
+  totalsAndCounts: 'Monthly totals and receipt counts',
+  excluded_one:
+    '{{count}} receipt without a date or total is not counted in any month.',
+  excluded_other:
+    '{{count}} receipts without a date or total are not counted in any month.',
+  loading: 'Loading monthly spending…',
+  failed: 'Could not load spending report',
+  emptyTitle: 'No spending data in this range',
+  emptyDescription:
+    'Receipts with totals and purchase dates will appear here grouped by currency.',
+  range: {
+    title: 'Date range',
+    from: 'From month',
+    to: 'To month',
+    reset: 'Reset to last 12 months',
+    invalid: 'Invalid month range',
+    format: 'Select valid From and To months in YYYY-MM format.',
+    order: 'From month must be on or before To month.',
+    tooLong: 'Date range cannot exceed 60 months.',
+  },
+  breakdown: {
+    title: 'Breakdown for {{month}}',
+    grouping: 'Breakdown grouping',
+    byCategory: 'By category',
+    byStore: 'By store',
+    category: '{{currency}} category breakdown',
+    store: '{{currency}} store breakdown',
+    total: '{{currency}} total: <amount/>',
+    viewReceipts: 'View receipts: {{details}}',
+    loading: 'Loading month breakdown…',
+    failed: 'Could not load month breakdown',
+    emptyTitle: 'No recorded spending in {{month}}',
+    emptyDescription: 'No receipts with totals matched this month.',
+    inspect: 'Inspect receipts for {{month}}',
+  },
+} as const;

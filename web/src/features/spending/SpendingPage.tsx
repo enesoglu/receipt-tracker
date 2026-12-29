@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useMonthBreakdown, useMonthlySpending } from '../../api/reports';
@@ -26,6 +27,7 @@ type BreakdownGroupBy = 'category' | 'store';
 
 /** Monthly spending trends with receipt drill-down by category or store. */
 export function SpendingPage() {
+  const { t } = useTranslation();
   const defaultRange = getDefaultMonthRange();
   const [fromMonth, setFromMonth] = useState(defaultRange.from);
   const [toMonth, setToMonth] = useState(defaultRange.to);
@@ -58,9 +60,7 @@ export function SpendingPage() {
   const exclusionNotice =
     excludedReceipts > 0 ? (
       <p role="status" className="text-small text-quiet md:text-body">
-        {excludedReceipts} {excludedReceipts === 1 ? 'receipt' : 'receipts'}{' '}
-        without a date or total {excludedReceipts === 1 ? 'is' : 'are'} not
-        counted in any month.
+        {t('spending.excluded', { count: excludedReceipts })}
       </p>
     ) : null;
   const monthReceiptsHref = `/receipts?month=${encodeURIComponent(activeMonth ?? toMonth)}`;
@@ -69,12 +69,12 @@ export function SpendingPage() {
     if (!activeMonth) return null;
 
     if (breakdownQuery.isPending) {
-      return <Spinner showLabel label="Loading month breakdown…" />;
+      return <Spinner showLabel label={t('spending.breakdown.loading')} />;
     }
     if (breakdownQuery.isError) {
       return (
         <ErrorState
-          title="Could not load month breakdown"
+          title={t('spending.breakdown.failed')}
           message={getErrorMessage(breakdownQuery.error)}
           onRetry={() => {
             void breakdownQuery.refetch();
@@ -86,14 +86,14 @@ export function SpendingPage() {
       const monthLabel = formatDateValue(activeMonth, 'month');
       return (
         <EmptyState
-          title={`No recorded spending in ${monthLabel}`}
-          description="No receipts with totals matched this month."
+          title={t('spending.breakdown.emptyTitle', { month: monthLabel })}
+          description={t('spending.breakdown.emptyDescription')}
           action={
             <Link
               to={monthReceiptsHref}
               className="inline-flex min-h-11 items-center font-semibold underline"
             >
-              Inspect receipts for {monthLabel}
+              {t('spending.breakdown.inspect', { month: monthLabel })}
             </Link>
           }
         />
@@ -109,15 +109,27 @@ export function SpendingPage() {
       return (
         <section
           key={currencyGroup.currency}
-          aria-label={`${currencyGroup.currency} ${groupBy} breakdown`}
+          aria-label={t(
+            groupBy === 'store'
+              ? 'spending.breakdown.store'
+              : 'spending.breakdown.category',
+            { currency: currencyGroup.currency },
+          )}
         >
           {breakdownQuery.data.currencies.length > 1 ? (
             <h3 className="py-3 text-heading font-bold">
-              {currencyGroup.currency} total:{' '}
-              <Money
-                narrow
-                value={currencyGroup.total}
-                currency={currencyGroup.currency}
+              <Trans
+                i18nKey="spending.breakdown.total"
+                values={{ currency: currencyGroup.currency }}
+                components={{
+                  amount: (
+                    <Money
+                      narrow
+                      value={currencyGroup.total}
+                      currency={currencyGroup.currency}
+                    />
+                  ),
+                }}
               />
             </h3>
           ) : null}
@@ -127,17 +139,21 @@ export function SpendingPage() {
               const uncategorized = group.kind === 'uncategorised';
               const name = uncategorized
                 ? groupBy === 'store'
-                  ? 'No store'
-                  : 'No category'
+                  ? t('common.noStore')
+                  : t('common.noCategory')
                 : group.name;
               // By store the API counts receipts; by category, their lines.
-              const unit = groupBy === 'store' ? 'receipt' : 'item';
-              const countLabel = `${group.itemCount} ${unit}${group.itemCount === 1 ? '' : 's'}`;
+              const countLabel = t(
+                groupBy === 'store' ? 'common.receipts' : 'common.items',
+                { count: group.itemCount },
+              );
               return (
                 <li key={`${group.kind}-${group.id ?? group.name}`}>
                   <Link
                     to={buildBreakdownReceiptsHref(activeMonth, group, groupBy)}
-                    aria-label={`View receipts: ${name}, ${formatMoney(group.amount, currencyGroup.currency)}, ${formatSharePercentage(group.share)}, ${countLabel}`}
+                    aria-label={t('spending.breakdown.viewReceipts', {
+                      details: `${name}, ${formatMoney(group.amount, currencyGroup.currency)}, ${formatSharePercentage(group.share)}, ${countLabel}`,
+                    })}
                     className="group grid min-h-17 grid-cols-2 items-center gap-x-2 gap-y-1 py-3 md:grid-cols-12 md:gap-x-4"
                   >
                     <span
@@ -189,13 +205,13 @@ export function SpendingPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3 md:gap-5">
-      <h1 className="sr-only">Spending</h1>
+      <h1 className="sr-only">{t('spending.title')}</h1>
       <details
         className="border-b border-line"
         open={rangeError ? true : undefined}
       >
         <summary className="min-h-11 cursor-pointer py-3 font-semibold">
-          <span>Date range</span>
+          <span>{t('spending.range.title')}</span>
           {fromMonth && toMonth ? (
             <span className="ml-2 font-normal text-quiet">
               {formatDateValue(fromMonth, 'month')} –{' '}
@@ -205,13 +221,13 @@ export function SpendingPage() {
         </summary>
         <div className="flex flex-wrap items-end gap-4 pb-3">
           <Input
-            label="From month"
+            label={t('spending.range.from')}
             type="month"
             value={fromMonth}
             onChange={(event) => setFromMonth(event.target.value)}
           />
           <Input
-            label="To month"
+            label={t('spending.range.to')}
             type="month"
             value={toMonth}
             onChange={(event) => setToMonth(event.target.value)}
@@ -225,18 +241,18 @@ export function SpendingPage() {
                 setUserSelectedMonth(null);
               }}
             >
-              Reset to last 12 months
+              {t('spending.range.reset')}
             </Button>
           ) : null}
         </div>
       </details>
       {rangeError ? (
-        <ErrorState title="Invalid month range" message={rangeError} />
+        <ErrorState title={t('spending.range.invalid')} message={rangeError} />
       ) : spendingQuery.isPending ? (
-        <Spinner showLabel label="Loading monthly spending…" />
+        <Spinner showLabel label={t('spending.loading')} />
       ) : spendingQuery.isError ? (
         <ErrorState
-          title="Could not load spending report"
+          title={t('spending.failed')}
           message={getErrorMessage(spendingQuery.error)}
           onRetry={() => {
             void spendingQuery.refetch();
@@ -259,14 +275,14 @@ export function SpendingPage() {
             <>
               {exclusionNotice}
               <EmptyState
-                title="No spending data in this range"
-                description="Receipts with totals and purchase dates will appear here grouped by currency."
+                title={t('spending.emptyTitle')}
+                description={t('spending.emptyDescription')}
                 action={
                   <Link
                     to="/upload"
                     className="inline-flex min-h-13 items-center rounded-control bg-accent px-6 font-bold text-on-accent"
                   >
-                    Upload receipts
+                    {t('common.uploadReceipts')}
                   </Link>
                 }
               />
@@ -288,7 +304,7 @@ export function SpendingPage() {
               {activeMonth ? (
                 <details className="border-y border-line">
                   <summary className="min-h-11 cursor-pointer py-3 font-semibold">
-                    Monthly totals and receipt counts
+                    {t('spending.totalsAndCounts')}
                   </summary>
                   <SpendingTotals
                     groups={currencyGroups}
@@ -298,11 +314,13 @@ export function SpendingPage() {
                 </details>
               ) : null}
               <section
-                aria-label={`Breakdown for ${formatDateValue(activeMonth, 'month')}`}
+                aria-label={t('spending.breakdown.title', {
+                  month: formatDateValue(activeMonth, 'month'),
+                })}
               >
                 <Tabs
                   flush
-                  label="Breakdown grouping"
+                  label={t('spending.breakdown.grouping')}
                   value={groupBy}
                   onChange={(next) =>
                     setGroupBy(next === 'store' ? 'store' : 'category')
@@ -310,13 +328,13 @@ export function SpendingPage() {
                   items={[
                     {
                       id: 'category',
-                      label: 'By category',
+                      label: t('spending.breakdown.byCategory'),
                       content:
                         groupBy === 'category' ? renderBreakdown() : null,
                     },
                     {
                       id: 'store',
-                      label: 'By store',
+                      label: t('spending.breakdown.byStore'),
                       content: groupBy === 'store' ? renderBreakdown() : null,
                     },
                   ]}
