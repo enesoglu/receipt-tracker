@@ -1,4 +1,6 @@
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useCategories } from '../../api/categories';
 import { ApiError } from '../../api/client';
@@ -30,27 +32,30 @@ import './product-detail.css';
 
 type ProductCodeRow = components['schemas']['ProductCode'];
 
-const codeColumns: readonly TableColumn<ProductCodeRow>[] = [
+const codeColumns = (t: TFunction): readonly TableColumn<ProductCodeRow>[] => [
   {
     key: 'code',
-    header: 'Code',
+    header: t('products.codes.code'),
     cell: (row) => <span className="font-mono text-ink">{row.code}</span>,
   },
   {
     key: 'kind',
-    header: 'Kind',
-    cell: (row) => (row.kind === 'gtin' ? 'GTIN' : 'Store code'),
+    header: t('products.codes.kind'),
+    cell: (row) =>
+      row.kind === 'gtin' ? 'GTIN' : t('products.codes.storeCode'),
   },
   {
     key: 'store',
-    header: 'Store',
+    header: t('common.store'),
     cell: (row) => (
-      <span className="text-ink">{row.store?.name ?? 'All stores'}</span>
+      <span className="text-ink">
+        {row.store?.name ?? t('common.allStores')}
+      </span>
     ),
   },
   {
     key: 'seen',
-    header: 'Seen',
+    header: t('products.codes.seen'),
     align: 'right',
     cell: (row) => (
       <span className="font-mono tabular-nums text-ink">{row.seenCount}</span>
@@ -60,6 +65,7 @@ const codeColumns: readonly TableColumn<ProductCodeRow>[] = [
 
 /** Product catalog detail view with editing, merge/split workflows, and cross-store price history. */
 export function ProductDetailPage() {
+  const { t } = useTranslation();
   const { productId } = useParams<{ productId: string }>();
 
   const productQuery = useProduct(productId);
@@ -70,8 +76,8 @@ export function ProductDetailPage() {
 
   const [statusMessage, setStatusMessage] = useState<{
     productId: string;
-    text: string;
-    createdProduct?: { id: string; canonicalName: string };
+    text?: string;
+    split?: { aliasCount: number; id: string; canonicalName: string };
     mixedSizes?: components['schemas']['MixedSizes'];
   } | null>(null);
 
@@ -105,10 +111,13 @@ export function ProductDetailPage() {
   if (productQuery.isPending) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader eyebrow="Product" title="Loading product" />
+        <PageHeader
+          eyebrow={t('products.product')}
+          title={t('products.detail.loadingTitle')}
+        />
         <Card>
           <div className="flex justify-center py-8">
-            <Spinner showLabel label="Loading product…" />
+            <Spinner showLabel label={t('products.detail.loading')} />
           </div>
         </Card>
       </div>
@@ -122,16 +131,19 @@ export function ProductDetailPage() {
     ) {
       return (
         <div className="flex flex-col gap-6">
-          <PageHeader eyebrow="Product" title="Product not found" />
+          <PageHeader
+            eyebrow={t('products.product')}
+            title={t('products.detail.notFoundTitle')}
+          />
           <EmptyState
-            title="Product not found"
-            description="This product does not exist or may have been merged into another catalog item."
+            title={t('products.detail.notFoundTitle')}
+            description={t('products.detail.notFoundDescription')}
             action={
               <Link
                 to="/products"
                 className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
               >
-                Back to products
+                {t('products.detail.back')}
               </Link>
             }
           />
@@ -141,9 +153,12 @@ export function ProductDetailPage() {
 
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader eyebrow="Product" title="Product details" />
+        <PageHeader
+          eyebrow={t('products.product')}
+          title={t('products.detail.title')}
+        />
         <ErrorState
-          title="Could not load product"
+          title={t('products.detail.failed')}
           message={getErrorMessage(productQuery.error)}
           onRetry={() => {
             void productQuery.refetch();
@@ -211,7 +226,8 @@ export function ProductDetailPage() {
     if (!selectedSourceId) return;
     setMergeError(null);
     const sourceName =
-      sourceProductQuery.data?.canonicalName ?? 'selected product';
+      sourceProductQuery.data?.canonicalName ??
+      t('products.merge.selectedProduct');
     try {
       const merged = await mergeMutation.mutateAsync({
         sourceProductId: selectedSourceId,
@@ -221,7 +237,10 @@ export function ProductDetailPage() {
       setMergeSearch('');
       setStatusMessage({
         productId: product.id,
-        text: `Merged ${sourceName} into ${product.canonicalName}.`,
+        text: t('products.merge.done', {
+          source: sourceName,
+          target: product.canonicalName,
+        }),
         mixedSizes: merged.mixedSizes ?? undefined,
       });
     } catch (error) {
@@ -238,7 +257,7 @@ export function ProductDetailPage() {
       setAliasToRemove(null);
       setStatusMessage({
         productId: product.id,
-        text: `Removed the alias ${aliasToRemove.rawName}.`,
+        text: t('products.aliases.removed', { name: aliasToRemove.rawName }),
       });
     } catch (error) {
       setRemoveAliasError(getErrorMessage(error));
@@ -264,8 +283,8 @@ export function ProductDetailPage() {
       setSplitName('');
       setStatusMessage({
         productId: product.id,
-        text: `Moved ${selectedAliases.length} ${selectedAliases.length === 1 ? 'alias' : 'aliases'} to new product`,
-        createdProduct: {
+        split: {
+          aliasCount: selectedAliases.length,
           id: created.id,
           canonicalName: created.canonicalName,
         },
@@ -285,7 +304,7 @@ export function ProductDetailPage() {
           <span aria-hidden="true" className="text-heading">
             ‹
           </span>{' '}
-          Products
+          {t('products.title')}
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
@@ -294,16 +313,30 @@ export function ProductDetailPage() {
             </h1>
             <p className="mt-2 text-quiet lg:text-nav">
               {descriptionSummary ? `${descriptionSummary}. ` : ''}
-              Bought {product.purchaseCount}{' '}
-              {product.purchaseCount === 1 ? 'time' : 'times'}.
+              {t('products.detail.bought', { count: product.purchaseCount })}
             </p>
             {product.lastPurchase ? (
               <p className="mt-1 text-small text-quiet">
-                Last bought
-                {product.lastPurchase.store
-                  ? ` at ${product.lastPurchase.store.name}`
-                  : ''}{' '}
-                on <DateText value={product.lastPurchase.purchasedOn} />
+                {product.lastPurchase.store ? (
+                  <Trans
+                    i18nKey="products.detail.lastBoughtAt"
+                    values={{ store: product.lastPurchase.store.name }}
+                    components={{
+                      date: (
+                        <DateText value={product.lastPurchase.purchasedOn} />
+                      ),
+                    }}
+                  />
+                ) : (
+                  <Trans
+                    i18nKey="products.detail.lastBought"
+                    components={{
+                      date: (
+                        <DateText value={product.lastPurchase.purchasedOn} />
+                      ),
+                    }}
+                  />
+                )}
               </p>
             ) : null}
           </div>
@@ -313,14 +346,14 @@ export function ProductDetailPage() {
               className="product-edit-action"
               onClick={() => setEditOpen(true)}
             >
-              Edit
+              {t('common.edit')}
             </Button>
             <Button
               variant="secondary"
               className="product-merge-action sm:w-34.5"
               onClick={handleOpenMergeDialog}
             >
-              Merge
+              {t('products.detail.merge')}
             </Button>
           </div>
         </div>
@@ -329,27 +362,35 @@ export function ProductDetailPage() {
       {activeStatus ? (
         <div role="status" className="border-y border-line py-3 text-small">
           <span>{activeStatus.text}</span>
-          {activeStatus.createdProduct ? (
-            <>
-              {' '}
-              <Link
-                to={`/products/${activeStatus.createdProduct.id}`}
-                className="font-semibold underline"
-              >
-                {activeStatus.createdProduct.canonicalName}
-              </Link>
-              <span>.</span>
-            </>
+          {activeStatus.split ? (
+            <Trans
+              i18nKey="products.split.done"
+              count={activeStatus.split.aliasCount}
+              values={{ name: activeStatus.split.canonicalName }}
+              components={{
+                product: (
+                  <Link
+                    to={`/products/${activeStatus.split.id}`}
+                    className="font-semibold underline"
+                  />
+                ),
+              }}
+            />
           ) : null}
           {activeStatus.mixedSizes ? (
             <div
               role="alert"
               className="mt-2 border-t border-line pt-2 text-quiet"
             >
-              The product now prints different sizes (
-              {activeStatus.mixedSizes.sizes.join(', ')}). Consider price basis{' '}
-              {activeStatus.mixedSizes.basis} to compare prices per{' '}
-              {activeStatus.mixedSizes.basis === 'kg' ? 'kilogram' : 'litre'}.
+              {t(
+                activeStatus.mixedSizes.basis === 'kg'
+                  ? 'products.detail.mixedSizesKg'
+                  : 'products.detail.mixedSizesLitre',
+                {
+                  sizes: activeStatus.mixedSizes.sizes.join(', '),
+                  basis: activeStatus.mixedSizes.basis,
+                },
+              )}
             </div>
           ) : null}
         </div>
@@ -358,7 +399,7 @@ export function ProductDetailPage() {
       <Dialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        title="Edit product"
+        title={t('products.edit.title')}
         footer={
           <Button
             variant="secondary"
@@ -368,7 +409,7 @@ export function ProductDetailPage() {
               handleOpenMergeDialog();
             }}
           >
-            Merge another product
+            {t('products.merge.title')}
           </Button>
         }
       >
@@ -388,15 +429,17 @@ export function ProductDetailPage() {
         lastPurchase={product.lastPurchase}
         printedAs={
           <section className="min-w-0">
-            <h2 className="mb-2 text-heading font-bold">Printed as</h2>
+            <h2 className="mb-2 text-heading font-bold">
+              {t('products.aliases.title')}
+            </h2>
             {product.aliases.length === 0 ? (
               <p className="text-small text-muted">
-                No receipt aliases remain on this product.
+                {t('products.aliases.empty')}
               </p>
             ) : (
               <>
                 <p className="mb-2 text-small text-quiet">
-                  Select aliases to split them into a new product.
+                  {t('products.aliases.hint')}
                 </p>
                 <ul className="divide-y divide-line border-y border-line">
                   {product.aliases.map((alias) => (
@@ -416,28 +459,37 @@ export function ProductDetailPage() {
                           }}
                         />
                         <p className="pl-9 text-small text-quiet">
-                          {alias.store?.name ?? 'Any store'},{' '}
-                          {alias.seenCount === 1
-                            ? 'once'
-                            : `${alias.seenCount} times`}
+                          {alias.store?.name ?? t('products.aliases.anyStore')},{' '}
+                          {t('products.aliases.seen', {
+                            count: alias.seenCount,
+                          })}
                         </p>
                         <p className="pl-9 text-small text-quiet">
-                          Last seen <DateText value={alias.lastSeenAt} />
+                          <Trans
+                            i18nKey="products.aliases.lastSeen"
+                            components={{
+                              date: <DateText value={alias.lastSeenAt} />,
+                            }}
+                          />
                         </p>
                         <p className="pl-9 text-small text-quiet">
-                          Normalised: {alias.normalizedName}
+                          {t('products.aliases.normalised', {
+                            name: alias.normalizedName,
+                          })}
                         </p>
                       </div>
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={`Remove alias ${alias.rawName}`}
+                        aria-label={t('products.aliases.removeLabel', {
+                          name: alias.rawName,
+                        })}
                         onClick={() => {
                           setRemoveAliasError(null);
                           setAliasToRemove(alias);
                         }}
                       >
-                        Remove
+                        {t('products.aliases.remove')}
                       </Button>
                     </li>
                   ))}
@@ -447,8 +499,8 @@ export function ProductDetailPage() {
                   <div className="flex flex-wrap items-end gap-3 py-3">
                     <div className="flex-1">
                       <Input
-                        label="New product name"
-                        placeholder="Name for the split product"
+                        label={t('products.split.name')}
+                        placeholder={t('products.split.nameHint')}
                         maxLength={200}
                         value={splitName}
                         onChange={(event) => {
@@ -463,7 +515,7 @@ export function ProductDetailPage() {
                       }
                       onClick={handleOpenSplitDialog}
                     >
-                      Split selected aliases…
+                      {t('products.split.open')}
                     </Button>
                   </div>
                 ) : null}
@@ -471,20 +523,22 @@ export function ProductDetailPage() {
             )}
             <details>
               <summary className="min-h-13 cursor-pointer py-3">
-                <span>Codes ({product.codes.length})</span>
+                <span>
+                  {t('products.codes.title', { total: product.codes.length })}
+                </span>
                 <span className="ml-2 break-all text-quiet">
-                  {product.codes[0]?.code ?? 'None'}
+                  {product.codes[0]?.code ?? t('products.codes.none')}
                 </span>
               </summary>
               {product.codes.length === 0 ? (
                 <p className="text-small text-quiet">
-                  No product codes recorded for this product yet.
+                  {t('products.codes.empty')}
                 </p>
               ) : (
                 <Table
                   className="product-reference-table"
-                  caption="Linked product codes"
-                  columns={codeColumns}
+                  caption={t('products.codes.caption')}
+                  columns={codeColumns(t)}
                   rows={product.codes}
                   rowKey={(row) => row.id}
                 />
@@ -501,8 +555,10 @@ export function ProductDetailPage() {
             setMergeDialogOpen(false);
           }
         }}
-        title="Merge another product"
-        description={`Select a duplicate product to merge into ${product.canonicalName}. Its aliases, codes, and purchase links will move here.`}
+        title={t('products.merge.title')}
+        description={t('products.merge.description', {
+          product: product.canonicalName,
+        })}
         footer={
           <>
             <Button
@@ -512,7 +568,7 @@ export function ProductDetailPage() {
                 setMergeDialogOpen(false);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -526,19 +582,22 @@ export function ProductDetailPage() {
                 void handleConfirmMerge();
               }}
             >
-              Confirm merge
+              {t('products.merge.confirm')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
           {mergeError ? (
-            <ErrorState title="Could not merge products" message={mergeError} />
+            <ErrorState
+              title={t('products.merge.failed')}
+              message={mergeError}
+            />
           ) : null}
 
           <Input
-            label="Filter products"
-            placeholder="Search by product name or alias"
+            label={t('products.merge.filter')}
+            placeholder={t('products.merge.filterHint')}
             value={mergeSearch}
             onChange={(event) => {
               setMergeSearch(event.target.value);
@@ -546,9 +605,9 @@ export function ProductDetailPage() {
           />
 
           <Select
-            label="Product to merge"
+            label={t('products.merge.select')}
             value={selectedSourceId}
-            placeholder="Select a product…"
+            placeholder={t('products.merge.selectHint')}
             options={mergeCandidateOptions}
             onChange={(event) => {
               setSelectedSourceId(event.target.value);
@@ -559,25 +618,25 @@ export function ProductDetailPage() {
           {selectedSourceId ? (
             sourceProductQuery.isPending ? (
               <div className="border-y border-line py-3">
-                <Spinner showLabel label="Loading selected product summary…" />
+                <Spinner showLabel label={t('products.merge.summaryLoading')} />
               </div>
             ) : sourceProductQuery.isError ? (
               <ErrorState
-                title="Could not load selected product"
+                title={t('products.merge.summaryFailed')}
                 message={getErrorMessage(sourceProductQuery.error)}
               />
             ) : (
               <div className="flex flex-col gap-2 border-y border-line py-3 text-small">
                 <p className="font-semibold text-ink">
-                  Summary of items moving from{' '}
-                  {sourceProductQuery.data.canonicalName}
+                  {t('products.merge.summary', {
+                    product: sourceProductQuery.data.canonicalName,
+                  })}
                 </p>
                 <ul className="list-disc pl-5 text-muted">
                   <li>
-                    {sourceProductQuery.data.aliases.length}{' '}
-                    {sourceProductQuery.data.aliases.length === 1
-                      ? 'alias'
-                      : 'aliases'}{' '}
+                    {t('products.merge.aliases', {
+                      count: sourceProductQuery.data.aliases.length,
+                    })}{' '}
                     {sourceProductQuery.data.aliases.length > 0
                       ? `(${sourceProductQuery.data.aliases
                           .map((alias) => alias.rawName)
@@ -585,21 +644,21 @@ export function ProductDetailPage() {
                       : ''}
                   </li>
                   <li>
-                    {sourceProductQuery.data.codes.length}{' '}
-                    {sourceProductQuery.data.codes.length === 1
-                      ? 'product code'
-                      : 'product codes'}
+                    {t('products.merge.codes', {
+                      count: sourceProductQuery.data.codes.length,
+                    })}
                   </li>
                   <li>
-                    {sourceProductQuery.data.purchaseCount}{' '}
-                    {sourceProductQuery.data.purchaseCount === 1
-                      ? 'purchase'
-                      : 'purchases'}
+                    {t('products.merge.purchases', {
+                      count: sourceProductQuery.data.purchaseCount,
+                    })}
                   </li>
                 </ul>
                 <p className="text-caption text-danger">
-                  {sourceProductQuery.data.canonicalName} will be deleted after
-                  merging into {product.canonicalName}.
+                  {t('products.merge.warning', {
+                    source: sourceProductQuery.data.canonicalName,
+                    target: product.canonicalName,
+                  })}
                 </p>
               </div>
             )
@@ -614,8 +673,11 @@ export function ProductDetailPage() {
             setAliasToRemove(null);
           }
         }}
-        title="Remove alias"
-        description={`Receipts that print ${aliasToRemove?.rawName ?? 'this name'} will no longer link to ${product.canonicalName} by that name.`}
+        title={t('products.aliases.removeTitle')}
+        description={t('products.aliases.removeDescription', {
+          alias: aliasToRemove?.rawName ?? t('products.aliases.thisName'),
+          product: product.canonicalName,
+        })}
         footer={
           <>
             <Button
@@ -625,7 +687,7 @@ export function ProductDetailPage() {
                 setAliasToRemove(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -634,7 +696,7 @@ export function ProductDetailPage() {
                 void handleConfirmRemoveAlias();
               }}
             >
-              Remove alias
+              {t('products.aliases.removeTitle')}
             </Button>
           </>
         }
@@ -642,16 +704,13 @@ export function ProductDetailPage() {
         <div className="flex flex-col gap-4 text-small">
           {removeAliasError ? (
             <ErrorState
-              title="Could not remove alias"
+              title={t('products.aliases.removeFailed')}
               message={removeAliasError}
             />
           ) : null}
-          <p className="text-muted">Purchases already linked stay linked.</p>
+          <p className="text-muted">{t('products.aliases.linkedStay')}</p>
           {product.aliases.length === 1 ? (
-            <p className="text-warning">
-              This is the last alias. New receipts will find this product only
-              by its product codes.
-            </p>
+            <p className="text-warning">{t('products.aliases.last')}</p>
           ) : null}
         </div>
       </Dialog>
@@ -663,8 +722,11 @@ export function ProductDetailPage() {
             setSplitDialogOpen(false);
           }
         }}
-        title="Confirm split"
-        description={`Create a new product named ${splitName.trim()} using the selected aliases from ${product.canonicalName}.`}
+        title={t('products.split.title')}
+        description={t('products.split.description', {
+          name: splitName.trim(),
+          product: product.canonicalName,
+        })}
         footer={
           <>
             <Button
@@ -674,7 +736,7 @@ export function ProductDetailPage() {
                 setSplitDialogOpen(false);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -683,32 +745,40 @@ export function ProductDetailPage() {
                 void handleConfirmSplit();
               }}
             >
-              Confirm split
+              {t('products.split.title')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4 text-small">
           {splitError ? (
-            <ErrorState title="Could not split product" message={splitError} />
+            <ErrorState
+              title={t('products.split.failed')}
+              message={splitError}
+            />
           ) : null}
 
           <div className="flex flex-col gap-2 border-y border-line py-3">
             <p className="font-semibold text-ink">
-              New product: {splitName.trim()}
+              {t('products.split.newProduct', { name: splitName.trim() })}
             </p>
             <p className="text-muted">
-              {selectedAliases.length}{' '}
-              {selectedAliases.length === 1 ? 'alias' : 'aliases'} ({' '}
-              {selectedAliasSeenTotal}{' '}
-              {selectedAliasSeenTotal === 1 ? 'observation' : 'observations'})
-              will move off {product.canonicalName}:
+              {t('products.split.moves', {
+                count: selectedAliases.length,
+                observations: t('products.split.observations', {
+                  count: selectedAliasSeenTotal,
+                }),
+                product: product.canonicalName,
+              })}
             </p>
             <ul className="list-disc pl-5 text-ink">
               {selectedAliases.map((alias) => (
                 <li key={alias.id}>
-                  {alias.rawName} ({alias.store?.name ?? 'Any store'} · Seen{' '}
-                  {alias.seenCount})
+                  {t('products.split.alias', {
+                    name: alias.rawName,
+                    store: alias.store?.name ?? t('products.aliases.anyStore'),
+                    times: alias.seenCount,
+                  })}
                 </li>
               ))}
             </ul>

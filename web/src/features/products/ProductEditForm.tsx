@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatApiError } from '../../api/errors';
 import { useUpdateProduct, type Product } from '../../api/products';
 import { Button } from '../../components/ui/Button';
@@ -19,6 +20,7 @@ export function ProductEditForm({
   categoryOptions,
   onSaveNotice,
 }: ProductEditFormProps) {
+  const { t } = useTranslation();
   const [canonicalName, setCanonicalName] = useState(product.canonicalName);
   const [categoryId, setCategoryId] = useState(product.category?.id ?? '');
   const [sizeValue, setSizeValue] = useState(
@@ -40,7 +42,7 @@ export function ProductEditForm({
     const errors: Record<string, string> = {};
     const trimmedName = canonicalName.trim();
     if (!trimmedName) {
-      errors.canonicalName = 'Canonical name is required.';
+      errors.canonicalName = t('products.edit.nameRequired');
     }
 
     const trimmedSizeValue = sizeValue.trim();
@@ -49,9 +51,7 @@ export function ProductEditForm({
       (trimmedSizeValue !== '' && trimmedSizeUnit === '') ||
       (trimmedSizeValue === '' && trimmedSizeUnit !== '')
     ) {
-      setValidationError(
-        'Provide both a package size and unit, or leave both blank.',
-      );
+      setValidationError(t('products.edit.sizeIncomplete'));
       return;
     }
     if (trimmedSizeValue !== '') {
@@ -63,7 +63,7 @@ export function ProductEditForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setValidationError('Check the highlighted fields.');
+      setValidationError(t('common.checkFields'));
       return;
     }
 
@@ -75,7 +75,7 @@ export function ProductEditForm({
         sizeUnit: trimmedSizeUnit || null,
         priceBasis: product.priceBasis,
       });
-      onSaveNotice('Product details saved.');
+      onSaveNotice(t('products.edit.saved'));
     } catch (error) {
       const formatted = formatApiError(error);
       setServerError(formatted.message);
@@ -97,14 +97,17 @@ export function ProductEditForm({
       className="flex flex-col gap-4"
     >
       {validationError ? (
-        <ErrorState title="Check product details" message={validationError} />
+        <ErrorState
+          title={t('products.edit.check')}
+          message={validationError}
+        />
       ) : null}
       {serverError ? (
-        <ErrorState title="Could not save product" message={serverError} />
+        <ErrorState title={t('products.edit.failed')} message={serverError} />
       ) : null}
 
       <Input
-        label="Canonical name"
+        label={t('products.edit.name')}
         value={canonicalName}
         required
         maxLength={200}
@@ -116,9 +119,9 @@ export function ProductEditForm({
       />
 
       <Select
-        label="Category"
+        label={t('common.category')}
         value={categoryId}
-        placeholder="Uncategorised"
+        placeholder={t('common.uncategorised')}
         options={categoryOptions}
         onChange={(event) => {
           setCategoryId(event.target.value);
@@ -128,8 +131,8 @@ export function ProductEditForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
-          label="Package size"
-          placeholder="e.g. 1 or 350"
+          label={t('products.edit.size')}
+          placeholder={t('products.edit.sizeHint')}
           value={sizeValue}
           error={fieldErrors.sizeValue}
           onChange={(event) => {
@@ -138,8 +141,8 @@ export function ProductEditForm({
           }}
         />
         <Input
-          label="Size unit"
-          placeholder="e.g. l, kg, g, ml, ad"
+          label={t('products.edit.sizeUnit')}
+          placeholder={t('products.edit.sizeUnitHint')}
           maxLength={20}
           value={sizeUnit}
           error={fieldErrors.sizeUnit}
@@ -152,7 +155,7 @@ export function ProductEditForm({
 
       <div className="flex justify-end pt-1">
         <Button type="submit" loading={updateMutation.isPending}>
-          Save details
+          {t('products.edit.submit')}
         </Button>
       </div>
     </form>
