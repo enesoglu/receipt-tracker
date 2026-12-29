@@ -1,6 +1,7 @@
 import type { Translations } from '../../translations';
 
 export const shell = {
+  documentTitle: 'Fiş takibi',
   nav: {
     receipts: 'Fişler',
     review: 'Kontrol',

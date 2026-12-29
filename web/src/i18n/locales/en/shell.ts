@@ -1,5 +1,7 @@
 /** Texts of the page frame, the session checks and the sign-in screen. */
 export const shell = {
+  /** The browser tab; index.html shows the same until the page starts. */
+  documentTitle: 'Receipt tracker',
   nav: {
     receipts: 'Receipts',
     review: 'Review',

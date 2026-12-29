@@ -20,6 +20,7 @@ describe('language', () => {
     expect(savedLanguage()).toBe('en');
     expect(currentLanguage()).toBe('en');
     expect(document.documentElement.lang).toBe('en');
+    expect(document.title).toBe('Receipt tracker');
   });
 
   it('changes texts, locales and the page language, and is remembered', () => {
@@ -29,6 +30,7 @@ describe('language', () => {
     expect(numberLocale()).toBe('tr-TR');
     expect(dateLocale()).toBe('tr-TR');
     expect(document.documentElement.lang).toBe('tr');
+    expect(document.title).toBe('Fiş takibi');
     expect(savedLanguage()).toBe('tr');
   });
 
