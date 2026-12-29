@@ -32,6 +32,7 @@ i18n.on('languageChanged', (language) => {
   // Build tooling tests run without a page.
   if (typeof document === 'undefined') return;
   document.documentElement.lang = language;
+  document.title = i18n.t('shell.documentTitle');
 });
 
 void i18n.use(initReactI18next).init({
