@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   Navigate,
   Route,
@@ -28,6 +29,8 @@ export interface AppRouterContentProps {
 
 /** Provides QueryProvider inside a Router context so 401 responses can redirect to /login. */
 export function AppRouterContent({ queryClient }: AppRouterContentProps) {
+  // Every screen renders below this one, so a new language reaches all of them.
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,11 +69,11 @@ export function AppRouterContent({ queryClient }: AppRouterContentProps) {
             path="*"
             element={
               <PlaceholderPage
-                title="Page not found"
-                description="The screen you requested does not exist."
-                emptyTitle="Nothing matches this address"
-                emptyDescription="Choose a section from the navigation menu or return to Receipts."
-                actionLabel="Back to Receipts"
+                title={t('shell.notFound.title')}
+                description={t('shell.notFound.description')}
+                emptyTitle={t('shell.notFound.emptyTitle')}
+                emptyDescription={t('shell.notFound.emptyDescription')}
+                actionLabel={t('shell.notFound.back')}
                 actionTo="/receipts"
               />
             }

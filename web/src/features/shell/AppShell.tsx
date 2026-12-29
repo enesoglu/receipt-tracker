@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useLogout, type User } from '../../api/auth';
 import { useReceipts } from '../../api/receipts';
@@ -18,6 +19,7 @@ export interface AppShellProps {
 
 /** Authenticated header, navigation, and page frame. */
 export function AppShell({ user, children }: AppShellProps) {
+  const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -64,7 +66,7 @@ export function AppShell({ user, children }: AppShellProps) {
         loading={logout.isPending}
         onClick={() => logout.mutate()}
       >
-        Sign out
+        {t('shell.signOut')}
       </Button>
     </div>
   );
@@ -79,7 +81,7 @@ export function AppShell({ user, children }: AppShellProps) {
       >
         <Link
           to="/receipts"
-          aria-label="Receipt home"
+          aria-label={t('shell.nav.home')}
           onClick={() => setMenuOpen(false)}
           className="flex h-11 shrink-0 items-center"
         >
@@ -91,7 +93,7 @@ export function AppShell({ user, children }: AppShellProps) {
           className="ml-3 grid size-12 place-items-center lg:hidden"
           aria-expanded={menuOpen}
           aria-controls="mobile-navigation"
-          aria-label={menuOpen ? 'Close' : 'Menu'}
+          aria-label={menuOpen ? t('shell.nav.close') : t('shell.nav.menu')}
           onClick={() => setMenuOpen(!menuOpen)}
         >
           <svg
@@ -111,11 +113,11 @@ export function AppShell({ user, children }: AppShellProps) {
             to="/review"
             className="flex min-h-11 items-center text-small text-quiet hover:underline lg:hidden"
           >
-            {openReviewCount} to review
+            {t('shell.toReview', { count: openReviewCount })}
           </Link>
         ) : null}
         <nav
-          aria-label="Primary"
+          aria-label={t('shell.nav.primary')}
           className="ml-9 hidden items-center gap-10 text-nav lg:flex"
         >
           {primaryNavItems.map(({ to, label }) => (
@@ -128,7 +130,7 @@ export function AppShell({ user, children }: AppShellProps) {
               }
             >
               <span>
-                {label}
+                {t(label)}
                 {to === '/review' && openReviewCount > 0
                   ? ` ${openReviewCount}`
                   : ''}
@@ -154,7 +156,7 @@ export function AppShell({ user, children }: AppShellProps) {
             <summary
               className={`flex min-h-11 list-none items-center gap-2 cursor-pointer ${moreIsCurrent ? 'font-bold text-ink before:size-2.25 before:rounded-full before:bg-accent-text' : 'font-medium text-quiet hover:text-ink'}`}
             >
-              More
+              {t('shell.nav.more')}
               <svg
                 viewBox="0 0 12 12"
                 fill="none"
@@ -174,7 +176,7 @@ export function AppShell({ user, children }: AppShellProps) {
                   onClick={closeMore}
                   className="flex min-h-11 items-center hover:underline aria-current:font-bold"
                 >
-                  {label}
+                  {t(label)}
                 </NavLink>
               ))}
               <NavLink
@@ -182,7 +184,7 @@ export function AppShell({ user, children }: AppShellProps) {
                 onClick={closeMore}
                 className="flex min-h-11 items-center hover:underline"
               >
-                Upload
+                {t('shell.nav.upload')}
               </NavLink>
               {account}
             </div>
@@ -207,10 +209,10 @@ export function AppShell({ user, children }: AppShellProps) {
             if (event.key === 'Escape') closeMobileMenu();
           }}
         >
-          <nav aria-label="Mobile" className="flex flex-col">
+          <nav aria-label={t('shell.nav.mobile')} className="flex flex-col">
             {[
               ...primaryNavItems,
-              { to: '/upload', label: 'Upload' },
+              { to: '/upload', label: 'shell.nav.upload' } as const,
               ...secondaryNavItems,
             ].map(({ to, label }) => (
               <NavLink
@@ -224,17 +226,18 @@ export function AppShell({ user, children }: AppShellProps) {
                     <span
                       className={`flex items-center gap-4 text-menu font-extrabold tracking-headline ${isActive ? 'after:size-3.5 after:translate-y-2 after:rounded-full after:bg-accent-text' : ''}`}
                     >
-                      {label}
+                      {t(label)}
                     </span>
                     {to === '/review' && openReviewCount > 0 ? (
                       <span className="text-small text-quiet">
-                        {openReviewCount} waiting
+                        {t('shell.waiting', { count: openReviewCount })}
                       </span>
                     ) : null}
                     {to === '/receipts' && receipts ? (
                       <span className="text-small text-quiet">
-                        {receipts.items.length}
-                        {receipts.nextCursor ? '+' : ''} this month
+                        {t('shell.thisMonth', {
+                          amount: `${receipts.items.length}${receipts.nextCursor ? '+' : ''}`,
+                        })}
                       </span>
                     ) : null}
                   </>

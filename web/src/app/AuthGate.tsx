@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMe } from '../api/auth';
 import {
   getErrorMessage,
@@ -11,12 +12,13 @@ import { AppShell } from '../features/shell/AppShell';
 
 /** Gates the application shell on GET /me, rendering sign-in or error states otherwise. */
 export function AuthGate() {
+  const { t } = useTranslation();
   const me = useMe();
 
   if (me.isPending) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas px-4 font-sans text-body text-ink">
-        <Spinner size="lg" showLabel label="Loading your workspace..." />
+        <Spinner size="lg" showLabel label={t('shell.loadingWorkspace')} />
       </main>
     );
   }
@@ -31,7 +33,7 @@ export function AuthGate() {
     return (
       <main className="mx-auto max-w-content px-6 py-16 font-sans text-body text-ink">
         <ErrorState
-          title="Could not verify your session"
+          title={t('shell.sessionFailed')}
           message={getErrorMessage(me.error)}
           onRetry={() => {
             void me.refetch();
