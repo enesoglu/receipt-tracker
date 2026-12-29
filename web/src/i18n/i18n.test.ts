@@ -61,3 +61,26 @@ describe('language', () => {
     ).toBe('English only');
   });
 });
+
+describe('translated UI copy', () => {
+  it.each([
+    ['basisKg', 'kilogram'],
+    ['basisLitre', 'litre'],
+  ] as const)(
+    'explains unusable sizes in the Turkish %s chart copy',
+    (key, unit) => {
+      expect(i18n.getFixedT('tr')(`products.prices.${key}`)).toBe(
+        `Grafik ${unit} fiyatlarını karşılaştırır. Uygun boyut bilgisi olmayan alışverişler gösterilmez.`,
+      );
+    },
+  );
+
+  it.each([
+    ['en', 'Used to group spending. A product can have at most one category.'],
+    ['tr', 'Harcamaları gruplar. Bir ürünün en fazla bir kategorisi olabilir.'],
+  ])('explains the category limit in %s', (language, description) => {
+    expect(i18n.getFixedT(language)('categories.description')).toBe(
+      description,
+    );
+  });
+});

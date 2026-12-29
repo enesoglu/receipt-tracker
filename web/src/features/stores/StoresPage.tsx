@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import {
   useAllStores,
@@ -22,27 +23,25 @@ import { Select, type SelectOption } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Table, type TableColumn } from '../../components/ui/Table';
 import { useOutsidePress } from '../../components/ui/useOutsidePress';
+import { i18n } from '../../i18n/i18n';
 
 const STORE_PAGE_LIMIT = 100;
 const MAX_STORE_NAME_LENGTH = 200;
 
-function formatReceiptCount(count: number): string {
-  return `${count} ${count === 1 ? 'receipt' : 'receipts'}`;
-}
-
 function validateStoreName(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
-    return 'Store name is required.';
+    return i18n.t('stores.nameRequired');
   }
   if (trimmed.length > MAX_STORE_NAME_LENGTH) {
-    return 'Store name must be 200 characters or fewer.';
+    return i18n.t('stores.nameTooLong');
   }
   return null;
 }
 
 /** Store management screen supporting creation, rename, merge, and delete of unused stores. */
 export function StoresPage() {
+  const { t } = useTranslation();
   const [cursorHistory, setCursorHistory] = useState<(string | undefined)[]>([
     undefined,
   ]);
@@ -100,7 +99,7 @@ export function StoresPage() {
   const mergeSource = mergeStores.find((store) => store.id === mergeSourceId);
   const mergeOptions: readonly SelectOption[] = mergeStores.map((store) => ({
     value: store.id,
-    label: `${store.name} (${formatReceiptCount(store.receiptCount)})`,
+    label: `${store.name} (${t('common.receipts', { count: store.receiptCount })})`,
   }));
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
@@ -122,7 +121,7 @@ export function StoresPage() {
       setNewName('');
       setCreateOpen(false);
       setCursorHistory([undefined]);
-      setStatusMessage(`Store "${created.name}" created.`);
+      setStatusMessage(t('stores.created', { name: created.name }));
     } catch (error) {
       const formatted = formatApiError(error);
       if (formatted.fieldErrors.name) {
@@ -158,7 +157,7 @@ export function StoresPage() {
         body: { name: trimmed },
       });
       setRenameTarget(null);
-      setStatusMessage(`Store renamed to "${updated.name}".`);
+      setStatusMessage(t('stores.renamed', { name: updated.name }));
     } catch (error) {
       const formatted = formatApiError(error);
       if (formatted.fieldErrors.name) {
@@ -189,7 +188,9 @@ export function StoresPage() {
         body: { sourceId: mergeSource.id },
       });
       setMergeTarget(null);
-      setStatusMessage(`Merged ${mergeSource.name} into ${merged.name}.`);
+      setStatusMessage(
+        t('stores.merged', { source: mergeSource.name, target: merged.name }),
+      );
     } catch (error) {
       setMergeError(getErrorMessage(error));
     }
@@ -211,7 +212,7 @@ export function StoresPage() {
       if (expandedStoreId === deleteTarget.id) {
         setExpandedStoreId(null);
       }
-      setStatusMessage(`Store "${removedName}" deleted.`);
+      setStatusMessage(t('stores.deleted', { name: removedName }));
     } catch (error) {
       setDeleteError(getErrorMessage(error));
     }
@@ -220,7 +221,7 @@ export function StoresPage() {
   const columns: readonly TableColumn<Store>[] = [
     {
       key: 'name',
-      header: 'Store',
+      header: t('common.store'),
       cell: (row) => (
         <>
           <span className="block break-words text-nav font-bold">
@@ -228,7 +229,7 @@ export function StoresPage() {
           </span>
           {row.receiptCount === 0 ? (
             <span className="text-small text-quiet">
-              Not used in a receipt yet
+              {t('stores.list.unused')}
             </span>
           ) : null}
         </>
@@ -236,30 +237,30 @@ export function StoresPage() {
     },
     {
       key: 'receiptCount',
-      header: 'Receipts',
+      header: t('stores.list.receipts'),
       cell: (row) => (
         <>
           <span aria-hidden="true" className="tabular-nums">
             {row.receiptCount}
           </span>
           <span className="sr-only">
-            {formatReceiptCount(row.receiptCount)}
+            {t('common.receipts', { count: row.receiptCount })}
           </span>
         </>
       ),
     },
     {
       key: 'vkn',
-      header: 'Tax number',
+      header: t('stores.list.taxNumber'),
       cell: (row) => (
         <span className="break-all tabular-nums text-quiet">
-          {row.vkn ?? 'Unknown'}
+          {row.vkn ?? t('stores.list.unknown')}
         </span>
       ),
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('stores.list.actions'),
       align: 'right',
       cell: (row) => (
         <div
@@ -283,7 +284,7 @@ export function StoresPage() {
         >
           <button
             type="button"
-            aria-label={`Actions for ${row.name}`}
+            aria-label={t('stores.list.actionsFor', { name: row.name })}
             aria-expanded={actionsStoreId === row.id}
             className="min-h-11 min-w-11 text-heading font-bold"
             onClick={(event) => {
@@ -298,37 +299,42 @@ export function StoresPage() {
               <button
                 type="button"
                 className="min-h-11 px-3 text-left hover:underline"
-                aria-label={`Rename ${row.name}`}
+                aria-label={t('stores.list.renameLabel', { name: row.name })}
                 onClick={() => {
                   setActionsStoreId(null);
                   openRenameDialog(row);
                 }}
               >
-                Rename
+                {t('common.rename')}
               </button>
               <button
                 type="button"
                 className="min-h-11 px-3 text-left hover:underline"
-                aria-label={`Merge into ${row.name}`}
+                aria-label={t('stores.list.mergeIntoLabel', { name: row.name })}
                 onClick={() => {
                   setActionsStoreId(null);
                   openMergeDialog(row);
                 }}
               >
-                Merge into this store
+                {t('stores.list.mergeInto')}
               </button>
               <Link
                 className="flex min-h-11 items-center px-3 hover:underline"
                 to={`/receipts?${new URLSearchParams({ storeId: row.id })}`}
               >
-                Show receipts
+                {t('common.showReceipts')}
               </Link>
               <Button
                 variant="ghost"
                 className="justify-start font-normal"
                 size="sm"
                 aria-expanded={expandedStoreId === row.id}
-                aria-label={`${expandedStoreId === row.id ? 'Hide names and branches' : 'Names and branches'} for ${row.name}`}
+                aria-label={t(
+                  expandedStoreId === row.id
+                    ? 'stores.list.hideLabel'
+                    : 'stores.list.showLabel',
+                  { name: row.name },
+                )}
                 onClick={(event) => {
                   event.currentTarget
                     .closest('[data-store-menu]')
@@ -341,20 +347,20 @@ export function StoresPage() {
                 }}
               >
                 {expandedStoreId === row.id
-                  ? 'Hide names and branches'
-                  : 'Names and branches'}
+                  ? t('stores.list.hide')
+                  : t('stores.list.show')}
               </Button>
               <button
                 type="button"
                 className="min-h-11 px-3 text-left text-error hover:underline disabled:opacity-50"
-                aria-label={`Delete ${row.name}`}
+                aria-label={t('stores.list.deleteLabel', { name: row.name })}
                 disabled={row.receiptCount > 0}
                 onClick={() => {
                   setActionsStoreId(null);
                   openDeleteDialog(row);
                 }}
               >
-                Delete
+                {t('common.delete')}
               </button>
             </div>
           ) : null}
@@ -367,15 +373,15 @@ export function StoresPage() {
     <div className="flex flex-col gap-8 lg:pt-4">
       <PageHeader
         display
-        title="Stores"
-        description="Each chain has one store. Branches stay on receipts."
+        title={t('stores.title')}
+        description={t('stores.description')}
         actions={
           <Button
             variant="secondary"
             className="lg:w-37.5"
             onClick={() => setCreateOpen(true)}
           >
-            Add store
+            {t('stores.add')}
           </Button>
         }
       />
@@ -391,8 +397,8 @@ export function StoresPage() {
         onClose={() => {
           if (!createStore.isPending) setCreateOpen(false);
         }}
-        title="Add store"
-        description="Store names are unique (case-insensitive) and up to 200 characters. The seller tax number is machine-assigned."
+        title={t('stores.add')}
+        description={t('stores.addDescription')}
       >
         <form
           onSubmit={(event) => {
@@ -403,7 +409,7 @@ export function StoresPage() {
         >
           {createSubmitError ? (
             <ErrorState
-              title="Could not create store"
+              title={t('stores.createFailed')}
               message={createSubmitError}
             />
           ) : null}
@@ -411,8 +417,8 @@ export function StoresPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
               <Input
-                label="Store name"
-                placeholder="e.g. Migros"
+                label={t('stores.name')}
+                placeholder={t('stores.nameHint')}
                 maxLength={MAX_STORE_NAME_LENGTH}
                 value={newName}
                 error={createFieldError ?? undefined}
@@ -428,7 +434,7 @@ export function StoresPage() {
               loading={createStore.isPending}
               className="sm:mb-0.5"
             >
-              Create store
+              {t('stores.create')}
             </Button>
           </div>
         </form>
@@ -436,11 +442,11 @@ export function StoresPage() {
 
       {storesQuery.isPending ? (
         <div className="flex items-center justify-center py-10">
-          <Spinner showLabel label="Loading stores…" />
+          <Spinner showLabel label={t('common.loadingStores')} />
         </div>
       ) : storesQuery.isError ? (
         <ErrorState
-          title="Could not load stores"
+          title={t('common.storesFailed')}
           message={getErrorMessage(storesQuery.error)}
           onRetry={() => {
             void storesQuery.refetch();
@@ -448,30 +454,33 @@ export function StoresPage() {
         />
       ) : stores.length === 0 ? (
         <EmptyState
-          title="No stores yet"
-          description="Stores appear here as receipts name them. Create one ahead of your next upload, or let a receipt introduce its store."
+          title={t('stores.emptyTitle')}
+          description={t('stores.emptyDescription')}
         />
       ) : (
-        <section aria-label="Store list" className="flex flex-col gap-4">
+        <section
+          aria-label={t('stores.list.label')}
+          className="flex flex-col gap-4"
+        >
           <Table
             className="overflow-x-visible border-t-0 [&_td]:h-20 [&_td]:px-1 [&_th]:px-1 sm:[&_td]:text-body sm:[&_td]:px-0 sm:[&_th]:px-0"
-            caption="Stores ordered by name"
+            caption={t('stores.list.caption')}
             columns={columns}
             rows={stores}
             rowKey={(row) => row.id}
             renderRowDetails={(row) =>
               expandedStore?.id === row.id ? (
                 <section
-                  aria-label={`Store details for ${row.name}`}
+                  aria-label={t('stores.detail.label', { name: row.name })}
                   className="py-4"
                 >
                   {detailQuery.isPending ? (
                     <div className="flex justify-center py-6">
-                      <Spinner showLabel label="Loading store details…" />
+                      <Spinner showLabel label={t('stores.detail.loading')} />
                     </div>
                   ) : detailQuery.isError ? (
                     <ErrorState
-                      title="Could not load store details"
+                      title={t('stores.detail.failed')}
                       message={getErrorMessage(detailQuery.error)}
                       onRetry={() => {
                         void detailQuery.refetch();
@@ -480,15 +489,15 @@ export function StoresPage() {
                   ) : (
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                       <section
-                        aria-label="Names seen"
+                        aria-label={t('stores.detail.names')}
                         className="flex flex-col gap-3"
                       >
                         <h3 className="text-small font-semibold text-ink">
-                          Names seen
+                          {t('stores.detail.names')}
                         </h3>
                         {detailQuery.data.aliases.length === 0 ? (
                           <p className="text-small text-muted">
-                            No raw names recorded yet.
+                            {t('stores.detail.noNames')}
                           </p>
                         ) : (
                           <ul className="flex flex-col gap-2">
@@ -501,10 +510,15 @@ export function StoresPage() {
                                   {alias.rawName}
                                 </span>
                                 <span className="text-muted">
-                                  {alias.seenCount}{' '}
-                                  {alias.seenCount === 1 ? 'time' : 'times'} ·
-                                  last seen{' '}
-                                  <DateText value={alias.lastSeenAt} />
+                                  <Trans
+                                    i18nKey="stores.detail.seen"
+                                    count={alias.seenCount}
+                                    components={{
+                                      date: (
+                                        <DateText value={alias.lastSeenAt} />
+                                      ),
+                                    }}
+                                  />
                                 </span>
                               </li>
                             ))}
@@ -512,15 +526,15 @@ export function StoresPage() {
                         )}
                       </section>
                       <section
-                        aria-label="Branches seen"
+                        aria-label={t('stores.detail.branches')}
                         className="flex flex-col gap-3"
                       >
                         <h3 className="text-small font-semibold text-ink">
-                          Branches seen
+                          {t('stores.detail.branches')}
                         </h3>
                         {detailQuery.data.branches.length === 0 ? (
                           <p className="text-small text-muted">
-                            No branches recorded yet.
+                            {t('stores.detail.noBranches')}
                           </p>
                         ) : (
                           <ul className="flex flex-col gap-2">
@@ -533,7 +547,9 @@ export function StoresPage() {
                                   {branch.name}
                                 </span>
                                 <span className="text-muted">
-                                  {formatReceiptCount(branch.receiptCount)}
+                                  {t('common.receipts', {
+                                    count: branch.receiptCount,
+                                  })}
                                 </span>
                               </li>
                             ))}
@@ -559,7 +575,7 @@ export function StoresPage() {
                     );
                   }}
                 >
-                  Previous page
+                  {t('common.previousPage')}
                 </Button>
               ) : null}
               {nextCursor !== null ? (
@@ -570,7 +586,7 @@ export function StoresPage() {
                     setCursorHistory((prev) => [...prev, nextCursor]);
                   }}
                 >
-                  Next page
+                  {t('common.nextPage')}
                 </Button>
               ) : null}
             </div>
@@ -585,8 +601,12 @@ export function StoresPage() {
             setRenameTarget(null);
           }
         }}
-        title={renameTarget ? `Rename "${renameTarget.name}"` : 'Rename store'}
-        description="Receipts keep pointing at this store under the new name; remembered raw names stay untouched."
+        title={
+          renameTarget
+            ? t('stores.rename.title', { name: renameTarget.name })
+            : t('stores.rename.fallbackTitle')
+        }
+        description={t('stores.rename.description')}
         footer={
           <>
             <Button
@@ -596,7 +616,7 @@ export function StoresPage() {
                 setRenameTarget(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -605,7 +625,7 @@ export function StoresPage() {
                 void submitRename();
               }}
             >
-              Save name
+              {t('stores.rename.submit')}
             </Button>
           </>
         }
@@ -617,13 +637,13 @@ export function StoresPage() {
         >
           {renameSubmitError ? (
             <ErrorState
-              title="Could not rename store"
+              title={t('stores.rename.failed')}
               message={renameSubmitError}
             />
           ) : null}
 
           <Input
-            label="New name"
+            label={t('stores.rename.newName')}
             maxLength={MAX_STORE_NAME_LENGTH}
             value={renameValue}
             error={renameFieldError ?? undefined}
@@ -643,10 +663,10 @@ export function StoresPage() {
             setMergeTarget(null);
           }
         }}
-        title="Merge another store"
+        title={t('stores.merge.title')}
         description={
           mergeTarget
-            ? `Select the duplicate store to merge into ${mergeTarget.name}. Its receipts, remembered names, and branch records will move here.`
+            ? t('stores.merge.description', { name: mergeTarget.name })
             : undefined
         }
         footer={
@@ -658,7 +678,7 @@ export function StoresPage() {
                 setMergeTarget(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -668,28 +688,30 @@ export function StoresPage() {
                 void handleConfirmMerge();
               }}
             >
-              Confirm merge
+              {t('stores.merge.confirm')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
           {mergeError ? (
-            <ErrorState title="Could not merge stores" message={mergeError} />
+            <ErrorState title={t('stores.merge.failed')} message={mergeError} />
           ) : null}
           {mergeStoresQuery.isError ? (
             <ErrorState
-              title="Could not load stores to merge"
+              title={t('stores.merge.loadFailed')}
               message={getErrorMessage(mergeStoresQuery.error)}
               onRetry={() => void mergeStoresQuery.refetch()}
             />
           ) : null}
 
           <Select
-            label="Store to merge"
+            label={t('stores.merge.select')}
             value={mergeSource?.id ?? ''}
             placeholder={
-              mergeStoresQuery.isPending ? 'Loading stores…' : 'Select a store…'
+              mergeStoresQuery.isPending
+                ? t('common.loadingStores')
+                : t('stores.merge.selectHint')
             }
             disabled={!mergeStoresQuery.data || mergeStore.isPending}
             options={mergeOptions}
@@ -700,13 +722,15 @@ export function StoresPage() {
           />
 
           <p className="flex flex-col gap-1 text-small">
-            <span>{mergeTarget?.name} stays.</span>
+            <span>
+              {t('stores.merge.stays', { name: mergeTarget?.name ?? '' })}
+            </span>
             <span className="font-semibold text-error">
               {mergeSource
-                ? `${mergeSource.name} will be deleted.`
-                : 'The store you select will be deleted.'}
+                ? t('stores.merge.willBeDeleted', { name: mergeSource.name })
+                : t('stores.merge.selectedWillBeDeleted')}
             </span>
-            <span className="text-quiet">This cannot be undone.</span>
+            <span className="text-quiet">{t('common.irreversible')}</span>
           </p>
         </div>
       </Dialog>
@@ -718,7 +742,11 @@ export function StoresPage() {
             setDeleteTarget(null);
           }
         }}
-        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete store'}
+        title={
+          deleteTarget
+            ? t('stores.delete.title', { name: deleteTarget.name })
+            : t('stores.delete.fallbackTitle')
+        }
         footer={
           <>
             <Button
@@ -728,7 +756,7 @@ export function StoresPage() {
                 setDeleteTarget(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -737,19 +765,21 @@ export function StoresPage() {
                 void handleConfirmDelete();
               }}
             >
-              Delete store
+              {t('stores.delete.fallbackTitle')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4 text-small">
           {deleteError ? (
-            <ErrorState title="Could not delete store" message={deleteError} />
+            <ErrorState
+              title={t('stores.delete.failed')}
+              message={deleteError}
+            />
           ) : null}
 
           <p className="text-muted">
-            &ldquo;{deleteTarget?.name}&rdquo; has no receipts. Deleting it also
-            forgets the raw names seen under it. This cannot be undone.
+            {t('stores.delete.warning', { name: deleteTarget?.name ?? '' })}
           </p>
         </div>
       </Dialog>

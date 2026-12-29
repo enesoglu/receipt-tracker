@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   useCategories,
   useCreateCategory,
@@ -14,27 +15,25 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Spinner } from '../../components/ui/Spinner';
+import { i18n } from '../../i18n/i18n';
 
 const CATEGORY_PAGE_LIMIT = 100;
 const MAX_CATEGORY_NAME_LENGTH = 100;
 
-function formatProductCount(count: number): string {
-  return `${count} ${count === 1 ? 'product' : 'products'}`;
-}
-
 function validateCategoryName(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
-    return 'Category name is required.';
+    return i18n.t('categories.nameRequired');
   }
   if (trimmed.length > MAX_CATEGORY_NAME_LENGTH) {
-    return 'Category name must be 100 characters or fewer.';
+    return i18n.t('categories.nameTooLong');
   }
   return null;
 }
 
 /** Category management screen supporting creation, renaming, and in-use delete warnings. */
 export function CategoriesPage() {
+  const { t } = useTranslation();
   const [cursorHistory, setCursorHistory] = useState<(string | undefined)[]>([
     undefined,
   ]);
@@ -86,7 +85,7 @@ export function CategoriesPage() {
       const created = await createCategory.mutateAsync({ name: trimmed });
       setNewName('');
       setCursorHistory([undefined]);
-      setStatusMessage(`Category "${created.name}" created.`);
+      setStatusMessage(t('categories.created', { name: created.name }));
     } catch (error) {
       const formatted = formatApiError(error);
       if (formatted.fieldErrors.name) {
@@ -122,7 +121,7 @@ export function CategoriesPage() {
         body: { name: trimmed },
       });
       setRenameTarget(null);
-      setStatusMessage(`Category renamed to "${updated.name}".`);
+      setStatusMessage(t('categories.renamed', { name: updated.name }));
     } catch (error) {
       const formatted = formatApiError(error);
       if (formatted.fieldErrors.name) {
@@ -150,7 +149,7 @@ export function CategoriesPage() {
     try {
       await deleteCategory.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
-      setStatusMessage(`Category "${removedName}" deleted.`);
+      setStatusMessage(t('categories.deleted', { name: removedName }));
     } catch (error) {
       setDeleteError(getErrorMessage(error));
     }
@@ -160,8 +159,8 @@ export function CategoriesPage() {
     <div className="flex flex-col gap-7 lg:pt-4">
       <PageHeader
         display
-        title="Categories"
-        description="Used to group spending. A product has one category."
+        title={t('categories.title')}
+        description={t('categories.description')}
       />
 
       {statusMessage ? (
@@ -179,7 +178,7 @@ export function CategoriesPage() {
       >
         {createSubmitError ? (
           <ErrorState
-            title="Could not create category"
+            title={t('categories.createFailed')}
             message={createSubmitError}
           />
         ) : null}
@@ -187,10 +186,10 @@ export function CategoriesPage() {
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <Input
-              label="Category name"
+              label={t('categories.name')}
               hideLabel
-              placeholder="New category, for example Pets"
-              hint="Category names are unique (case-insensitive) and up to 100 characters."
+              placeholder={t('categories.namePlaceholder')}
+              hint={t('categories.nameHint')}
               maxLength={MAX_CATEGORY_NAME_LENGTH}
               value={newName}
               error={createFieldError ?? undefined}
@@ -206,17 +205,17 @@ export function CategoriesPage() {
             loading={createCategory.isPending}
             className="sm:w-25"
           >
-            Add
+            {t('categories.add')}
           </Button>
         </div>
       </form>
       {categoriesQuery.isPending ? (
         <div className="flex items-center justify-center py-10">
-          <Spinner showLabel label="Loading categories…" />
+          <Spinner showLabel label={t('categories.loading')} />
         </div>
       ) : categoriesQuery.isError ? (
         <ErrorState
-          title="Could not load categories"
+          title={t('categories.failed')}
           message={getErrorMessage(categoriesQuery.error)}
           onRetry={() => {
             void categoriesQuery.refetch();
@@ -224,17 +223,22 @@ export function CategoriesPage() {
         />
       ) : categories.length === 0 ? (
         <EmptyState
-          title="No categories yet"
-          description="Create your first category above to organize products across receipts."
+          title={t('categories.emptyTitle')}
+          description={t('categories.emptyDescription')}
         />
       ) : (
-        <section aria-label="Category list" className="flex flex-col gap-4">
+        <section
+          aria-label={t('categories.list')}
+          className="flex flex-col gap-4"
+        >
           <ul className="mt-3 divide-y divide-line border-y border-line">
             {categories.map((category) => (
               <li key={category.id} className="min-h-17 py-2">
                 {renameTarget?.id === category.id ? (
                   <form
-                    aria-label={`Rename ${category.name}`}
+                    aria-label={t('categories.renameLabel', {
+                      name: category.name,
+                    })}
                     noValidate
                     onSubmit={handleRenameSubmit}
                     className="flex flex-wrap items-start gap-3 lg:gap-x-4"
@@ -242,7 +246,7 @@ export function CategoriesPage() {
                     <div className="min-w-0 basis-full sm:basis-100">
                       <Input
                         autoFocus
-                        label="New name"
+                        label={t('categories.newName')}
                         hideLabel
                         maxLength={MAX_CATEGORY_NAME_LENGTH}
                         value={renameValue}
@@ -255,18 +259,18 @@ export function CategoriesPage() {
                       />
                     </div>
                     <Button type="submit" loading={updateCategory.isPending}>
-                      Save
+                      {t('common.save')}
                     </Button>
                     <Button
                       variant="secondary"
                       disabled={updateCategory.isPending}
                       onClick={() => setRenameTarget(null)}
                     >
-                      Cancel
+                      {t('ui.cancel')}
                     </Button>
                     {renameSubmitError ? (
                       <ErrorState
-                        title="Could not rename category"
+                        title={t('categories.renameFailed')}
                         message={renameSubmitError}
                       />
                     ) : null}
@@ -277,24 +281,28 @@ export function CategoriesPage() {
                       {category.name}
                     </span>
                     <span className="text-quiet lg:col-span-2">
-                      {formatProductCount(category.productCount)}
+                      {t('common.products', { count: category.productCount })}
                     </span>
                     <div className="flex flex-wrap justify-end gap-x-4 lg:col-span-2 lg:gap-x-12">
                       <button
                         type="button"
                         className="min-h-11 font-semibold hover:underline"
-                        aria-label={`Rename ${category.name}`}
+                        aria-label={t('categories.renameLabel', {
+                          name: category.name,
+                        })}
                         onClick={() => openRename(category)}
                       >
-                        Rename
+                        {t('common.rename')}
                       </button>
                       <button
                         type="button"
                         className="min-h-11 font-semibold text-error hover:underline"
-                        aria-label={`Delete ${category.name}`}
+                        aria-label={t('categories.deleteLabel', {
+                          name: category.name,
+                        })}
                         onClick={() => openDeleteDialog(category)}
                       >
-                        Delete
+                        {t('common.delete')}
                       </button>
                     </div>
                   </div>
@@ -315,7 +323,7 @@ export function CategoriesPage() {
                     );
                   }}
                 >
-                  Previous page
+                  {t('common.previousPage')}
                 </Button>
               ) : null}
               {nextCursor !== null ? (
@@ -326,7 +334,7 @@ export function CategoriesPage() {
                     setCursorHistory((prev) => [...prev, nextCursor]);
                   }}
                 >
-                  Next page
+                  {t('common.nextPage')}
                 </Button>
               ) : null}
             </div>
@@ -342,7 +350,9 @@ export function CategoriesPage() {
           }
         }}
         title={
-          deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete category'
+          deleteTarget
+            ? t('categories.deleteTitle', { name: deleteTarget.name })
+            : t('categories.delete')
         }
         footer={
           <>
@@ -353,7 +363,7 @@ export function CategoriesPage() {
                 setDeleteTarget(null);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -362,7 +372,7 @@ export function CategoriesPage() {
                 void handleConfirmDelete();
               }}
             >
-              Delete category
+              {t('categories.delete')}
             </Button>
           </>
         }
@@ -370,7 +380,7 @@ export function CategoriesPage() {
         <div className="flex flex-col gap-4 text-small">
           {deleteError ? (
             <ErrorState
-              title="Could not delete category"
+              title={t('categories.deleteFailed')}
               message={deleteError}
             />
           ) : null}
@@ -381,20 +391,20 @@ export function CategoriesPage() {
               className="flex flex-col gap-1.5 border-y border-line py-3"
             >
               <p className="font-semibold text-ink">
-                Category currently in use by{' '}
-                {formatProductCount(deleteTarget.productCount)}
+                {t('categories.inUse', { count: deleteTarget.productCount })}
               </p>
               <p className="text-ink">
-                Deleting &ldquo;{deleteTarget.name}&rdquo; will not delete any
-                products. Instead,{' '}
-                {formatProductCount(deleteTarget.productCount)} will stay in
-                your catalog as uncategorised.
+                {t('categories.inUseWarning', {
+                  count: deleteTarget.productCount,
+                  name: deleteTarget.name,
+                })}
               </p>
             </div>
           ) : (
             <p className="text-muted">
-              No products currently use &ldquo;{deleteTarget?.name}&rdquo;.
-              Deleting this category cannot be undone.
+              {t('categories.unusedWarning', {
+                name: deleteTarget?.name ?? '',
+              })}
             </p>
           )}
         </div>
