@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 
 export interface ErrorStateProps {
@@ -10,12 +11,14 @@ export interface ErrorStateProps {
 
 /** Accessible alert box for API or screen errors with optional retry button. */
 export function ErrorState({
-  title = 'Something went wrong',
+  title,
   message,
   onRetry,
-  retryLabel = 'Try again',
+  retryLabel,
   className = '',
 }: ErrorStateProps) {
+  const { t } = useTranslation();
+
   return (
     <div
       role="alert"
@@ -33,13 +36,13 @@ export function ErrorState({
           >
             <path d="M8 2 15 14H1L8 2Zm0 4v4m0 1v1" strokeLinejoin="round" />
           </svg>
-          {title}
+          {title ?? t('ui.somethingWentWrong')}
         </h2>
         <p className="text-small text-ink">{message}</p>
       </div>
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
-          {retryLabel}
+          {retryLabel ?? t('ui.tryAgain')}
         </Button>
       ) : null}
     </div>

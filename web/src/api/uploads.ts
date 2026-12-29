@@ -1,5 +1,6 @@
 import { ApiError } from './client';
 import type { components } from './schema.gen';
+import { uploadMessages } from './upload-messages';
 
 export type UploadResponse = components['schemas']['UploadResponse'];
 export type UploadResult = components['schemas']['UploadResult'];
@@ -44,7 +45,7 @@ function singleResult(body: unknown): UploadFileOutcome {
   if (!result) {
     throw new ApiError({
       type: 'about:blank',
-      title: 'The upload response named no result for this file.',
+      title: uploadMessages.noResult,
       status: 0,
     });
   }
@@ -68,8 +69,7 @@ function uploadProblem(status: number, body: unknown): ApiError {
   }
   return new ApiError({
     type: 'about:blank',
-    title:
-      status > 0 ? 'The upload failed.' : 'The server could not be reached.',
+    title: status > 0 ? uploadMessages.failed : uploadMessages.unreachable,
     status,
   });
 }
@@ -115,7 +115,7 @@ export function uploadReceiptFile(
       reject(
         new ApiError({
           type: 'about:blank',
-          title: 'The upload was canceled.',
+          title: uploadMessages.canceled,
           status: 0,
         }),
       );

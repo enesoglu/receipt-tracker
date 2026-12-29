@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { DATE_LOCALE } from './format';
 
 export interface MonthStepperProps {
@@ -23,6 +24,7 @@ export function MonthStepper({
   max,
   compact = false,
 }: MonthStepperProps) {
+  const { t } = useTranslation();
   const date = new Date(`${value}-01T00:00:00Z`);
 
   function step(offset: number) {
@@ -34,12 +36,12 @@ export function MonthStepper({
   return (
     <div
       role="group"
-      aria-label="Month"
+      aria-label={t('ui.month')}
       className={`inline-flex items-center text-quiet ${compact ? '-ml-4' : ''}`}
     >
       <button
         type="button"
-        aria-label="Previous month"
+        aria-label={t('ui.previousMonth')}
         disabled={min !== undefined && value <= min}
         onClick={() => step(-1)}
         className={`grid size-11 shrink-0 place-items-center disabled:opacity-50 ${compact ? '-mr-1.5' : ''}`}
@@ -63,7 +65,7 @@ export function MonthStepper({
       </span>
       <button
         type="button"
-        aria-label="Next month"
+        aria-label={t('ui.nextMonth')}
         disabled={max !== undefined && value >= max}
         onClick={() => step(1)}
         className={`grid size-11 shrink-0 place-items-center disabled:opacity-50 ${compact ? '-ml-1.5' : ''}`}

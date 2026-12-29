@@ -1,3 +1,4 @@
+import { i18n } from '../i18n/i18n';
 import { ApiError } from './client';
 
 export interface FormattedApiError {
@@ -25,7 +26,7 @@ export function isForbiddenError(error: unknown): boolean {
  */
 export function formatApiError(
   error: unknown,
-  fallback = 'Something went wrong. Please try again.',
+  fallback: string = i18n.t('errors.tryAgain'),
 ): FormattedApiError {
   if (error instanceof ApiError) {
     const fieldErrors: Record<string, string> = {};
@@ -46,14 +47,14 @@ export function formatApiError(
 
   if (error instanceof Error) {
     return {
-      title: 'Connection error',
+      title: i18n.t('errors.connection'),
       message: error.message || fallback,
       fieldErrors: {},
     };
   }
 
   return {
-    title: 'Error',
+    title: i18n.t('errors.generic'),
     message: fallback,
     fieldErrors: {},
   };
@@ -62,7 +63,7 @@ export function formatApiError(
 /** Convenience helper returning the primary user-facing error message. */
 export function getErrorMessage(
   error: unknown,
-  fallback = 'Something went wrong. Please try again.',
+  fallback: string = i18n.t('errors.tryAgain'),
 ): string {
   return formatApiError(error, fallback).message;
 }

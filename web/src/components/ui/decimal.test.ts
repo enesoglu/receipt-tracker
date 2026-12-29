@@ -67,7 +67,9 @@ describe('validateDecimal', () => {
       expect(validateDecimal(value, 'quantity')).toBeNull();
     }
     for (const value of ['0', '0,0', '-2', '-0.5', ',0']) {
-      expect(validateDecimal(value, 'quantity')).toBe(positiveQuantityMessage);
+      expect(validateDecimal(value, 'quantity')).toBe(
+        positiveQuantityMessage(),
+      );
     }
   });
 

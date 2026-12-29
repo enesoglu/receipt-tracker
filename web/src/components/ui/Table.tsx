@@ -4,6 +4,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface TableColumn<T> {
   key: string;
@@ -30,12 +31,14 @@ export function Table<T>({
   rows,
   rowKey,
   caption,
-  emptyMessage = 'No items to display.',
+  emptyMessage,
   onRowClick,
   getRowLabel,
   renderRowDetails,
   className = '',
 }: TableProps<T>) {
+  const { t } = useTranslation();
+
   function handleRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>, row: T) {
     if (!onRowClick) return;
     if (event.key === 'Enter' || event.key === ' ') {
@@ -70,7 +73,7 @@ export function Table<T>({
                 colSpan={columns.length}
                 className="px-4 py-8 text-center text-muted"
               >
-                {emptyMessage}
+                {emptyMessage ?? t('ui.noItems')}
               </td>
             </tr>
           ) : (

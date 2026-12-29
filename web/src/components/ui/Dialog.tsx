@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 
 export interface DialogProps {
@@ -63,6 +64,7 @@ export function Dialog({
   className = '',
   variant = 'dialog',
 }: DialogProps) {
+  const { t } = useTranslation();
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -172,13 +174,13 @@ export function Dialog({
           </div>
           {fullscreen ? (
             <Button variant="secondary" size="sm" onClick={onClose}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
           ) : !confirmation && !sheet ? (
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Close dialog"
+              aria-label={t('ui.closeDialog')}
               onClick={onClose}
             >
               <svg
