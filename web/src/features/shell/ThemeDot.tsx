@@ -1,12 +1,15 @@
+import { useTranslation } from 'react-i18next';
 import { changeThemeFromDot } from '../../styles/theme-motion';
 
 /** The header theme toggle remembers an explicit choice on this device. */
 export function ThemeDot() {
+  const { t } = useTranslation();
+
   return (
     <button
       type="button"
-      aria-label="Toggle theme"
-      title="Toggle theme"
+      aria-label={t('shell.toggleTheme')}
+      title={t('shell.toggleTheme')}
       className="grid size-11 shrink-0 place-items-center cursor-pointer"
       onClick={(event) => {
         const root = document.documentElement;

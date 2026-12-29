@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { usePipeline, type PipelinePage } from '../../api/pipeline';
 import { queryKeys } from '../../api/query-keys';
@@ -23,6 +24,7 @@ function unsettledCount(page: PipelinePage | undefined): number {
  * between renders is the count.
  */
 export function ProcessingIndicator() {
+  const { t } = useTranslation();
   const pipelineQuery = usePipeline(undefined, {
     refetchInterval: (data, isError) =>
       isError || unsettledCount(data) === 0 ? false : POLL_INTERVAL_MS,
@@ -54,9 +56,7 @@ export function ProcessingIndicator() {
       className="inline-flex min-h-11 items-center gap-2 text-small font-medium text-ink hover:underline"
     >
       <span className="size-3 rounded-full bg-accent-text" aria-hidden="true" />
-      <span>
-        Processing {count} receipt{count === 1 ? '' : 's'}
-      </span>
+      <span>{t('shell.processing', { count })}</span>
     </Link>
   );
 }

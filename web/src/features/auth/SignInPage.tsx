@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 export interface SignInPageProps {
@@ -6,6 +7,7 @@ export interface SignInPageProps {
 
 /** Public sign-in screen with the Google entry point and closed-access feedback. */
 export function SignInPage({ accessClosed }: SignInPageProps) {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const isClosed =
     accessClosed ??
@@ -23,14 +25,15 @@ export function SignInPage({ accessClosed }: SignInPageProps) {
           receipt
         </h1>
         <p className="mt-4 max-w-72 text-nav text-quiet">
-          Your spending, read from your receipts.
+          {t('shell.signIn.tagline')}
         </p>
         {isClosed ? (
           <div role="alert" className="mt-6 border-y border-line py-4">
-            <p className="font-bold text-error">Access is closed</p>
+            <p className="font-bold text-error">
+              {t('shell.signIn.closedTitle')}
+            </p>
             <p className="mt-1 text-quiet">
-              This instance is limited to invited accounts. Ask the owner to add
-              your email before signing in.
+              {t('shell.signIn.closedDescription')}
             </p>
           </div>
         ) : null}
@@ -39,7 +42,7 @@ export function SignInPage({ accessClosed }: SignInPageProps) {
         href="/auth/google/login"
         className="motion-press flex min-h-15 shrink-0 items-center justify-center rounded-control bg-accent px-4 text-nav font-bold text-on-accent focus-visible:outline-offset-0 focus-visible:outline-on-accent"
       >
-        Sign in with Google
+        {t('shell.signIn.google')}
       </a>
     </main>
   );
