@@ -141,7 +141,9 @@ export function SpendingPage() {
                 ? groupBy === 'store'
                   ? t('common.noStore')
                   : t('common.noCategory')
-                : group.name;
+                : group.kind === 'unallocated' || group.kind === 'discounts'
+                  ? t(`receipts.list.groups.${group.kind}`)
+                  : group.name;
               // By store the API counts receipts; by category, their lines.
               const countLabel = t(
                 groupBy === 'store' ? 'common.receipts' : 'common.items',

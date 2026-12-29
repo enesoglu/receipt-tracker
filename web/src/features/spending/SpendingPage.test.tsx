@@ -17,6 +17,7 @@ import {
   getDefaultMonthRange,
   validateMonthRange,
 } from './spending-helpers';
+import { setLanguage } from '../../i18n/i18n';
 import { SpendingPage } from './SpendingPage';
 
 function makeTestQueryClient(): QueryClient {
@@ -339,6 +340,20 @@ describe('SpendingPage', () => {
     expect(
       screen.getByRole('link', { name: 'Inspect receipts for Oct 2026' }),
     ).toHaveAttribute('href', '/receipts?month=2026-10');
+  });
+
+  it('writes amounts, shares and its own group names in Turkish, but not category names', async () => {
+    setLanguage('tr');
+    renderSpendingPage();
+
+    expect(await screen.findByText('%65,3')).toBeVisible();
+    expect(
+      screen.getByRole('link', {
+        name: 'Fişleri göster: Dairy, ₺845,00, %65,3, 21 satır',
+      }),
+    ).toBeVisible();
+    expect(screen.getByText('Dağıtılmamış')).toBeVisible();
+    expect(screen.getByText('Kategori yok')).toBeVisible();
   });
 
   it('handles breakdown API errors with retry and validates custom month ranges', async () => {
