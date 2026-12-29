@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatApiError } from '../../api/errors';
 import type { useUpdateSettings, Settings } from '../../api/settings';
 import { Button } from '../../components/ui/Button';
@@ -8,10 +9,13 @@ import { Input } from '../../components/ui/Input';
 const MAX_DEFAULT_TITLE_LENGTH = 200;
 const currencyCodes = Intl.supportedValuesOf('currency');
 
+/** A rule this form checks itself, or the sentence the server sent. */
+type FieldError = 'invalid' | { message: string };
+
 interface SettingsDefaultsFormProps {
   settings: Settings;
   updateSettings: ReturnType<typeof useUpdateSettings>;
-  onSaved: (message: string) => void;
+  onSaved: () => void;
 }
 
 export function SettingsDefaultsForm({
@@ -19,6 +23,7 @@ export function SettingsDefaultsForm({
   updateSettings,
   onSaved,
 }: SettingsDefaultsFormProps) {
+  const { t } = useTranslation();
   const currencyListId = useId();
   const [defaultCurrency, setDefaultCurrency] = useState(
     settings.defaultCurrency,
@@ -26,8 +31,8 @@ export function SettingsDefaultsForm({
   const [defaultReceiptTitle, setDefaultReceiptTitle] = useState(
     settings.defaultReceiptTitle,
   );
-  const [currencyError, setCurrencyError] = useState<string | null>(null);
-  const [titleError, setTitleError] = useState<string | null>(null);
+  const [currencyError, setCurrencyError] = useState<FieldError | null>(null);
+  const [titleError, setTitleError] = useState<FieldError | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,7 +45,7 @@ export function SettingsDefaultsForm({
 
     let hasClientError = false;
     if (!/^[A-Z]{3}$/.test(normalizedCurrency)) {
-      setCurrencyError('Enter a 3-letter ISO currency code (e.g. TRY, USD).');
+      setCurrencyError('invalid');
       hasClientError = true;
     } else {
       setCurrencyError(null);
@@ -50,7 +55,7 @@ export function SettingsDefaultsForm({
       trimmedTitle.length === 0 ||
       trimmedTitle.length > MAX_DEFAULT_TITLE_LENGTH
     ) {
-      setTitleError('Default receipt title must be 1 to 200 characters.');
+      setTitleError('invalid');
       hasClientError = true;
     } else {
       setTitleError(null);
@@ -68,14 +73,14 @@ export function SettingsDefaultsForm({
       });
       setDefaultCurrency(normalizedCurrency);
       setDefaultReceiptTitle(trimmedTitle);
-      onSaved('Receipt defaults saved.');
+      onSaved();
     } catch (error) {
       const formatted = formatApiError(error);
       if (formatted.fieldErrors.defaultCurrency) {
-        setCurrencyError(formatted.fieldErrors.defaultCurrency);
+        setCurrencyError({ message: formatted.fieldErrors.defaultCurrency });
       }
       if (formatted.fieldErrors.defaultReceiptTitle) {
-        setTitleError(formatted.fieldErrors.defaultReceiptTitle);
+        setTitleError({ message: formatted.fieldErrors.defaultReceiptTitle });
       }
       setSubmitError(formatted.message);
     }
@@ -90,17 +95,21 @@ export function SettingsDefaultsForm({
       className="flex flex-col gap-4"
     >
       {submitError ? (
-        <ErrorState title="Could not save settings" message={submitError} />
+        <ErrorState title={t('settings.saveFailed')} message={submitError} />
       ) : null}
 
       <div className="grid max-w-120 grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <Input
-            label="Currency"
+            label={t('settings.defaults.currency')}
             maxLength={3}
             list={currencyListId}
             value={defaultCurrency}
-            error={currencyError ?? undefined}
+            error={
+              currencyError === 'invalid'
+                ? t('settings.defaults.currencyInvalid')
+                : currencyError?.message
+            }
             onChange={(event) => {
               setDefaultCurrency(event.target.value);
               setCurrencyError(null);
@@ -115,10 +124,14 @@ export function SettingsDefaultsForm({
         </div>
         <div className="sm:col-span-2">
           <Input
-            label="Note"
+            label={t('settings.defaults.note')}
             maxLength={MAX_DEFAULT_TITLE_LENGTH}
             value={defaultReceiptTitle}
-            error={titleError ?? undefined}
+            error={
+              titleError === 'invalid'
+                ? t('settings.defaults.noteInvalid')
+                : titleError?.message
+            }
             onChange={(event) => {
               setDefaultReceiptTitle(event.target.value);
               setTitleError(null);
@@ -132,7 +145,7 @@ export function SettingsDefaultsForm({
       defaultReceiptTitle !== settings.defaultReceiptTitle ? (
         <div className="flex">
           <Button type="submit" loading={updateSettings.isPending}>
-            Save defaults
+            {t('settings.defaults.submit')}
           </Button>
         </div>
       ) : null}
