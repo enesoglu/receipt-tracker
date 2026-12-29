@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Input } from '../../components/ui/Input';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
 import { formatMoney, localDecimal } from '../../components/ui/format';
@@ -28,6 +29,7 @@ export function LineItemEditorFields({
   fieldErrors,
   onChange,
 }: LineItemEditorFieldsProps) {
+  const { t } = useTranslation();
   const amount = (value: string) =>
     validateDecimal(value, 'money')
       ? ''
@@ -42,7 +44,7 @@ export function LineItemEditorFields({
     <div className="grid grid-cols-2 gap-4">
       <div className="col-span-2">
         <Input
-          label="Name"
+          label={t('receipts.lines.name')}
           required
           value={values.name}
           error={pickFieldError(fieldErrors, 'name')}
@@ -50,16 +52,16 @@ export function LineItemEditorFields({
         />
       </div>
       <Input
-        label="Quantity"
+        label={t('common.quantity')}
         inputMode="decimal"
-        placeholder="e.g. 2"
+        placeholder={t('receipts.lines.example', { value: 2 })}
         value={values.quantity}
         error={pickFieldError(fieldErrors, 'quantity')}
         onChange={(event) => onChange({ quantity: event.target.value })}
       />
       <Input
-        label="Unit"
-        placeholder="e.g. kg"
+        label={t('common.unit')}
+        placeholder={t('receipts.lines.example', { value: 'kg' })}
         list="receipt-line-units"
         value={values.quantityUnit}
         error={pickFieldError(fieldErrors, 'quantityUnit', 'quantity_unit')}
@@ -71,20 +73,24 @@ export function LineItemEditorFields({
         ))}
       </datalist>
       <Input
-        label="Price each"
+        label={t('receipts.lines.priceEach')}
         displayValue={amount(values.unitPrice)}
         inputMode="decimal"
-        placeholder={`e.g. ${localDecimal('12.50')}`}
+        placeholder={t('receipts.lines.example', {
+          value: localDecimal('12.50'),
+        })}
         value={values.unitPrice}
         error={pickFieldError(fieldErrors, 'unitPrice', 'unit_price')}
         onChange={(event) => onChange({ unitPrice: event.target.value })}
       />
       <Input
-        label="Total"
+        label={t('common.total')}
         displayValue={amount(values.lineTotal)}
         inputMode="decimal"
         required
-        placeholder={`e.g. ${localDecimal('25.00')}`}
+        placeholder={t('receipts.lines.example', {
+          value: localDecimal('25.00'),
+        })}
         value={values.lineTotal}
         error={pickFieldError(fieldErrors, 'lineTotal', 'line_total')}
         onChange={(event) => onChange({ lineTotal: event.target.value })}
@@ -98,11 +104,12 @@ export function LineItemEditorFields({
         className="col-span-2 text-small text-quiet"
       >
         <summary className="flex min-h-11 cursor-pointer items-center gap-2">
-          Product code {values.productCode ? ` · ${values.productCode}` : ''}
+          {t('receipts.lines.productCode')}{' '}
+          {values.productCode ? ` · ${values.productCode}` : ''}
         </summary>
         <Input
-          label="Product code"
-          placeholder="Optional barcode or PLU"
+          label={t('receipts.lines.productCode')}
+          placeholder={t('receipts.lines.productCodeHint')}
           value={values.productCode}
           error={pickFieldError(fieldErrors, 'productCode', 'product_code')}
           onChange={(event) => onChange({ productCode: event.target.value })}

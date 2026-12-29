@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReceipt } from '../../api/receipts';
@@ -9,6 +10,7 @@ import { ReceiptDetailContent } from './ReceiptDetailContent';
 
 /** Displays a receipt's images, editable metadata, line items, and review flag context. */
 export function ReceiptDetailPage() {
+  const { t } = useTranslation();
   const { receiptId } = useParams();
   const receiptQuery = useReceipt(receiptId);
   const [params, setParams] = useSearchParams();
@@ -26,8 +28,8 @@ export function ReceiptDetailPage() {
   if (!receiptId) {
     return (
       <ErrorState
-        title="Receipt not found"
-        message="Missing receipt identifier in the address bar."
+        title={t('receipts.detail.notFoundTitle')}
+        message={t('receipts.detail.missingId')}
       />
     );
   }
@@ -35,7 +37,7 @@ export function ReceiptDetailPage() {
   if (receiptQuery.isPending) {
     return (
       <div className="flex justify-center py-12">
-        <Spinner size="lg" showLabel label="Loading receipt..." />
+        <Spinner size="lg" showLabel label={t('receipts.detail.loading')} />
       </div>
     );
   }
@@ -43,7 +45,7 @@ export function ReceiptDetailPage() {
   if (receiptQuery.isError) {
     return (
       <ErrorState
-        title="Could not load receipt"
+        title={t('receipts.detail.failed')}
         message={getErrorMessage(receiptQuery.error)}
         onRetry={() => {
           void receiptQuery.refetch();
@@ -55,14 +57,14 @@ export function ReceiptDetailPage() {
   if (!receiptQuery.data) {
     return (
       <EmptyState
-        title="Receipt not found"
-        description="This receipt no longer exists or is unavailable."
+        title={t('receipts.detail.notFoundTitle')}
+        description={t('receipts.detail.notFoundDescription')}
         action={
           <Link
             to="/receipts"
             className="inline-flex min-h-11 items-center text-small font-medium text-accent underline underline-offset-2"
           >
-            Back to receipts
+            {t('receipts.detail.back')}
           </Link>
         }
       />

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import {
@@ -44,6 +45,7 @@ export function ReceiptDetailContent({
   onSave,
   onRefresh,
 }: ReceiptDetailContentProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // The list hands over its filters, so the way back shows the same list.
   const { state } = useLocation() as { state: { list?: string } | null };
@@ -65,8 +67,8 @@ export function ReceiptDetailContent({
     receipt.status,
   );
   const statusLabel = formatReceiptStatus(receipt.status).label;
-  const title = receipt.title.trim() || 'Home shopping';
-  const store = receipt.store?.name ?? 'Unknown store';
+  const title = receipt.title.trim() || t('receipts.defaultTitle');
+  const store = receipt.store?.name ?? t('common.unknownStore');
   const date = receipt.purchasedOn
     ? new Date(`${receipt.purchasedOn}T00:00:00Z`)
     : null;
@@ -83,7 +85,7 @@ export function ReceiptDetailContent({
     month: 'long',
     timeZone: 'UTC',
   });
-  const checkLabel = `Check ${openFlags.length} ${openFlags.length === 1 ? 'item' : 'items'}`;
+  const checkLabel = t('receipts.detail.check', { count: openFlags.length });
   const triggers =
     'flex min-h-11 items-center gap-2 cursor-pointer list-none font-semibold';
 
@@ -130,8 +132,8 @@ export function ReceiptDetailContent({
     <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-2 text-small">
       <span>
         {receipt.status === 'waiting_quota'
-          ? 'This receipt is waiting for OCR quota before extraction runs.'
-          : 'This receipt is currently queued or processing for OCR extraction.'}
+          ? t('receipts.detail.waitingQuota')
+          : t('receipts.detail.waiting')}
       </span>
       <Button
         variant="secondary"
@@ -139,7 +141,7 @@ export function ReceiptDetailContent({
         loading={isRefreshing}
         onClick={onRefresh}
       >
-        Refresh status
+        {t('receipts.detail.refresh')}
       </Button>
     </div>
   ) : null;
@@ -181,9 +183,9 @@ export function ReceiptDetailContent({
       .join(', ');
 
   const fields = [
-    ['store', !receipt.store && 'Store is missing.'],
-    ['purchased_on', !date && 'Purchase date is missing.'],
-    ['total', receipt.total === null && 'Total is missing.'],
+    ['store', !receipt.store && t('receipts.detail.storeMissing')],
+    ['purchased_on', !date && t('receipts.detail.dateMissing')],
+    ['total', receipt.total === null && t('receipts.detail.totalIsMissing')],
   ] as const;
   const detailNotices = waiting
     ? []
@@ -224,12 +226,14 @@ export function ReceiptDetailContent({
                   strokeLinejoin="round"
                 />
               </svg>
-              Receipts
+              {t('receipts.title')}
             </Link>
           </div>
           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:mt-0">
             <h1 className="receipt-screen-total min-w-0 wrap-anywhere">
-              {displayTotal === '—' ? 'Total missing' : displayTotal}
+              {displayTotal === '—'
+                ? t('receipts.detail.totalMissing')
+                : displayTotal}
             </h1>
             <div className="absolute top-0 right-0 flex items-center gap-4 lg:static">
               <div className="hidden lg:block">
@@ -238,7 +242,7 @@ export function ReceiptDetailContent({
                   onClick={onEdit}
                   className="min-w-37.5"
                 >
-                  Edit details
+                  {t('receipts.form.title')}
                 </Button>
               </div>
               <details
@@ -256,13 +260,15 @@ export function ReceiptDetailContent({
                 }}
               >
                 <summary
-                  aria-label="More receipt actions"
+                  aria-label={t('receipts.detail.moreActions')}
                   className={`${triggers} min-w-11 justify-center rounded-control lg:min-h-13 lg:min-w-26 lg:border-2 lg:border-ink lg:px-4`}
                 >
                   <span className="lg:hidden" aria-hidden="true">
                     •••
                   </span>
-                  <span className="hidden lg:inline">More</span>
+                  <span className="hidden lg:inline">
+                    {t('receipts.detail.more')}
+                  </span>
                   <svg
                     viewBox="0 0 12 12"
                     fill="none"
@@ -282,7 +288,7 @@ export function ReceiptDetailContent({
                       onClick={onEdit}
                       className="w-full"
                     >
-                      Edit details
+                      {t('receipts.form.title')}
                     </Button>
                   </div>
                   {openFlags.length > 0 ? (
@@ -290,7 +296,7 @@ export function ReceiptDetailContent({
                       to={`/review?flag=${encodeURIComponent(openFlags[0].id)}`}
                       className="flex min-h-11 items-center justify-center text-small font-semibold hover:underline"
                     >
-                      Review receipt
+                      {t('receipts.detail.review')}
                     </Link>
                   ) : null}
                   <Button
@@ -298,7 +304,7 @@ export function ReceiptDetailContent({
                     size="sm"
                     onClick={() => confirm('reprocess')}
                   >
-                    Reprocess
+                    {t('receipts.detail.reprocess')}
                   </Button>
                   <Button
                     variant="ghost"
@@ -306,7 +312,7 @@ export function ReceiptDetailContent({
                     onClick={() => confirm('delete')}
                     className="text-error!"
                   >
-                    Delete receipt
+                    {t('receipts.detail.delete')}
                   </Button>
                 </div>
               </details>
@@ -321,7 +327,7 @@ export function ReceiptDetailContent({
           ) : null}
           {detailNotices.length > 0 ? (
             <section
-              aria-label="Receipt details to check"
+              aria-label={t('receipts.detail.toCheck')}
               className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-y border-line py-2 text-small text-quiet"
             >
               <ul>
@@ -331,7 +337,7 @@ export function ReceiptDetailContent({
               </ul>
               <div className="lg:hidden">
                 <Button variant="secondary" size="sm" onClick={onEdit}>
-                  Edit details
+                  {t('receipts.form.title')}
                 </Button>
               </div>
             </section>
@@ -343,35 +349,35 @@ export function ReceiptDetailContent({
         <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
           {receipt.failureReason ? (
             <p role="alert" className="text-error">
-              <strong>Extraction failed:</strong> {receipt.failureReason}
+              <strong>{t('receipts.detail.extractionFailed')}</strong>{' '}
+              {receipt.failureReason}
             </p>
           ) : null}
           {reprocessNotice ? (
-            <p role="status">
-              Reprocessing queued. Refresh or check back shortly for updated
-              extraction results.
-            </p>
+            <p role="status">{t('receipts.detail.reprocessQueued')}</p>
           ) : null}
-          {saved ? <p role="status">Receipt details saved.</p> : null}
+          {saved ? <p role="status">{t('receipts.detail.saved')}</p> : null}
           {refresh}
           {duplicateFlags.map((flag) => (
             <div key={flag.id} className="border-y border-line py-3 text-small">
-              <strong>Possible duplicate</strong> ·{' '}
+              <strong>{t('receipts.flags.possibleDuplicate')}</strong> ·{' '}
               {formatReviewFlagSummary(flag).reason}{' '}
               <Link
                 to={`/receipts/${flag.detail.otherReceiptId}`}
                 className="inline-flex min-h-11 items-center underline"
               >
-                View other receipt
+                {t('receipts.detail.viewOther')}
               </Link>
             </div>
           ))}
           <ReceiptLineItemsCard receipt={receipt} />
           <details className="border-t border-line">
             <summary className={`${triggers} group min-h-15 flex-wrap`}>
-              <span className="text-nav font-bold">Invoice details</span>
+              <span className="text-nav font-bold">
+                {t('receipts.detail.invoiceDetails')}
+              </span>
               <span className="ml-6 hidden font-normal text-quiet sm:inline">
-                Number, ETTN, tax number, branch
+                {t('receipts.detail.invoiceDetailsHint')}
               </span>
               <span
                 aria-hidden="true"
@@ -388,10 +394,10 @@ export function ReceiptDetailContent({
             </summary>
             <dl className="grid gap-3 pb-5 text-small sm:grid-cols-2">
               {[
-                ['Invoice number', receipt.invoiceNumber],
-                ['ETTN', receipt.ettn],
-                ['Seller tax number', receipt.sellerTaxNumber],
-                ['Branch', receipt.branchName],
+                [t('receipts.form.invoiceNumber'), receipt.invoiceNumber],
+                [t('receipts.form.ettn'), receipt.ettn],
+                [t('receipts.form.sellerTaxNumber'), receipt.sellerTaxNumber],
+                [t('receipts.form.branch'), receipt.branchName],
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-quiet">{label}</dt>
@@ -415,7 +421,7 @@ export function ReceiptDetailContent({
           ) : null}
           <details className="border-t border-line text-small text-quiet">
             <summary className={`${triggers} justify-between`}>
-              <span>Receipt information</span>
+              <span>{t('receipts.detail.information')}</span>
               <span className="ml-auto min-w-0 text-right font-normal wrap-anywhere">
                 {title}
               </span>
@@ -423,8 +429,10 @@ export function ReceiptDetailContent({
             </summary>
             <p className="pb-4">
               {receipt.status === 'ready' ? `${statusLabel} · ` : ''}
-              Source: {receipt.source} · Created{' '}
-              {formatDateValue(receipt.createdAt)}
+              {t(`receipts.detail.source.${receipt.source}`)} ·{' '}
+              {t('receipts.detail.created', {
+                date: formatDateValue(receipt.createdAt),
+              })}
             </p>
           </details>
         </div>
@@ -433,25 +441,24 @@ export function ReceiptDetailContent({
       <Dialog
         open={confirmAction === 'reprocess'}
         onClose={() => setConfirmAction(null)}
-        title="Reprocess receipt?"
-        description="This sends the receipt images through OCR and product matching again."
+        title={t('receipts.detail.reprocessTitle')}
+        description={t('receipts.detail.reprocessDescription')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               loading={reprocessReceipt.isPending}
               onClick={() => void handleConfirmReprocess()}
             >
-              Confirm reprocess
+              {t('receipts.detail.reprocessConfirm')}
             </Button>
           </>
         }
       >
         <p className="text-small text-quiet">
-          Manual header or line item edits may be overwritten once the new
-          extraction finishes.
+          {t('receipts.detail.reprocessWarning')}
         </p>
         {dialogError ? (
           <p role="alert" className="mt-3 text-small text-error">
@@ -466,8 +473,22 @@ export function ReceiptDetailContent({
           if (!deleteReceipt.isPending) setConfirmAction(null);
         }}
         variant="confirmation"
-        title="Delete this receipt?"
-        description={`${[store, dayMonth, receipt.total === null ? null : displayTotal].filter(Boolean).join(', ')}. ${receipt.images.length > 0 ? 'The photo and its' : 'The receipt and its'} ${receipt.lineItems.length} ${receipt.lineItems.length === 1 ? 'item are' : 'items are'} deleted.`}
+        title={t('receipts.detail.deleteTitle')}
+        description={t(
+          receipt.images.length > 0
+            ? 'receipts.detail.deleteWithPhoto'
+            : 'receipts.detail.deleteWithoutPhoto',
+          {
+            count: receipt.lineItems.length,
+            receipt: [
+              store,
+              dayMonth,
+              receipt.total === null ? null : displayTotal,
+            ]
+              .filter(Boolean)
+              .join(', '),
+          },
+        )}
         footer={
           <>
             <Button
@@ -475,7 +496,7 @@ export function ReceiptDetailContent({
               loading={deleteReceipt.isPending}
               onClick={() => void handleConfirmDelete()}
             >
-              Delete
+              {t('common.delete')}
             </Button>
             <Button
               variant="secondary"
@@ -483,7 +504,7 @@ export function ReceiptDetailContent({
               disabled={deleteReceipt.isPending}
               onClick={() => setConfirmAction(null)}
             >
-              Keep it
+              {t('receipts.detail.keep')}
             </Button>
           </>
         }

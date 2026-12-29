@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { useReviewFlags } from '../../api/review';
@@ -10,6 +11,7 @@ import { FlagResolutionCard } from './FlagResolutionCard';
 
 /** Interactive queue to review and resolve open extraction and matching flags. */
 export function ReviewQueuePage() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   // The largest page, so a link to one flag finds it in a long queue too.
   const flagsQuery = useReviewFlags({ limit: 100 });
@@ -46,15 +48,15 @@ export function ReviewQueuePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {!currentEntry ? <PageHeader title="Review queue" /> : null}
+      {!currentEntry ? <PageHeader title={t('review.title')} /> : null}
 
       {flagsQuery.isPending ? (
         <div className="flex justify-center py-12">
-          <Spinner size="lg" showLabel label="Loading review queue..." />
+          <Spinner size="lg" showLabel label={t('review.loading')} />
         </div>
       ) : flagsQuery.isError ? (
         <ErrorState
-          title="Could not load review queue"
+          title={t('review.failed')}
           message={getErrorMessage(flagsQuery.error)}
           onRetry={() => {
             void flagsQuery.refetch();
@@ -62,14 +64,14 @@ export function ReviewQueuePage() {
         />
       ) : !currentEntry ? (
         <EmptyState
-          title="Review queue is clear"
-          description="Every receipt and line item has been checked."
+          title={t('review.emptyTitle')}
+          description={t('review.emptyDescription')}
           action={
             <Link
               to="/receipts"
               className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              Browse receipts
+              {t('review.browse')}
             </Link>
           }
         />

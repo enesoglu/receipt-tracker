@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
 import { localDecimal } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
-import { formatFlaggedFieldLabel } from '../receipts/flag-reasons';
 import type { ReviewQuestionProps } from './review-question';
 import { ReviewFacts } from './ReviewFacts';
 import { ReviewLink } from './ReviewLink';
@@ -17,9 +17,9 @@ export function HeaderFieldQuestion({
   isSubmitting,
   onSubmit,
 }: ReviewQuestionProps<'low_confidence' | 'new_store'>) {
+  const { t } = useTranslation();
   const isNewStore = flag.kind === 'new_store';
   const field = flag.detail.field;
-  const fieldLabel = formatFlaggedFieldLabel(field);
   const storeName = receipt.store?.name ?? '';
   const [initialValue] = useState(() =>
     isNewStore
@@ -57,19 +57,24 @@ export function HeaderFieldQuestion({
       <ReviewFacts
         facts={[
           {
-            label: isNewStore ? 'Printed store name' : `${fieldLabel} as read`,
+            label: isNewStore
+              ? t('review.header.printedStore')
+              : t(`review.header.asRead.${field}`),
             value:
               field === 'purchased_on' ? (
-                <DateText value={receipt.purchasedOn} fallback="Missing" />
+                <DateText
+                  value={receipt.purchasedOn}
+                  fallback={t('review.header.missing')}
+                />
               ) : field === 'total' ? (
                 <Money
                   value={receipt.total}
                   currency={receipt.currency}
-                  fallback="Missing"
+                  fallback={t('review.header.missing')}
                   narrow
                 />
               ) : (
-                initialValue || 'Unknown store'
+                initialValue || t('common.unknownStore')
               ),
           },
         ]}
@@ -77,8 +82,8 @@ export function HeaderFieldQuestion({
       <Input
         label={
           isNewStore
-            ? 'Correct store name'
-            : `Correct ${fieldLabel.toLowerCase()}`
+            ? t('review.header.correctStoreName')
+            : t(`review.header.correct.${field}`)
         }
         required
         type={field === 'purchased_on' ? 'date' : 'text'}
@@ -98,7 +103,9 @@ export function HeaderFieldQuestion({
             loading={isSubmitting}
             onClick={() => void onSubmit({ action: 'confirm' })}
           >
-            {isNewStore ? 'Confirm new store' : 'Confirm as extracted'}
+            {isNewStore
+              ? t('review.header.confirmNewStore')
+              : t('review.confirm')}
           </Button>
           <Button
             type="submit"
@@ -106,10 +113,12 @@ export function HeaderFieldQuestion({
             className="min-h-15 px-3 text-balance sm:px-4"
             loading={isSubmitting}
           >
-            Save correction
+            {t('review.header.save')}
           </Button>
         </div>
-        <ReviewLink to={`/receipts/${receipt.id}`}>Open receipt</ReviewLink>
+        <ReviewLink to={`/receipts/${receipt.id}`}>
+          {t('review.openReceipt')}
+        </ReviewLink>
       </div>
     </form>
   );
