@@ -1,21 +1,13 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { useLogout, useMe } from '../../api/auth';
 import { getErrorMessage } from '../../api/errors';
 import {
   useSuggestionsStatus,
   type SuggestionsStatus,
 } from '../../api/suggestions';
-import {
-  useSettings,
-  useUpdateSettings,
-  useUsage,
-  type Usage,
-} from '../../api/settings';
-import {
-  useDisconnectStorage,
-  useStorageStatus,
-  type StorageStatus,
-} from '../../api/storage';
+import { useSettings, useUpdateSettings, useUsage } from '../../api/settings';
+import { useDisconnectStorage, useStorageStatus } from '../../api/storage';
 import { Badge, type BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
@@ -24,8 +16,9 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
-import { dateLocale } from '../../i18n/i18n';
+import { dateLocale, i18n } from '../../i18n/i18n';
 import { AppearanceSettings } from './AppearanceSettings';
+import { LanguageSettings } from './LanguageSettings';
 import { LineSuggestionsSettingsForm } from './LineSuggestionsSettingsForm';
 import { SettingsDefaultsForm } from './SettingsDefaultsForm';
 import { SettingsRow } from './SettingsRow';
@@ -34,51 +27,29 @@ function formatReasonCode(code: string): string {
   return code.replaceAll('_', ' ');
 }
 
-function getDriveLabel(drive: StorageStatus['drive']): string {
-  switch (drive) {
-    case 'ok':
-      return 'Drive connected';
-    case 'not_connected':
-      return 'Drive not connected';
-    case 'reconnect_needed':
-      return 'Drive reconnect needed';
-    case 'not_required':
-      return 'Drive not required';
-  }
-}
-
-function getBackupDestinationLabel(
-  destination: StorageStatus['backup']['destination'],
-): string {
-  switch (destination) {
-    case 'drive':
-      return 'Google Drive';
-    case 'local':
-      return 'Local disk';
-    case 'none':
-      return 'Disabled';
-  }
-}
-
-function getProviderLabel(provider: Usage['provider']): string {
-  return provider === 'azure'
-    ? 'Azure Document Intelligence'
-    : 'Fake extractor';
-}
-
 function getSuggestionsBadge(
   enabled: boolean,
   status: SuggestionsStatus | undefined,
 ): { label: string; variant: BadgeVariant } | null {
-  if (!enabled) return { label: 'Off', variant: 'neutral' };
+  if (!enabled)
+    return { label: i18n.t('settings.suggestions.off'), variant: 'neutral' };
   if (!status) return null;
-  if (!status.available) return { label: 'Not available', variant: 'neutral' };
-  if (status.offline) return { label: 'Not reachable', variant: 'danger' };
-  return { label: 'Online', variant: 'success' };
+  if (!status.available)
+    return {
+      label: i18n.t('settings.suggestions.unavailable'),
+      variant: 'neutral',
+    };
+  if (status.offline)
+    return {
+      label: i18n.t('settings.suggestions.unreachable'),
+      variant: 'danger',
+    };
+  return { label: i18n.t('settings.suggestions.online'), variant: 'success' };
 }
 
 /** Account preferences, OCR extraction quota, Google Drive storage status, and sign out. */
 export function SettingsPage() {
+  const { t } = useTranslation();
   const meQuery = useMe();
   const settingsQuery = useSettings();
   const updateSettings = useUpdateSettings();
@@ -95,7 +66,14 @@ export function SettingsPage() {
       )
     : null;
 
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  // A key, so that the sentence follows a language switch on this page.
+  const [notice, setNotice] = useState<
+    | 'defaults.saved'
+    | 'suggestions.turnedOn'
+    | 'suggestions.turnedOff'
+    | 'backup.disconnected'
+    | null
+  >(null);
   const [disconnectDialogOpen, setDisconnectDialogOpen] = useState(false);
   const [disconnectError, setDisconnectError] = useState<string | null>(null);
 
@@ -104,7 +82,7 @@ export function SettingsPage() {
     try {
       await disconnectStorage.mutateAsync();
       setDisconnectDialogOpen(false);
-      setStatusMessage('Google Drive disconnected.');
+      setNotice('backup.disconnected');
     } catch (error) {
       setDisconnectError(getErrorMessage(error));
     }
@@ -140,28 +118,29 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-10 lg:gap-11 lg:pt-4">
-      <PageHeader display title="Settings" />
+      <PageHeader display title={t('settings.title')} />
 
-      {statusMessage ? (
+      {notice ? (
         <div role="status" className="text-small font-medium text-ink">
-          {statusMessage}
+          {t(`settings.${notice}`)}
         </div>
       ) : null}
 
       <div className="divide-y divide-line border-y border-line">
+        <LanguageSettings />
         <AppearanceSettings />
 
         <SettingsRow
-          title="New receipts"
-          description="Used when the photo does not say it"
+          title={t('settings.defaults.title')}
+          description={t('settings.defaults.description')}
         >
           {settingsQuery.isPending ? (
             <div className="flex items-center justify-center py-6">
-              <Spinner showLabel label="Loading settings…" />
+              <Spinner showLabel label={t('settings.defaults.loading')} />
             </div>
           ) : settingsQuery.isError ? (
             <ErrorState
-              title="Could not load settings"
+              title={t('settings.defaults.failed')}
               message={getErrorMessage(settingsQuery.error)}
               onRetry={() => {
                 void settingsQuery.refetch();
@@ -172,22 +151,20 @@ export function SettingsPage() {
               key={`${settingsQuery.data.defaultCurrency}-${settingsQuery.data.defaultReceiptTitle}`}
               settings={settingsQuery.data}
               updateSettings={updateSettings}
-              onSaved={(message) => {
-                setStatusMessage(message);
-              }}
+              onSaved={() => setNotice('defaults.saved')}
             />
           )}
         </SettingsRow>
 
         <SettingsRow
-          title="Suggestions"
-          description="Proposes names and categories for unknown items"
+          title={t('settings.suggestions.title')}
+          description={t('settings.suggestions.description')}
         >
           {settingsQuery.isPending ? (
-            <Spinner showLabel label="Loading line suggestions…" />
+            <Spinner showLabel label={t('settings.suggestions.loading')} />
           ) : settingsQuery.isError ? (
             <ErrorState
-              title="Could not load line suggestions"
+              title={t('settings.suggestions.failed')}
               message={getErrorMessage(settingsQuery.error)}
               onRetry={() => {
                 void settingsQuery.refetch();
@@ -199,7 +176,11 @@ export function SettingsPage() {
                 settings={settingsQuery.data}
                 updateSettings={updateSettings}
                 statusQuery={suggestionsStatusQuery}
-                onSaved={setStatusMessage}
+                onSaved={(enabled) =>
+                  setNotice(
+                    enabled ? 'suggestions.turnedOn' : 'suggestions.turnedOff',
+                  )
+                }
               />
               {suggestionsBadge ? (
                 <span
@@ -213,16 +194,20 @@ export function SettingsPage() {
         </SettingsRow>
 
         <SettingsRow
-          title="Reading allowance"
-          description={resetDate ? `Starts again on ${resetDate}` : undefined}
+          title={t('settings.usage.title')}
+          description={
+            resetDate
+              ? t('settings.usage.resets', { date: resetDate })
+              : undefined
+          }
         >
           {usageQuery.isPending ? (
             <div className="flex items-center justify-center py-6">
-              <Spinner showLabel label="Loading usage…" />
+              <Spinner showLabel label={t('settings.usage.loading')} />
             </div>
           ) : usageQuery.isError ? (
             <ErrorState
-              title="Could not load usage"
+              title={t('settings.usage.failed')}
               message={getErrorMessage(usageQuery.error)}
               onRetry={() => {
                 void usageQuery.refetch();
@@ -235,20 +220,21 @@ export function SettingsPage() {
                   role="alert"
                   className="border-y border-line py-3 text-small text-ink"
                 >
-                  Monthly page quota is exhausted. Newly uploaded receipts stay
-                  queued until next month.
+                  {t('settings.usage.exhausted')}
                 </div>
               ) : null}
 
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-small">
                   <span className="font-medium text-ink">
-                    {usageQuery.data.pagesUsed} of {usageQuery.data.pagesLimit}{' '}
-                    pages used
+                    {t('settings.usage.used', {
+                      used: usageQuery.data.pagesUsed,
+                      limit: usageQuery.data.pagesLimit,
+                    })}
                   </span>
                 </div>
                 <Progress
-                  label="Monthly extraction usage"
+                  label={t('settings.usage.progress')}
                   value={Math.min(
                     usageQuery.data.pagesUsed,
                     usageQuery.data.pagesLimit,
@@ -260,28 +246,31 @@ export function SettingsPage() {
 
               <details className="text-small text-quiet">
                 <summary className="min-h-11 cursor-pointer py-3">
-                  <span className="mr-2">Allowance details</span>
+                  <span className="mr-2">{t('settings.usage.details')}</span>
                   <span>
-                    {Math.max(
-                      0,
-                      usageQuery.data.pagesLimit - usageQuery.data.pagesUsed,
-                    )}{' '}
-                    pages remaining
+                    {t('settings.usage.remaining', {
+                      count: Math.max(
+                        0,
+                        usageQuery.data.pagesLimit - usageQuery.data.pagesUsed,
+                      ),
+                    })}
                   </span>
                 </summary>
                 <dl className="mt-2 grid grid-cols-1 gap-4 text-small sm:grid-cols-2">
                   <div>
-                    <dt className="text-caption text-muted">Current period</dt>
+                    <dt className="text-caption text-muted">
+                      {t('settings.usage.period')}
+                    </dt>
                     <dd className="mt-0.5 font-medium text-ink">
                       <DateText value={usageQuery.data.period} format="month" />
                     </dd>
                   </div>
                   <div>
                     <dt className="text-caption text-muted">
-                      Extraction provider
+                      {t('settings.usage.provider')}
                     </dt>
                     <dd className="mt-0.5 font-medium text-ink">
-                      {getProviderLabel(usageQuery.data.provider)}
+                      {t(`settings.usage.${usageQuery.data.provider}`)}
                     </dd>
                   </div>
                 </dl>
@@ -291,20 +280,20 @@ export function SettingsPage() {
         </SettingsRow>
 
         <SettingsRow
-          title="Backup"
+          title={t('settings.backup.title')}
           description={
             storageQuery.data?.backup.destination === 'drive'
-              ? 'Photos and data go to your Google Drive'
-              : 'Receipt image storage and scheduled backups'
+              ? t('settings.backup.toDrive')
+              : t('settings.backup.description')
           }
         >
           {storageQuery.isPending ? (
             <div className="flex items-center justify-center py-6">
-              <Spinner showLabel label="Loading storage status…" />
+              <Spinner showLabel label={t('settings.backup.loading')} />
             </div>
           ) : storageQuery.isError ? (
             <ErrorState
-              title="Could not load storage status"
+              title={t('settings.backup.failed')}
               message={getErrorMessage(storageQuery.error)}
               onRetry={() => {
                 void storageQuery.refetch();
@@ -315,16 +304,16 @@ export function SettingsPage() {
               {storageQuery.data.drive === 'reconnect_needed' ? (
                 <div role="alert" className="flex flex-col gap-1.5 text-small">
                   <p className="font-semibold text-danger">
-                    Google Drive reconnect needed
+                    {t('settings.backup.reconnectTitle')}
                   </p>
                   <p className="text-ink">
-                    The stored Google Drive authorization no longer works.
-                    Images and backups cannot sync until an administrator
-                    connects Google Drive again.
+                    {t('settings.backup.reconnectDescription')}
                   </p>
                   {storageQuery.data.lastError ? (
                     <p className="text-caption text-danger">
-                      Reason: {formatReasonCode(storageQuery.data.lastError)}
+                      {t('settings.backup.reason', {
+                        reason: formatReasonCode(storageQuery.data.lastError),
+                      })}
                     </p>
                   ) : null}
                 </div>
@@ -333,34 +322,36 @@ export function SettingsPage() {
               {storageQuery.data.drive === 'not_connected' ? (
                 <div className="flex flex-col gap-1 text-small">
                   <p className="font-semibold text-warning">
-                    Google Drive is not connected
+                    {t('settings.backup.notConnectedTitle')}
                   </p>
                   <p className="text-ink">
-                    Connect Google Drive to enable cloud image storage and
-                    remote backups.
+                    {t('settings.backup.notConnectedDescription')}
                   </p>
                 </div>
               ) : null}
 
               {storageQuery.data.drive === 'not_required' ? (
                 <p className="text-small text-muted">
-                  Neither receipt images nor database backups currently require
-                  Google Drive authorization.
+                  {t('settings.backup.notRequired')}
                 </p>
               ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p>
                   {storageQuery.data.backup.lastSuccessAt ? (
-                    <>
-                      Backed up{' '}
-                      <DateText
-                        value={storageQuery.data.backup.lastSuccessAt}
-                        format="datetime"
-                      />
-                    </>
+                    <Trans
+                      i18nKey="settings.backup.lastBackup"
+                      components={{
+                        date: (
+                          <DateText
+                            value={storageQuery.data.backup.lastSuccessAt}
+                            format="datetime"
+                          />
+                        ),
+                      }}
+                    />
                   ) : (
-                    'No backup yet'
+                    t('settings.backup.none')
                   )}
                 </p>
                 {storageQuery.data.canManage &&
@@ -373,28 +364,31 @@ export function SettingsPage() {
                       setDisconnectDialogOpen(true);
                     }}
                   >
-                    Disconnect
+                    {t('settings.backup.disconnect')}
                   </Button>
                 ) : null}
               </div>
               <details className="text-small text-quiet">
                 <summary className="min-h-11 cursor-pointer py-3">
-                  <span className="mr-2">Storage details</span>
+                  <span className="mr-2">{t('settings.backup.details')}</span>
                   <span>
                     {storageQuery.data.backend === 'drive'
-                      ? 'Google Drive'
-                      : 'Local storage'}{' '}
-                    · <span>{getDriveLabel(storageQuery.data.drive)}</span>
+                      ? t('settings.backup.googleDrive')
+                      : t('settings.backup.localStorage')}{' '}
+                    ·{' '}
+                    <span>
+                      {t(`settings.backup.drive.${storageQuery.data.drive}`)}
+                    </span>
                   </span>
                 </summary>
                 <dl>
                   <div>
                     <dt className="text-caption text-muted">
-                      Backup destination
+                      {t('settings.backup.destination')}
                     </dt>
                     <dd className="mt-0.5 font-medium text-ink">
-                      {getBackupDestinationLabel(
-                        storageQuery.data.backup.destination,
+                      {t(
+                        `settings.backup.destinations.${storageQuery.data.backup.destination}`,
                       )}
                     </dd>
                   </div>
@@ -405,15 +399,18 @@ export function SettingsPage() {
                     href="/api/v1/storage/drive/connect"
                     className="inline-flex min-h-11 items-center font-semibold underline"
                   >
-                    Connect Google Drive
+                    {t('settings.backup.connect')}
                   </a>
                 ) : null}
               </details>
 
               {storageQuery.data.backup.lastError ? (
                 <p className="text-small text-danger">
-                  Last backup error:{' '}
-                  {formatReasonCode(storageQuery.data.backup.lastError)}
+                  {t('settings.backup.lastError', {
+                    reason: formatReasonCode(
+                      storageQuery.data.backup.lastError,
+                    ),
+                  })}
                 </p>
               ) : null}
 
@@ -425,41 +422,45 @@ export function SettingsPage() {
                     className="inline-flex min-h-13 items-center self-start rounded-control bg-accent px-6 font-bold text-on-accent"
                   >
                     {storageQuery.data.drive === 'reconnect_needed'
-                      ? 'Reconnect Google Drive'
-                      : 'Connect Google Drive'}
+                      ? t('settings.backup.reconnect')
+                      : t('settings.backup.connect')}
                   </a>
                 ) : null
               ) : (
                 <p className="border-t border-border pt-4 text-small text-muted">
-                  Managed by an administrator. Only an administrator can connect
-                  or disconnect Google Drive.
+                  {t('settings.backup.managed')}
                 </p>
               )}
             </div>
           )}
         </SettingsRow>
 
-        <SettingsRow title="Account" description={meQuery.data?.email}>
+        <SettingsRow
+          title={t('settings.account.title')}
+          description={meQuery.data?.email}
+        >
           {meQuery.isPending ? (
             <div className="flex items-center justify-center py-4">
-              <Spinner showLabel label="Loading account…" />
+              <Spinner showLabel label={t('settings.account.loading')} />
             </div>
           ) : meQuery.isError ? (
             <ErrorState
-              title="Could not load account"
+              title={t('settings.account.failed')}
               message={getErrorMessage(meQuery.error)}
             />
           ) : meQuery.data ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <details className="min-w-0">
                 <summary className="min-h-11 cursor-pointer py-3 text-small text-quiet">
-                  <span className="mr-2">Account details</span>
+                  <span className="mr-2">{t('settings.account.details')}</span>
                   <span className="font-semibold text-ink">
                     {meQuery.data.name}
                   </span>
                 </summary>
                 <Badge variant={meQuery.data.isAdmin ? 'accent' : 'neutral'}>
-                  {meQuery.data.isAdmin ? 'Administrator' : 'Member'}
+                  {meQuery.data.isAdmin
+                    ? t('settings.account.administrator')
+                    : t('settings.account.member')}
                 </Badge>
               </details>
               <Button
@@ -469,7 +470,7 @@ export function SettingsPage() {
                   logout.mutate();
                 }}
               >
-                Sign out
+                {t('shell.signOut')}
               </Button>
             </div>
           ) : null}
@@ -477,7 +478,7 @@ export function SettingsPage() {
           {logout.isError ? (
             <div className="mt-4">
               <ErrorState
-                title="Could not sign out"
+                title={t('settings.account.signOutFailed')}
                 message={getErrorMessage(logout.error)}
               />
             </div>
@@ -492,7 +493,7 @@ export function SettingsPage() {
             setDisconnectDialogOpen(false);
           }
         }}
-        title="Disconnect Google Drive?"
+        title={t('settings.backup.disconnectTitle')}
         footer={
           <>
             <Button
@@ -502,7 +503,7 @@ export function SettingsPage() {
                 setDisconnectDialogOpen(false);
               }}
             >
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -511,7 +512,7 @@ export function SettingsPage() {
                 void handleConfirmDisconnect();
               }}
             >
-              Confirm disconnect
+              {t('settings.backup.disconnectConfirm')}
             </Button>
           </>
         }
@@ -519,15 +520,13 @@ export function SettingsPage() {
         <div className="flex flex-col gap-4 text-small">
           {disconnectError ? (
             <ErrorState
-              title="Could not disconnect Google Drive"
+              title={t('settings.backup.disconnectFailed')}
               message={disconnectError}
             />
           ) : null}
 
           <p className="text-ink">
-            Disconnecting removes the stored Google Drive token from this
-            application. Files and backups already stored in Google Drive remain
-            in place.
+            {t('settings.backup.disconnectDescription')}
           </p>
         </div>
       </Dialog>

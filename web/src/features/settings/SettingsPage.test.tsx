@@ -54,6 +54,31 @@ describe('SettingsPage', () => {
     server.close();
   });
 
+  it('switches the whole page to Turkish at once and remembers it', async () => {
+    renderSettingsPage();
+    await screen.findByText(/pages used/);
+    fireEvent.click(screen.getByRole('switch'));
+    await screen.findByText('Line suggestions turned off.');
+    fireEvent.change(screen.getByLabelText('Currency'), {
+      target: { value: 'T' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Türkçe' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Ayarlar' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Türkçe' })).toBeChecked();
+    expect(screen.getByText(/sayfa kullanıldı/)).toBeInTheDocument();
+    // What the page already said changes too.
+    expect(screen.getByText('Satır önerileri kapatıldı.')).toBeInTheDocument();
+    expect(screen.getByText(/^Üç harfli bir ISO/)).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('tr');
+    expect(localStorage.getItem('receipt-tracker-language')).toBe('tr');
+  });
+
   it('applies appearance choices immediately and remembers them in the browser', async () => {
     renderSettingsPage();
 
@@ -315,6 +340,25 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Currency')).toHaveValue('EUR');
     expect(screen.getByLabelText('Note')).toHaveValue('Weekly groceries');
+  });
+
+  it('shows the singular when one extraction page remains', async () => {
+    server.use(
+      http.get('/api/v1/usage', () =>
+        HttpResponse.json({
+          provider: 'azure',
+          period: '2026-11',
+          pagesUsed: 499,
+          pagesLimit: 500,
+        }),
+      ),
+    );
+
+    renderSettingsPage();
+
+    expect(await screen.findByText('1 page remaining')).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Türkçe' }));
+    expect(screen.getByText('1 sayfa kaldı')).toBeVisible();
   });
 
   it('shows monthly extraction quota and exhausted-quota alert when usage reaches limit', async () => {

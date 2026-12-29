@@ -6,6 +6,7 @@ import { products } from './products';
 import { receipts } from './receipts';
 import { review } from './review';
 import { scanner } from './scanner';
+import { settings } from './settings';
 import { shell } from './shell';
 import { spending } from './spending';
 import { stores } from './stores';
@@ -20,6 +21,7 @@ export const tr = {
   receipts,
   review,
   scanner,
+  settings,
   shell,
   spending,
   stores,
