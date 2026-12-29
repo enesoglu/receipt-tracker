@@ -789,6 +789,22 @@ func TestOAuth_CliRevocationPreservesOtherUsersGrant(t *testing.T) {
 	f.token(t, refreshRequest(client, b.RefreshToken))
 }
 
+func TestOAuth_CliRevocationCommitsWhenOnlyACodeExists(t *testing.T) {
+	f := setup(t)
+	client := f.register(t)
+	// Consent has issued a code but no token has been exchanged yet, so the
+	// client connection exists only as an outstanding authorization code.
+	code := f.code(t, client, f.cookie)
+	if err := f.oauth.CLI(t.Context(), []string{"revoke", "--user", f.user.String(), "--client", client.String()}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	w := f.request(t, "POST", "/oauth/token", codeRequest(client, code).Encode(), "application/x-www-form-urlencoded", nil)
+	status(t, w, 400)
+	if !strings.Contains(w.Body.String(), `"invalid_grant"`) {
+		t.Fatal("revoked outstanding code did not return invalid_grant")
+	}
+}
+
 func TestOAuth_ConsentEscapesClientNameAndWarnsAboutLoopback(t *testing.T) {
 	f := setup(t)
 	client, err := f.oauth.Register(t.Context(), oauthserver.Registration{Name: `<script>alert("x")</script>`, RedirectURIs: []string{"http://localhost/cb"}})
