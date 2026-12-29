@@ -27,16 +27,19 @@ export function isAcceptedUploadType(file: File): boolean {
   return false;
 }
 
+/** Why a selected photo is not uploaded. */
+export type UploadProblem = 'type' | 'empty' | 'tooLarge';
+
 /** Validates one selected photo for type, emptiness, and the 15 MB size limit. */
-export function validateUploadFile(file: File): string | null {
+export function validateUploadFile(file: File): UploadProblem | null {
   if (!isAcceptedUploadType(file)) {
-    return 'Only JPEG, PNG, and HEIC/HEIF photos are accepted.';
+    return 'type';
   }
   if (file.size <= 0) {
-    return 'File is empty.';
+    return 'empty';
   }
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    return 'File exceeds the 15 MB size limit.';
+    return 'tooLarge';
   }
   return null;
 }

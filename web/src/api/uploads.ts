@@ -156,6 +156,9 @@ export async function uploadReceiptFileWithFetch(
     body: form,
     credentials: 'same-origin',
     signal: options.signal,
+  }).catch((error: unknown) => {
+    // A connection failure rejects with the browser's own English words.
+    throw error instanceof TypeError ? uploadProblem(0, null) : error;
   });
   const body: unknown = await response.json().catch(() => null as unknown);
   if (!response.ok) {

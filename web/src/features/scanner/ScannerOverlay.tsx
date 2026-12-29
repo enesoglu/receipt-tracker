@@ -5,6 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { scanFileName } from '../../api/upload-queue';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -28,13 +29,8 @@ type Phase =
   | 'camera-denied'
   | 'engine-unavailable';
 
-/** The handle labels, in the quad's canonical corner order. */
-const CORNER_LABELS = [
-  'Top left corner',
-  'Top right corner',
-  'Bottom right corner',
-  'Bottom left corner',
-] as const;
+/** The names of the handles, in the quad's canonical corner order. */
+const CORNERS = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const;
 
 export interface ScannerOverlayProps {
   /** Abandons the scan and returns to the upload screen. */
@@ -76,6 +72,7 @@ export function ScannerOverlay({
   loadEngine = loadScanEngine,
   analyzeScan = browserScanAnalyzer,
 }: ScannerOverlayProps) {
+  const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const warnMountRef = useRef<HTMLDivElement>(null);
@@ -95,7 +92,7 @@ export function ScannerOverlay({
     canvas: HTMLCanvasElement;
     warnings: ScanWarnings;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<'capture' | 'scan' | null>(null);
   const [working, setWorking] = useState(false);
 
   // The camera opens once per overlay: the stream keeps running under
@@ -193,7 +190,7 @@ export function ScannerOverlay({
     const engine = engineRef.current;
     if (!camera || !engine || working) return;
     setWorking(true);
-    setError(null);
+    setFailure(null);
     try {
       const shot = await camera.snapshot();
       // The canvas arrives at its captured size and is styled here,
@@ -208,7 +205,7 @@ export function ScannerOverlay({
     } catch {
       // The frame could not be captured or encoded: stay in the live
       // view, where trying again is the only sensible move.
-      setError('The photo could not be captured. Try again.');
+      setFailure('capture');
     } finally {
       setWorking(false);
     }
@@ -273,7 +270,7 @@ export function ScannerOverlay({
     setPhoto(null);
     setCorners(null);
     setWarned(null);
-    setError(null);
+    setFailure(null);
     setPhase('live');
   }, []);
 
@@ -290,7 +287,7 @@ export function ScannerOverlay({
     const chosen = corners;
     if (!engine || !shot || !chosen || working) return;
     setWorking(true);
-    setError(null);
+    setFailure(null);
     try {
       const size = scanDimensions(chosen, shot.canvas);
       const scanCanvas = await engine.extractPaper(
@@ -318,7 +315,7 @@ export function ScannerOverlay({
       onEnqueueScan(shot.photo, scan);
       onClose();
     } catch {
-      setError('The scan could not be created. Adjust the corners and retry.');
+      setFailure('scan');
     } finally {
       setWorking(false);
     }
@@ -329,7 +326,7 @@ export function ScannerOverlay({
     const result = warned;
     if (!shot || !result || working) return;
     setWorking(true);
-    setError(null);
+    setFailure(null);
     try {
       const scan = await encodeJpeg(
         result.canvas,
@@ -343,35 +340,40 @@ export function ScannerOverlay({
       // corners can be fixed or the shot retaken.
       setWarned(null);
       setPhase('adjust');
-      setError('The scan could not be created. Adjust the corners and retry.');
+      setFailure('scan');
     } finally {
       setWorking(false);
     }
   }, [photo, warned, working, onEnqueueScan, onClose]);
 
   return (
-    <Dialog open onClose={onClose} title="Scan a receipt" variant="fullscreen">
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('scanner.title')}
+      variant="fullscreen"
+    >
       <div className="mx-auto flex w-full max-w-content flex-col gap-4">
         {phase === 'loading' ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <Spinner showLabel label="Opening the scanner" />
+            <Spinner showLabel label={t('scanner.opening')} />
             <p className="text-small text-muted">
-              Loading the scanning engine…
+              {t('scanner.loadingEngine')}
             </p>
           </div>
         ) : null}
 
         {phase === 'camera-denied' ? (
           <ErrorState
-            title="Camera unavailable"
-            message="The camera could not be opened. Check the browser's camera permission, or upload the plain photo instead."
+            title={t('scanner.cameraTitle')}
+            message={t('scanner.cameraDescription')}
           />
         ) : null}
 
         {phase === 'engine-unavailable' ? (
           <ErrorState
-            title="Scanner engine unavailable"
-            message="The scanning engine could not be loaded. Upload the plain photo instead."
+            title={t('scanner.engineTitle')}
+            message={t('scanner.engineDescription')}
           />
         ) : null}
 
@@ -393,12 +395,16 @@ export function ScannerOverlay({
 
         {phase === 'live' ? (
           <div className="flex flex-col gap-3">
-            <p className="text-small text-muted">
-              Hold the receipt flat and fill the frame. The outline marks the
-              detected paper.
-            </p>
-            {error ? (
-              <ErrorState title="Capture failed" message={error} />
+            <p className="text-small text-muted">{t('scanner.aim')}</p>
+            {failure ? (
+              <ErrorState
+                title={t('scanner.captureFailed')}
+                message={t(
+                  failure === 'scan'
+                    ? 'scanner.scanFailedDescription'
+                    : 'scanner.captureFailedDescription',
+                )}
+              />
             ) : null}
             <div className="flex items-center justify-center">
               <Button
@@ -407,7 +413,7 @@ export function ScannerOverlay({
                 loading={working}
                 onClick={() => void handleCapture()}
               >
-                Capture
+                {t('scanner.capture')}
               </Button>
             </div>
           </div>
@@ -418,7 +424,7 @@ export function ScannerOverlay({
             <div
               ref={boxRef}
               role="img"
-              aria-label="Captured photo with corner handles"
+              aria-label={t('scanner.handles')}
               className="relative w-full touch-none"
               onPointerMove={dragTo}
               onPointerUp={endDrag}
@@ -428,9 +434,9 @@ export function ScannerOverlay({
               {renderOutline(corners, photo.canvas.width, photo.canvas.height)}
               {corners.map((point, index) => (
                 <button
-                  key={CORNER_LABELS[index]}
+                  key={CORNERS[index]}
                   type="button"
-                  aria-label={CORNER_LABELS[index]}
+                  aria-label={t(`scanner.corners.${CORNERS[index]}`)}
                   onPointerDown={startDrag(index)}
                   className="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab place-items-center rounded-full before:size-4 before:rounded-full before:border-2 before:border-accent before:bg-document"
                   style={{
@@ -440,26 +446,33 @@ export function ScannerOverlay({
                 />
               ))}
             </div>
-            <p className="text-small text-muted">
-              Drag the handles onto the receipt's corners.
-            </p>
-            {error ? <ErrorState title="Scan failed" message={error} /> : null}
+            <p className="text-small text-muted">{t('scanner.drag')}</p>
+            {failure ? (
+              <ErrorState
+                title={t('scanner.scanFailed')}
+                message={t(
+                  failure === 'scan'
+                    ? 'scanner.scanFailedDescription'
+                    : 'scanner.captureFailedDescription',
+                )}
+              />
+            ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="secondary" onClick={handleAutoCorners}>
-                Auto corners
+                {t('scanner.autoCorners')}
               </Button>
               <Button variant="secondary" onClick={handleWholePhoto}>
-                Use whole photo
+                {t('scanner.wholePhoto')}
               </Button>
               <Button variant="secondary" onClick={handleRetake}>
-                Retake
+                {t('scanner.retake')}
               </Button>
               <Button
                 variant="primary"
                 loading={working}
                 onClick={() => void handleConfirm()}
               >
-                Confirm
+                {t('scanner.confirm')}
               </Button>
             </div>
           </div>
@@ -473,12 +486,12 @@ export function ScannerOverlay({
               className="flex flex-col gap-1 border-y border-line py-4"
             >
               <h3 className="text-body font-bold text-ink">
-                Check the scan before uploading
+                {t('scanner.check')}
               </h3>
               <p className="text-small text-ink">
                 {[
-                  warned.warnings.blurry ? 'The scan may be blurry.' : '',
-                  warned.warnings.dark ? 'The scan may be too dark.' : '',
+                  warned.warnings.blurry ? t('scanner.blurry') : '',
+                  warned.warnings.dark ? t('scanner.dark') : '',
                 ]
                   .filter((sentence) => sentence !== '')
                   .join(' ')}
@@ -486,14 +499,14 @@ export function ScannerOverlay({
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="secondary" onClick={handleRetake}>
-                Retake
+                {t('scanner.retake')}
               </Button>
               <Button
                 variant="primary"
                 loading={working}
                 onClick={() => void handleUploadAnyway()}
               >
-                Upload anyway
+                {t('scanner.uploadAnyway')}
               </Button>
             </div>
           </div>

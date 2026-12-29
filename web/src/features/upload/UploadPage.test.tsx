@@ -23,6 +23,7 @@ import { queryKeys } from '../../api/query-keys';
 import { QueryProvider } from '../../api/QueryProvider';
 import { mockUsage, mockUser, resetMockAuth } from '../../mocks/data';
 import { server } from '../../mocks/server';
+import { setLanguage } from '../../i18n/i18n';
 import { UploadPage } from './UploadPage';
 
 // The durable queue is replaced by a hand-written fake that exposes the
@@ -242,13 +243,13 @@ function pipelineItem(
   return { receiptId, stage, queuePosition, failureReason };
 }
 
-function renderUploadPage(firstReceipt = false) {
+function renderUploadPage(firstReceipt = false, state?: unknown) {
   const client = createAppQueryClient({ staleTime: 0 });
   // AuthGate has /me answered before this screen can mount; seed it the
   // same way so the queue knows its owner from the first render.
   client.setQueryData(queryKeys.me, mockUser);
   return render(
-    <MemoryRouter initialEntries={['/upload']}>
+    <MemoryRouter initialEntries={[{ pathname: '/upload', state }]}>
       <QueryProvider client={client}>
         <UploadPage firstReceipt={firstReceipt} />
       </QueryProvider>
@@ -459,6 +460,56 @@ describe('UploadPage', () => {
       screen.getByText('The file is larger than 15 MB.'),
     ).toBeInTheDocument();
   });
+
+  it('translates the reasons the queue stores, but not those of the server', async () => {
+    setLanguage('tr');
+    fake.queue.seed([
+      makeItem({
+        id: 'q-1',
+        fileName: 'stuck.jpg',
+        state: 'pending',
+        error: 'The server could not be reached.',
+      }),
+      makeItem({
+        id: 'q-2',
+        fileName: 'rejected.jpg',
+        state: 'failed',
+        error: 'The file is larger than 15 MB.',
+      }),
+    ]);
+
+    renderUploadPage();
+
+    expect(await screen.findByText('Sunucuya ulaşılamadı.')).toBeVisible();
+    expect(screen.getByText('The file is larger than 15 MB.')).toBeVisible();
+  });
+
+  it.each([
+    [
+      'a legacy reason',
+      { errorMessage: 'File is empty.' },
+      'Bu dosya kabul edilemedi.',
+    ],
+    [
+      'an unknown problem',
+      { problem: 'obsolete' },
+      'Bu dosya kabul edilemedi.',
+    ],
+    ['a known problem', { problem: 'empty' }, 'Dosya boş.'],
+  ])(
+    'shows a translated rejection for %s in history',
+    async (_case, reason, message) => {
+      setLanguage('tr');
+      renderUploadPage(false, {
+        rejectedFiles: [
+          { localId: 'rejected-1', fileName: 'photo.png', ...reason },
+        ],
+      });
+
+      expect(await screen.findByText('photo.png')).toBeVisible();
+      expect(screen.getByText(message)).toBeVisible();
+    },
+  );
 
   it('validates a selection, enqueues only valid files, and lists rejected ones', async () => {
     renderUploadPage();
