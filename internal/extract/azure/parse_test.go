@@ -237,6 +237,53 @@ func TestParse_MissingUnitReadFromUnitPrice(t *testing.T) {
 	}
 }
 
+// agreeingReceipt wraps the currency codes of a receipt whose figures
+// agree to the cent — a 100.00 subtotal, a 20.00 tax and lines totalling
+// 120.00 — so a missing total is inferred unless a code disagrees. An
+// empty code is left out of the response.
+func agreeingReceipt(subtotal, tax, first, second string) string {
+	amount := func(value, code string) string {
+		if code == "" {
+			return `{"amount":` + value + `}`
+		}
+		return `{"amount":` + value + `,"currencyCode":"` + code + `"}`
+	}
+	return `{"status":"succeeded","analyzeResult":{"documents":[{"docType":"receipt","fields":{
+		"Subtotal":{"type":"currency","valueCurrency":` + amount("100", subtotal) + `},
+		"TotalTax":{"type":"currency","valueCurrency":` + amount("20", tax) + `},
+		"Items":{"type":"array","valueArray":[
+			{"type":"object","valueObject":{"TotalPrice":{"type":"currency","valueCurrency":` + amount("80", first) + `}}},
+			{"type":"object","valueObject":{"TotalPrice":{"type":"currency","valueCurrency":` + amount("40", second) + `}}}]}}}]}}`
+}
+
+func TestParse_MissingTotalFilledOnlyWithinOneCurrency(t *testing.T) {
+	tests := []struct {
+		name   string
+		raw    string
+		filled bool
+	}{
+		{"no code anywhere", agreeingReceipt("", "", "", ""), true},
+		{"codes on every amount agree", agreeingReceipt("USD", "USD", "USD", "USD"), true},
+		{"a code on one amount only", agreeingReceipt("USD", "", "", ""), true},
+		{"tax in another currency", agreeingReceipt("USD", "EUR", "USD", "USD"), false},
+		{"a line in another currency", agreeingReceipt("USD", "USD", "EUR", "USD"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parse([]byte(tt.raw))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if got.Total.Found != tt.filled {
+				t.Fatalf("total found = %v, want %v", got.Total.Found, tt.filled)
+			}
+			if tt.filled && !got.Total.Value.Equal(decimal.RequireFromString("120")) {
+				t.Errorf("total = %s, want 120", got.Total.Value)
+			}
+		})
+	}
+}
+
 func TestParse_MissingTotalFilledWhenFiguresAgree(t *testing.T) {
 	raw := `{"status":"succeeded","analyzeResult":{"documents":[{"docType":"receipt","fields":{
 		"Subtotal":{"type":"currency","valueCurrency":{"amount":45.45},"confidence":0.9},

@@ -212,7 +212,8 @@ per receipt later without a schema change.
    minus keeps its sign even when Azure returns a positive amount; a missing
    purchase unit is read from the unit price (`114,90 TL/kg`); a missing
    total is filled only when the line totals equal subtotal plus tax to the
-   cent (an existing total is never replaced); a VAT rate glued to a name
+   cent and the subtotal, tax and line amounts carry one currency (an
+   existing total is never replaced); a VAT rate glued to a name
    (`BUGDA%01`) is dropped from the displayed name, never the number before
    it (`3%01` keeps `3`), while `raw_name` keeps the printed text.
    Unreadable characters are never guessed, and a weight/price row that
@@ -389,7 +390,7 @@ Flags are created only for suspicious data:
 | `sum_mismatch` | Sum of line totals differs from the receipt total by more than 0.02 |
 | `uncertain_match` | Matching rules 4, 7 and 9 |
 | `code_conflict` | Matching rule 5 |
-| `possible_duplicate` | Same store, date and total as another receipt; checked again when that receipt is deleted |
+| `possible_duplicate` | Same store, date, total and currency as another receipt; checked again when that receipt is deleted |
 | `new_store` | Store resolution created a store for a name it did not recognise |
 
 The review screen lists open flags; each resolution (edit, confirm, pick a

@@ -347,7 +347,7 @@ func (s *Service) evaluate(ctx context.Context, q *unit, userID, receiptID uuid.
 	if err != nil {
 		return nil, err
 	}
-	duplicates, err := q.FindDuplicateReceipts(ctx, sqlc.FindDuplicateReceiptsParams{UserID: userID, ReceiptID: receiptID, StoreID: r.StoreID, PurchasedOn: r.PurchasedOn, Total: r.Total})
+	duplicates, err := q.FindDuplicateReceipts(ctx, sqlc.FindDuplicateReceiptsParams{UserID: userID, ReceiptID: receiptID, StoreID: r.StoreID, PurchasedOn: r.PurchasedOn, Total: r.Total, Currency: r.Currency})
 	if err != nil {
 		return nil, err
 	}

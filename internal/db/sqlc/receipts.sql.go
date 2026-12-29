@@ -132,7 +132,8 @@ func (q *Queries) FillReceiptIdentity(ctx context.Context, arg FillReceiptIdenti
 
 const findDuplicateReceipts = `-- name: FindDuplicateReceipts :many
 SELECT id FROM receipts WHERE user_id = $1 AND id <> $2
- AND store_id = $3 AND purchased_on = $4 AND total = $5 ORDER BY id LIMIT 1
+ AND store_id = $3 AND purchased_on = $4 AND total = $5
+ AND currency = $6 ORDER BY id LIMIT 1
 `
 
 type FindDuplicateReceiptsParams struct {
@@ -141,6 +142,7 @@ type FindDuplicateReceiptsParams struct {
 	StoreID     uuid.NullUUID
 	PurchasedOn *time.Time
 	Total       decimal.NullDecimal
+	Currency    string
 }
 
 func (q *Queries) FindDuplicateReceipts(ctx context.Context, arg FindDuplicateReceiptsParams) ([]uuid.UUID, error) {
@@ -150,6 +152,7 @@ func (q *Queries) FindDuplicateReceipts(ctx context.Context, arg FindDuplicateRe
 		arg.StoreID,
 		arg.PurchasedOn,
 		arg.Total,
+		arg.Currency,
 	)
 	if err != nil {
 		return nil, err
