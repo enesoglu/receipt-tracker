@@ -69,6 +69,16 @@ func redirectURL(value string) (*url.URL, bool) {
 
 func loopback(host string) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" }
 
+// formTarget is the redirect's origin as an extra form-action source. A host
+// may legally contain the characters that separate policy directives; such a
+// host gets no source, so a registration cannot rewrite the policy.
+func formTarget(redirect *url.URL) string {
+	if strings.ContainsAny(redirect.Host, ";,") {
+		return ""
+	}
+	return " " + redirect.Scheme + "://" + redirect.Host
+}
+
 func matchingRedirect(registered, requested string) bool {
 	a, aOK := redirectURL(registered)
 	b, bOK := redirectURL(requested)

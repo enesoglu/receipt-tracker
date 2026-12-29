@@ -6,8 +6,11 @@ The application sends a Content Security Policy on every route, including
 errors. Scripts, connections and forms are limited to the same origin;
 objects and framing are denied. Images may also use blob/data URLs for local
 previews, and inline styles support the chart library. OAuth consent uses a
-stricter policy with `default-src 'none'`. `X-Content-Type-Options: nosniff`,
-`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` apply globally.
+stricter policy with `default-src 'none'`, and its form may also lead to the
+origin of the client's redirect address. `X-Content-Type-Options: nosniff` and
+`X-Frame-Options: DENY` apply globally, and so does
+`Referrer-Policy: no-referrer`, except on the consent page: it uses
+`same-origin`, because browsers otherwise send `Origin: null` with its form.
 Authenticated REST responses use `Cache-Control: no-store`, except owned
 image responses with an explicit private cache lifetime. Caddy supplies HSTS
 at the HTTPS boundary; local HTTP development does not set it.
