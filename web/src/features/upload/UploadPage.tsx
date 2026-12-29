@@ -10,6 +10,7 @@ import {
   type ChangeEvent,
   type DragEvent,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { getErrorMessage } from '../../api/errors';
 import { queryKeys } from '../../api/query-keys';
@@ -19,6 +20,7 @@ import {
   type PipelinePage,
 } from '../../api/pipeline';
 import { useUsage } from '../../api/settings';
+import { uploadMessages } from '../../api/upload-messages';
 import type { UploadItem } from '../../api/upload-queue';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -26,12 +28,14 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { formatPercent } from '../../components/ui/format';
 import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
+import { i18n } from '../../i18n/i18n';
 import { ReceiptThumbnail } from './ReceiptThumbnail';
 import {
   formatByteSize,
   MAX_BATCH_FILES,
   UPLOAD_FILE_ACCEPT,
   validateUploadFile,
+  type UploadProblem,
 } from './upload-validation';
 import { useUploadQueue, type UploadProgress } from './use-upload-queue';
 import './upload-page.css';
@@ -57,7 +61,8 @@ interface UploadRow {
   /** Upload percent while the file is being sent; null otherwise. */
   percent: number | null;
   receiptId: string | null;
-  linkLabel: string | null;
+  /** Which receipt the row opens, when there is one to open. */
+  link: 'receipt' | 'existing' | null;
 }
 
 /** A file rejected client-side; it never enters the durable queue. */
@@ -65,7 +70,51 @@ interface RejectedFile {
   localId: string;
   fileName: string;
   sizeBytes?: number;
-  errorMessage: string;
+  problem: UploadProblem | 'general';
+}
+
+function readRejectedFiles(state: unknown): RejectedFile[] {
+  if (
+    !state ||
+    typeof state !== 'object' ||
+    !('rejectedFiles' in state) ||
+    !Array.isArray(state.rejectedFiles)
+  ) {
+    return [];
+  }
+
+  return state.rejectedFiles.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { localId, fileName, sizeBytes, problem } = entry as Record<
+      string,
+      unknown
+    >;
+    if (typeof localId !== 'string' || typeof fileName !== 'string') return [];
+
+    return [
+      {
+        localId,
+        fileName,
+        sizeBytes:
+          typeof sizeBytes === 'number' &&
+          Number.isFinite(sizeBytes) &&
+          sizeBytes >= 0
+            ? sizeBytes
+            : undefined,
+        problem:
+          problem === 'type' || problem === 'empty' || problem === 'tooLarge'
+            ? problem
+            : 'general',
+      },
+    ];
+  });
+}
+
+/** Translates the reasons the queue writes itself; the server's own words stay. */
+function describeError(error: string): string {
+  const keys = Object.keys(uploadMessages) as (keyof typeof uploadMessages)[];
+  const known = keys.find((key) => uploadMessages[key] === error);
+  return known ? i18n.t(`upload.errors.${known}`) : error;
 }
 
 function percentOf(progress: UploadProgress | undefined): number | null {
@@ -89,148 +138,157 @@ function describeQueueItem(
     const percent = percentOf(sent);
     return {
       ...base,
-      label: 'Uploading',
+      label: i18n.t('upload.row.uploading'),
       variant: 'accent',
       detail:
         sent && percent !== null
-          ? `Uploading, ${formatPercent(percent)}`
-          : 'Sending photo to the server...',
+          ? i18n.t('upload.row.uploadingPercent', {
+              percent: formatPercent(percent),
+            })
+          : i18n.t('upload.row.sending'),
       percent,
       receiptId: null,
-      linkLabel: null,
+      link: null,
     };
   }
   if (item.state === 'pending') {
     return {
       ...base,
-      label: 'Waiting',
+      label: i18n.t('upload.row.waiting'),
       variant: 'neutral',
-      detail: item.error ?? 'Waiting for its turn to upload.',
+      detail: item.error
+        ? describeError(item.error)
+        : i18n.t('upload.row.waitingTurn'),
       percent: null,
       receiptId: null,
-      linkLabel: null,
+      link: null,
     };
   }
   if (item.state === 'needs_signin') {
     return {
       ...base,
-      label: 'Sign in required',
+      label: i18n.t('upload.signIn'),
       variant: 'warning',
-      detail:
-        item.error ??
-        'Your session expired; sign in again to finish this upload.',
+      detail: item.error
+        ? describeError(item.error)
+        : i18n.t('upload.row.signInAgain'),
       percent: null,
       receiptId: null,
-      linkLabel: null,
+      link: null,
     };
   }
   if (item.state === 'failed') {
     return {
       ...base,
-      label: 'Failed',
+      label: i18n.t('upload.row.failed'),
       variant: 'danger',
-      detail: item.error ?? 'The photo could not be uploaded.',
+      detail: describeError(item.error ?? uploadMessages.notUploaded),
       percent: null,
       receiptId: null,
-      linkLabel: null,
+      link: null,
     };
   }
   // Done: the file reached the server; show where its receipt stands.
   if (item.outcome === 'duplicate' && item.receiptId) {
     return {
       ...base,
-      label: 'Open the first one',
+      label: i18n.t('upload.row.openFirst'),
       variant: 'neutral',
-      detail: 'This receipt is already here',
+      detail: i18n.t('upload.row.duplicate'),
       percent: null,
       receiptId: item.receiptId,
-      linkLabel: 'View existing receipt',
+      link: 'existing',
     };
   }
   const stage = item.receiptId ? stages.get(item.receiptId) : undefined;
   if (!stage) {
     return {
       ...base,
-      label: stage === null ? 'Deleted' : 'Uploaded',
+      label:
+        stage === null
+          ? i18n.t('upload.row.deleted')
+          : i18n.t('upload.row.uploaded'),
       variant: 'neutral',
       detail: null,
       percent: null,
       receiptId: null,
-      linkLabel: null,
+      link: null,
     };
   }
   switch (stage.stage) {
     case 'queued':
       return {
         ...base,
-        label: 'Queued',
+        label: i18n.t('upload.row.queued'),
         variant: 'neutral',
         detail: stage.queuePosition
-          ? `Position ${stage.queuePosition} in the extraction queue.`
-          : 'Waiting for extraction.',
+          ? i18n.t('upload.row.queuePosition', {
+              position: stage.queuePosition,
+            })
+          : i18n.t('upload.row.waitingExtraction'),
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: null,
+        link: null,
       };
     case 'extracting':
       return {
         ...base,
-        label: 'Reading the receipt image',
+        label: i18n.t('upload.row.extracting'),
         variant: 'accent',
         detail: null,
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: null,
+        link: null,
       };
     case 'matching':
       return {
         ...base,
-        label: 'Reading the items',
+        label: i18n.t('upload.row.matching'),
         variant: 'accent',
         detail: null,
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: null,
+        link: null,
       };
     case 'waiting_quota':
       return {
         ...base,
-        label: 'Waiting for quota',
+        label: i18n.t('upload.row.waitingQuota'),
         variant: 'warning',
-        detail: 'Monthly extraction allowance reached; queued for next month.',
+        detail: i18n.t('upload.row.quotaReached'),
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: null,
+        link: null,
       };
     case 'needs_review':
       return {
         ...base,
-        label: 'Ready to check',
+        label: i18n.t('upload.row.toCheck'),
         variant: 'warning',
         detail: null,
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: 'View receipt',
+        link: 'receipt',
       };
     case 'ready':
       return {
         ...base,
-        label: 'Ready',
+        label: i18n.t('upload.row.ready'),
         variant: 'success',
         detail: null,
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: 'View receipt',
+        link: 'receipt',
       };
     case 'failed':
       return {
         ...base,
-        label: 'Failed',
+        label: i18n.t('upload.row.failed'),
         variant: 'danger',
-        detail: stage.failureReason ?? 'Extraction failed.',
+        detail: stage.failureReason ?? i18n.t('upload.row.extractionFailed'),
         percent: null,
         receiptId: item.receiptId,
-        linkLabel: null,
+        link: null,
       };
   }
 }
@@ -242,6 +300,7 @@ export function UploadPage({
 }: {
   firstReceipt?: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -250,10 +309,8 @@ export function UploadPage({
 
   const [isDragActive, setIsDragActive] = useState(false);
   const [batchLimitError, setBatchLimitError] = useState<string | null>(null);
-  const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>(
-    () =>
-      (location.state as { rejectedFiles?: RejectedFile[] } | null)
-        ?.rejectedFiles ?? [],
+  const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>(() =>
+    readRejectedFiles(location.state),
   );
   const nextLocalSeqRef = useRef(rejectedFiles.length + 1);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -357,7 +414,10 @@ export function UploadPage({
 
     if (files.length > MAX_BATCH_FILES) {
       setBatchLimitError(
-        `You can upload at most ${MAX_BATCH_FILES} files in one selection (${files.length} chosen).`,
+        t('upload.tooManyFiles', {
+          max: MAX_BATCH_FILES,
+          chosen: files.length,
+        }),
       );
       return;
     }
@@ -367,13 +427,13 @@ export function UploadPage({
     const rejected: RejectedFile[] = [];
     const valid: File[] = [];
     for (const file of files) {
-      const errorMessage = validateUploadFile(file);
-      if (errorMessage) {
+      const problem = validateUploadFile(file);
+      if (problem) {
         rejected.push({
           localId: `rejected-${nextLocalSeqRef.current++}`,
           fileName: file.name,
           sizeBytes: file.size,
-          errorMessage,
+          problem,
         });
       } else {
         valid.push(file);
@@ -428,15 +488,13 @@ export function UploadPage({
 
   function renderUsage() {
     if (usageQuery.isPending) {
-      return (
-        <Spinner size="sm" showLabel label="Loading extraction usage..." />
-      );
+      return <Spinner size="sm" showLabel label={t('upload.usage.loading')} />;
     }
 
     if (usageQuery.isError) {
       return (
         <ErrorState
-          title="Could not load extraction usage"
+          title={t('upload.usage.failed')}
           message={getErrorMessage(usageQuery.error)}
           onRetry={() => {
             void usageQuery.refetch();
@@ -449,16 +507,19 @@ export function UploadPage({
     const pagesLeft = Math.max(0, usage.pagesLimit - usage.pagesUsed);
     return (
       <div className="text-small text-quiet">
+        <p>{t('upload.usage.left', { count: pagesLeft })}</p>
         <p>
-          {pagesLeft} {pagesLeft === 1 ? 'page' : 'pages'} left this month
+          {t('upload.usage.used', {
+            used: usage.pagesUsed,
+            limit: usage.pagesLimit,
+          })}
         </p>
         <p>
-          {usage.pagesUsed} of {usage.pagesLimit} pages used this month
+          {usage.provider === 'fake'
+            ? t('upload.usage.fake')
+            : t('upload.usage.azure')}
         </p>
-        <p>{usage.provider === 'fake' ? 'Fake extractor' : 'Azure OCR'}</p>
-        {pagesLeft === 0 ? (
-          <p>Quota reached. New uploads wait until next month.</p>
-        ) : null}
+        {pagesLeft === 0 ? <p>{t('upload.usage.reached')}</p> : null}
       </div>
     );
   }
@@ -467,12 +528,12 @@ export function UploadPage({
     key: entry.localId,
     fileName: entry.fileName,
     sizeBytes: entry.sizeBytes,
-    label: 'Failed',
+    label: i18n.t('upload.row.failed'),
     variant: 'danger',
-    detail: entry.errorMessage,
+    detail: t(`upload.rejected.${entry.problem}`),
     percent: null,
     receiptId: null,
-    linkLabel: null,
+    link: null,
   }));
 
   const queueRows = items.map((item) =>
@@ -510,7 +571,7 @@ export function UploadPage({
           >
             <path d="m11 2-7 7 7 7" />
           </svg>
-          Receipts
+          {t('receipts.title')}
         </Link>
       ) : null}
       <header>
@@ -522,26 +583,27 @@ export function UploadPage({
         ) : null}
         <h1 className="upload-heading font-extrabold tracking-headline">
           {showFirstReceipt ? (
-            'Add your first receipt'
+            t('upload.firstTitle')
           ) : readingIndex < 0 ? (
-            'Add receipts'
+            t('upload.title')
           ) : (
             <>
-              <span className="hidden lg:inline">Add receipts</span>
+              <span className="hidden lg:inline">{t('upload.title')}</span>
               <span className="lg:hidden">
-                {`Reading ${readingIndex + 1} of ${items.length}`}
+                {t('upload.reading', {
+                  index: readingIndex + 1,
+                  total: items.length,
+                })}
               </span>
             </>
           )}
         </h1>
         {showFirstReceipt ? (
           <p className="mt-5 max-w-80 text-nav text-quiet">
-            Take a photo. The store, items and total are read for you.
+            {t('upload.firstDescription')}
           </p>
         ) : rows.length > 0 ? (
-          <p className="mt-2 text-quiet lg:hidden">
-            You can close this page. It continues by itself.
-          </p>
+          <p className="mt-2 text-quiet lg:hidden">{t('upload.closeShort')}</p>
         ) : null}
       </header>
 
@@ -549,7 +611,7 @@ export function UploadPage({
 
       <div
         role="region"
-        aria-label="Receipt photo drop area"
+        aria-label={t('upload.drop.label')}
         aria-disabled={isBusy}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -559,10 +621,10 @@ export function UploadPage({
         {!showFirstReceipt ? (
           <>
             <h2 className="hidden text-title font-extrabold tracking-headline lg:block">
-              Drop photos here
+              {t('upload.drop.title')}
             </h2>
             <p className="text-quiet lg:mt-1">
-              JPEG, PNG or HEIC, up to 15 MB each, {MAX_BATCH_FILES} at a time
+              {t('upload.drop.limits', { max: MAX_BATCH_FILES })}
             </p>
           </>
         ) : null}
@@ -571,7 +633,7 @@ export function UploadPage({
           type="file"
           multiple
           accept={UPLOAD_FILE_ACCEPT}
-          aria-label="Choose receipt photos"
+          aria-label={t('upload.drop.input')}
           tabIndex={-1}
           className="sr-only"
           disabled={isBusy}
@@ -584,36 +646,36 @@ export function UploadPage({
             disabled={isBusy}
             onClick={() => fileInputRef.current?.click()}
           >
-            Choose photos
+            {t('upload.drop.choose')}
           </Button>
           <Button
             className="h-15 lg:h-13 lg:w-37.5 lg:border-ink lg:bg-paper lg:font-semibold lg:text-ink lg:focus-visible:outline-ink lg:focus-visible:outline-offset-2"
             disabled={isBusy}
             onClick={() => setScannerOpen(true)}
           >
-            Use camera
+            {t('upload.drop.camera')}
           </Button>
         </div>
       </div>
-      <p className="text-small text-quiet lg:mt-3">
-        Photos are stored on this device before sending, so an interrupted
-        upload continues where it left off.
-      </p>
+      <p className="text-small text-quiet lg:mt-3">{t('upload.drop.note')}</p>
 
       {batchLimitError ? (
-        <ErrorState title="Selection size limit" message={batchLimitError} />
+        <ErrorState
+          title={t('upload.selectionLimit')}
+          message={batchLimitError}
+        />
       ) : null}
 
       {needsSignin ? (
         <ErrorState
-          title="Sign in required"
-          message="Your session expired. Sign in again and the queued photos are sent."
+          title={t('upload.signIn')}
+          message={t('upload.signInDescription')}
         />
       ) : null}
 
       {pipelineQuery.isError ? (
         <ErrorState
-          title="Could not refresh extraction progress"
+          title={t('upload.progressFailed')}
           message={getErrorMessage(pipelineQuery.error)}
           onRetry={() => {
             void pipelineQuery.refetch();
@@ -622,13 +684,11 @@ export function UploadPage({
       ) : null}
 
       {rows.length > 0 ? (
-        <section aria-label="Upload status" className="upload-queue">
+        <section aria-label={t('upload.status')} className="upload-queue">
           <h2 className="sr-only lg:not-sr-only lg:text-heading lg:font-bold">
-            {rows.length} {rows.length === 1 ? 'photo' : 'photos'}
+            {t('upload.photos', { count: rows.length })}
           </h2>
-          <p className="mb-6 hidden text-quiet lg:block">
-            You can close this page. Uploads continue when you come back.
-          </p>
+          <p className="mb-6 hidden text-quiet lg:block">{t('upload.close')}</p>
           <ul className="divide-y divide-line border-y border-line">
             {rows.map((row) => {
               const content = (
@@ -649,10 +709,10 @@ export function UploadPage({
                       <p
                         className={`text-small ${row.variant === 'danger' ? 'text-error' : 'text-quiet'}`}
                       >
-                        {row.linkLabel === 'View existing receipt' ? (
+                        {row.link === 'existing' ? (
                           <>
                             <span className="lg:hidden">
-                              Already here, open the first one
+                              {t('upload.row.duplicateShort')}
                             </span>
                             <span className="hidden lg:inline">
                               {row.detail}
@@ -669,19 +729,19 @@ export function UploadPage({
                   >
                     {row.percent !== null ? (
                       <Progress
-                        label={`Upload progress for ${row.fileName}`}
+                        label={t('upload.row.progress', { name: row.fileName })}
                         value={row.percent}
                       />
                     ) : (
                       <span
-                        className={`items-center gap-3 ${row.linkLabel === 'View existing receipt' ? 'hidden font-semibold lg:inline-flex' : 'inline-flex'}`}
+                        className={`items-center gap-3 ${row.link === 'existing' ? 'hidden font-semibold lg:inline-flex' : 'inline-flex'}`}
                       >
                         {row.variant === 'accent' ? (
                           <span
                             aria-hidden="true"
                             className="size-3 shrink-0 rounded-full bg-accent-text"
                           />
-                        ) : row.linkLabel === 'View receipt' ? (
+                        ) : row.link === 'receipt' ? (
                           <svg
                             aria-hidden="true"
                             viewBox="0 0 16 16"
@@ -697,7 +757,7 @@ export function UploadPage({
                       </span>
                     )}
                   </div>
-                  {row.linkLabel ? (
+                  {row.link ? (
                     <svg
                       aria-hidden="true"
                       viewBox="0 0 16 16"
@@ -713,10 +773,15 @@ export function UploadPage({
               );
               return (
                 <li key={row.key}>
-                  {row.receiptId && row.linkLabel ? (
+                  {row.receiptId && row.link ? (
                     <Link
                       to={`/receipts/${row.receiptId}`}
-                      aria-label={`${row.linkLabel}: ${row.fileName}`}
+                      aria-label={t(
+                        row.link === 'existing'
+                          ? 'upload.row.viewExisting'
+                          : 'upload.row.view',
+                        { name: row.fileName },
+                      )}
                       className="upload-row hover:text-quiet focus-visible:outline-offset-0"
                     >
                       {content}
@@ -730,13 +795,13 @@ export function UploadPage({
           </ul>
         </section>
       ) : !showFirstReceipt ? (
-        <p className="upload-queue text-quiet">No files uploaded yet</p>
+        <p className="upload-queue text-quiet">{t('upload.none')}</p>
       ) : null}
 
       {canClear ? (
         <footer className="upload-usage">
           <Button variant="ghost" size="sm" onClick={handleClearSettled}>
-            Clear list
+            {t('upload.clear')}
           </Button>
         </footer>
       ) : null}
@@ -747,10 +812,10 @@ export function UploadPage({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Loading the scanner"
+              aria-label={t('upload.loadingScanner')}
               className="fixed inset-0 z-50 flex items-center justify-center bg-canvas p-4"
             >
-              <Spinner showLabel label="Loading the scanner" />
+              <Spinner showLabel label={t('upload.loadingScanner')} />
             </div>
           }
         >

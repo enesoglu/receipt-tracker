@@ -163,6 +163,19 @@ describe('single-file upload senders', () => {
     expect(error.status).toBe(0);
   });
 
+  it('names a lost connection instead of passing on the browser message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    );
+
+    await expect(
+      uploadReceiptFileWithFetch(syntheticFile()),
+    ).rejects.toMatchObject({
+      problem: { status: 0, title: 'The server could not be reached.' },
+    });
+  });
+
   it('uploads through fetch with the session credentials', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(createdResponse('rec-2', 'created')), {
