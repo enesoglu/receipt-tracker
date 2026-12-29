@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Money } from '../../components/ui/Money';
 import { formatMoney } from '../../components/ui/format';
@@ -23,6 +24,7 @@ export function SpendingTrend({
   receiptsHref?: string;
   exclusionNotice?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const shortMonth = new Intl.DateTimeFormat(dateLocale(), {
     month: 'short',
     timeZone: 'UTC',
@@ -48,7 +50,7 @@ export function SpendingTrend({
 
   return (
     <section
-      aria-label={`${group.currency} monthly spending`}
+      aria-label={t('spending.monthly', { currency: group.currency })}
       className="-mt-3 min-w-0 md:-mt-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -64,20 +66,26 @@ export function SpendingTrend({
             to={receiptsHref}
             className="inline-flex min-h-11 items-center rounded-control border-2 border-ink px-3 font-semibold md:min-h-13 md:px-5"
           >
-            Show receipts
+            {t('common.showReceipts')}
           </Link>
         ) : null}
       </div>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 md:py-2">
         <div className="text-small text-quiet md:text-body">
           <p>
-            {receiptCount} {receiptCount === 1 ? 'receipt' : 'receipts'} in{' '}
-            {group.rows[selectedIndex]?.monthLabel}
+            {t('spending.receiptsIn', {
+              count: receiptCount,
+              month: group.rows[selectedIndex]?.monthLabel ?? '',
+            })}
           </p>
           {exclusionNotice}
         </div>
         {onChangeChartMonths ? (
-          <div role="group" aria-label="Chart period" className="flex gap-6">
+          <div
+            role="group"
+            aria-label={t('spending.chartPeriod')}
+            className="flex gap-6"
+          >
             {[6, 12].map((months) => (
               <button
                 key={months}
@@ -86,7 +94,7 @@ export function SpendingTrend({
                 onClick={() => onChangeChartMonths(months)}
                 className={`inline-flex min-h-11 items-center gap-2 px-1 ${chartMonths === months ? 'font-bold before:size-2 before:rounded-full before:bg-accent-text' : 'text-quiet'}`}
               >
-                {months === 6 ? '6 months' : 'Year'}
+                {months === 6 ? t('spending.sixMonths') : t('spending.year')}
               </button>
             ))}
           </div>
@@ -119,7 +127,7 @@ export function SpendingTrend({
               key={row.month}
               type="button"
               aria-label={`${row.monthLabel}: ${exactAmount}`}
-              title={`${exactAmount}, ${row.receiptCount} ${row.receiptCount === 1 ? 'receipt' : 'receipts'}`}
+              title={`${exactAmount}, ${t('common.receipts', { count: row.receiptCount })}`}
               aria-pressed={selected}
               onClick={() => onSelectMonth(row.month)}
               className="group flex min-w-0 flex-col justify-end pb-1"

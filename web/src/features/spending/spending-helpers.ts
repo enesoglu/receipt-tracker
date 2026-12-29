@@ -1,6 +1,6 @@
 import type { components } from '../../api/schema.gen';
 import { formatDateValue } from '../../components/ui/format';
-import { numberLocale } from '../../i18n/i18n';
+import { i18n, numberLocale } from '../../i18n/i18n';
 
 type MonthlySpending = components['schemas']['MonthlySpending'];
 type BreakdownGroup = components['schemas']['BreakdownGroup'];
@@ -49,10 +49,10 @@ export function validateMonthRange(from: string, to: string): string | null {
   const fromMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(from.trim());
   const toMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(to.trim());
   if (!fromMatch || !toMatch) {
-    return 'Select valid From and To months in YYYY-MM format.';
+    return i18n.t('spending.range.format');
   }
   if (from > to) {
-    return 'From month must be on or before To month.';
+    return i18n.t('spending.range.order');
   }
 
   const fromYear = Number(fromMatch[1]);
@@ -61,7 +61,7 @@ export function validateMonthRange(from: string, to: string): string | null {
   const toMonth = Number(toMatch[2]);
   const monthSpan = (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
   if (monthSpan > 60) {
-    return 'Date range cannot exceed 60 months.';
+    return i18n.t('spending.range.tooLong');
   }
 
   return null;
