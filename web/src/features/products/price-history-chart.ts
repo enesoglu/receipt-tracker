@@ -1,6 +1,7 @@
 import type { PriceHistory } from '../../api/products';
 import type { components } from '../../api/schema.gen';
 import { formatDateValue } from '../../components/ui/format';
+import { i18n } from '../../i18n/i18n';
 
 export const CHART_SERIES_COLORS = [
   'var(--color-accent-text)',
@@ -42,7 +43,7 @@ function getStoreSeriesId(store: components['schemas']['StoreRef'] | null): {
     return {
       bucketKey: 'unknown-store',
       storeId: null,
-      label: 'Unknown store',
+      label: i18n.t('common.unknownStore'),
     };
   }
   return {

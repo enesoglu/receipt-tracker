@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useCategories } from '../../api/categories';
 import { getErrorMessage } from '../../api/errors';
@@ -30,10 +31,31 @@ function formatPackageSize(
   return sizeValue ? formatQuantity(sizeValue) : sizeUnit;
 }
 
+/** Finds the size in a stored name, which may use either decimal mark. */
+function nameIncludesPackageSize(row: ProductSummary, size: string): boolean {
+  const name = row.canonicalName.toLowerCase();
+  const formattedSize = size.toLowerCase();
+  if (!row.sizeValue) return name.includes(formattedSize);
+
+  // The unit may continue in the name: receipts write "500 gr" and "1 lt".
+  const unit = row.sizeUnit ? ` ${row.sizeUnit.toLowerCase()}` : '';
+  for (const match of name.matchAll(/\d+(?:[.,]\d+)*/g)) {
+    const value = formatQuantity(match[0].replace(',', '.'), '');
+    if (
+      `${value}${unit}` === formattedSize &&
+      name.startsWith(unit, match.index + match[0].length)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const productColumns = 'product-columns grid grid-cols-2 items-center gap-x-4';
 
 /** Filterable, cursor-paginated catalog of canonical products. */
 export function ProductsListPage() {
+  const { t } = useTranslation();
   const [searchText, setSearchText] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [pagination, setPagination] = useState<PaginationState>({
@@ -84,14 +106,14 @@ export function ProductsListPage() {
 
   return (
     <div className="flex flex-col gap-6 lg:pt-4">
-      <PageHeader display title="Products" />
+      <PageHeader display title={t('products.title')} />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap lg:mt-4">
         <div className="sm:w-70 lg:w-110">
           <Input
-            label="Search"
+            label={t('common.search')}
             hideLabel
-            placeholder="Product name or alias"
+            placeholder={t('products.searchHint')}
             value={searchText}
             onChange={(event) => {
               setSearchText(event.target.value);
@@ -100,10 +122,10 @@ export function ProductsListPage() {
         </div>
         <div className="sm:w-60 lg:w-65">
           <Select
-            label="Category"
+            label={t('common.category')}
             hideLabel
             value={categoryId}
-            placeholder="All categories"
+            placeholder={t('products.allCategories')}
             options={categoryOptions}
             onChange={(event) => {
               setCategoryId(event.target.value);
@@ -113,7 +135,7 @@ export function ProductsListPage() {
         {hasActiveFilters ? (
           <div className="flex items-end">
             <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-              Clear filters
+              {t('common.clearFilters')}
             </Button>
           </div>
         ) : null}
@@ -121,11 +143,11 @@ export function ProductsListPage() {
 
       {productsQuery.isPending && items.length === 0 ? (
         <div className="flex justify-center py-8">
-          <Spinner showLabel label="Loading products…" />
+          <Spinner showLabel label={t('products.loading')} />
         </div>
       ) : productsQuery.isError && items.length === 0 ? (
         <ErrorState
-          title="Could not load products"
+          title={t('products.failed')}
           message={getErrorMessage(productsQuery.error)}
           onRetry={() => {
             void productsQuery.refetch();
@@ -134,24 +156,24 @@ export function ProductsListPage() {
       ) : items.length === 0 ? (
         hasActiveFilters ? (
           <EmptyState
-            title="No matching products"
-            description="No products matched the current search or category filter."
+            title={t('products.noMatchTitle')}
+            description={t('products.noMatchDescription')}
             action={
               <Button variant="secondary" onClick={handleClearFilters}>
-                Clear filters
+                {t('common.clearFilters')}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="No products yet"
-            description="Products appear automatically once receipts are extracted and matched."
+            title={t('products.emptyTitle')}
+            description={t('products.emptyDescription')}
             action={
               <Link
                 to="/upload"
                 className="inline-flex min-h-11 items-center justify-center rounded-control bg-accent px-4 py-2 text-small font-medium text-on-accent hover:bg-accent-hover"
               >
-                Upload receipts
+                {t('common.uploadReceipts')}
               </Link>
             }
           />
@@ -163,20 +185,19 @@ export function ProductsListPage() {
               aria-hidden="true"
               className={`${productColumns} hidden pb-3 text-small text-quiet lg:grid`}
             >
-              <span>Product</span>
-              <span>Category</span>
-              <span>Bought</span>
-              <span>Last price</span>
+              <span>{t('products.product')}</span>
+              <span>{t('common.category')}</span>
+              <span>{t('products.bought')}</span>
+              <span>{t('products.lastPrice')}</span>
             </div>
             <ul
-              aria-label="Products"
+              aria-label={t('products.title')}
               className="divide-y divide-line border-y border-line"
             >
               {items.map((row) => {
                 const size = formatPackageSize(row.sizeValue, row.sizeUnit);
                 const title =
-                  size &&
-                  !row.canonicalName.toLowerCase().includes(size.toLowerCase())
+                  size && !nameIncludesPackageSize(row, size)
                     ? `${row.canonicalName}, ${size}`
                     : row.canonicalName;
                 return (
@@ -195,11 +216,10 @@ export function ProductsListPage() {
                       <span
                         className={`row-start-2 break-words lg:row-start-auto ${row.category ? '' : 'text-quiet'}`}
                       >
-                        {row.category?.name ?? 'No category'}
+                        {row.category?.name ?? t('common.noCategory')}
                       </span>
                       <span className="text-small text-quiet lg:text-body lg:text-ink">
-                        {row.purchaseCount}{' '}
-                        {row.purchaseCount === 1 ? 'time' : 'times'}
+                        {t('common.times', { count: row.purchaseCount })}
                       </span>
                       <span className="col-start-2 row-start-1 flex min-w-0 flex-col text-right lg:col-start-auto lg:row-start-auto lg:flex-row lg:items-center lg:justify-between lg:text-left">
                         <span className="min-w-0">
@@ -222,7 +242,9 @@ export function ProductsListPage() {
                               </span>
                             </>
                           ) : (
-                            <span className="text-quiet">No purchases yet</span>
+                            <span className="text-quiet">
+                              {t('products.noPurchases')}
+                            </span>
                           )}
                         </span>
                         <span
@@ -241,7 +263,7 @@ export function ProductsListPage() {
 
           {productsQuery.isError ? (
             <ErrorState
-              title="Could not load more products"
+              title={t('products.moreFailed')}
               message={getErrorMessage(productsQuery.error)}
               onRetry={() => {
                 void productsQuery.refetch();
@@ -256,7 +278,7 @@ export function ProductsListPage() {
                 loading={productsQuery.isFetching}
                 onClick={handleLoadMore}
               >
-                Load more
+                {t('common.loadMore')}
               </Button>
             </div>
           ) : null}

@@ -10,6 +10,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { components } from '../../api/schema.gen';
+import { setLanguage } from '../../i18n/i18n';
 import { resetMockState, setMockAuthMode } from '../../mocks/data';
 import { server } from '../../mocks/server';
 import { ProductsListPage } from './ProductsListPage';
@@ -166,6 +167,43 @@ describe('ProductsListPage', () => {
     expect(await screen.findByText(/, 500 g$/)).toBeInTheDocument();
     expect(screen.queryByText(/500\.000 g/)).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['tr', 'Soda 1.25 l', 'Soda 1.25 l'],
+    ['en', 'Soda 1,25 l', 'Soda 1,25 l'],
+    ['tr', 'Soda 1.250 l', 'Soda 1.250 l'],
+    ['en', 'Soda 11.25 l', 'Soda 11.25 l, 1.25 l'],
+    ['tr', 'Soda 11,25 l', 'Soda 11,25 l, 1,25 l'],
+    ['en', 'Soda 1.25 lt', 'Soda 1.25 lt'],
+    ['tr', 'Soda-1.25 lt', 'Soda-1.25 lt'],
+  ] as const)(
+    'shows the size once in %s for %s',
+    async (language, name, title) => {
+      setLanguage(language);
+      server.use(
+        http.get('/api/v1/products', () =>
+          HttpResponse.json({
+            items: [
+              {
+                id: '0193a1b2-0000-7000-8000-000000000409',
+                canonicalName: name,
+                category: null,
+                sizeValue: '1.250',
+                sizeUnit: 'l',
+                purchaseCount: 1,
+                lastPurchase: null,
+              },
+            ],
+            nextCursor: null,
+          }),
+        ),
+      );
+
+      renderProductsList();
+
+      expect(await screen.findByRole('link', { name: title })).toBeVisible();
+    },
+  );
 
   it('lists products, searches by query and alias, and filters by category', async () => {
     renderProductsList();

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CartesianGrid,
   Line,
@@ -26,6 +27,7 @@ export function ProductPriceTrend({
   lastPurchase?: components['schemas']['LastPurchase'] | null;
   compareStores: boolean;
 }) {
+  const { t } = useTranslation();
   const { currency, basis, points, chartRows, series } = group;
   const [compact, setCompact] = useState(false);
   const latestComparable =
@@ -57,23 +59,27 @@ export function ProductPriceTrend({
 
   return (
     <section
-      aria-label={`${currency} price history`}
+      aria-label={t('products.prices.label', { currency })}
       className="min-w-0 lg:pt-5"
     >
-      <h2 className="sr-only">{currency} unit prices</h2>
+      <h2 className="sr-only">
+        {t('products.prices.unitPrices', { currency })}
+      </h2>
       <p className="break-words text-figure font-extrabold tracking-headline lg:text-menu">
         <Money narrow value={latestComparable} currency={currency} />
         {basis !== 'item' && latestComparable != null ? (
           <span className="ml-2 text-body font-medium tracking-normal">
-            {basis === 'kg' ? 'per kg' : 'per litre'}
+            {basis === 'kg'
+              ? t('products.prices.perKg')
+              : t('products.prices.perLitre')}
           </span>
         ) : null}
       </p>
       {basis !== 'item' ? (
         <p className="mt-2 text-small text-quiet">
-          The chart compares basis prices per{' '}
-          {basis === 'kg' ? 'kilogram' : 'litre'}; purchases without a usable
-          size are not plotted.
+          {basis === 'kg'
+            ? t('products.prices.basisKg')
+            : t('products.prices.basisLitre')}
         </p>
       ) : null}
       {data.length > 0 ? (
@@ -154,7 +160,7 @@ export function ProductPriceTrend({
                 <Line
                   type="stepAfter"
                   dataKey="price"
-                  name="Price"
+                  name={t('products.prices.price')}
                   stroke="var(--color-accent-text)"
                   strokeWidth={4}
                   dot={{ r: 5, fill: 'var(--color-paper)' }}
