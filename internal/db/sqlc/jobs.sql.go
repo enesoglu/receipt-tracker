@@ -13,7 +13,8 @@ import (
 )
 
 const claimJob = `-- name: ClaimJob :one
-UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = $1
+UPDATE jobs SET status = 'running', attempts = attempts + 1,
+                updated_at = GREATEST($1::timestamptz, updated_at + interval '1 microsecond')
 WHERE id = (
     SELECT j.id FROM jobs j
     WHERE j.status = 'queued' AND j.run_after <= $1
@@ -30,7 +31,8 @@ RETURNING id, kind, payload, status, attempts, run_after, last_error, created_at
 // must not keep new uploads waiting. SKIP LOCKED lets a second claimer pass
 // over a row that is being claimed instead of waiting for it. The attempt is
 // counted when the job is claimed, so a crash during the run still uses one
-// attempt.
+// attempt. The strictly increasing updated_at identifies this claim even
+// when a postponement gives back the attempt or the clock moves backwards.
 func (q *Queries) ClaimJob(ctx context.Context, now time.Time) (Job, error) {
 	row := q.db.QueryRow(ctx, claimJob, now)
 	var i Job
@@ -49,7 +51,7 @@ func (q *Queries) ClaimJob(ctx context.Context, now time.Time) (Job, error) {
 }
 
 const completeJob = `-- name: CompleteJob :execrows
-UPDATE jobs SET status = 'succeeded', last_error = NULL, updated_at = $1
+UPDATE jobs SET status = 'succeeded', last_error = NULL, updated_at = GREATEST($1::timestamptz, updated_at)
 WHERE id = $2 AND status = 'running'
 `
 
@@ -58,6 +60,7 @@ type CompleteJobParams struct {
 	ID  uuid.UUID
 }
 
+// CompleteJob sets up a succeeded job for suggestion status tests.
 func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeJob, arg.Now, arg.ID)
 	if err != nil {
@@ -86,7 +89,7 @@ func (q *Queries) EnqueueJob(ctx context.Context, arg EnqueueJobParams) (uuid.UU
 }
 
 const failJob = `-- name: FailJob :execrows
-UPDATE jobs SET status = 'failed', last_error = $1, updated_at = $2
+UPDATE jobs SET status = 'failed', last_error = $1, updated_at = GREATEST($2::timestamptz, updated_at)
 WHERE id = $3 AND status = 'running'
 `
 
@@ -96,6 +99,7 @@ type FailJobParams struct {
 	ID        uuid.UUID
 }
 
+// FailJob sets up a failed job for suggestion status tests.
 func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, failJob, arg.LastError, arg.Now, arg.ID)
 	if err != nil {
@@ -125,8 +129,45 @@ func (q *Queries) GetJob(ctx context.Context, id uuid.UUID) (Job, error) {
 	return i, err
 }
 
+const recordClaimOutcome = `-- name: RecordClaimOutcome :execrows
+UPDATE jobs SET status = $1,
+                run_after = CASE WHEN $1 = 'queued' THEN $2::timestamptz ELSE run_after END,
+                last_error = CASE WHEN $3::boolean THEN last_error ELSE $4::text END,
+                attempts = CASE WHEN $3::boolean THEN GREATEST(attempts - 1, 0) ELSE attempts END,
+                updated_at = GREATEST($5::timestamptz, updated_at)
+WHERE id = $6 AND status = 'running' AND updated_at = $7
+`
+
+type RecordClaimOutcomeParams struct {
+	Status    string
+	RunAfter  time.Time
+	Postponed bool
+	LastError *string
+	Now       time.Time
+	ID        uuid.UUID
+	ClaimedAt time.Time
+}
+
+// RecordClaimOutcome settles only the claim identified by claimed_at. A
+// postponed job keeps its last error and gets its attempt back.
+func (q *Queries) RecordClaimOutcome(ctx context.Context, arg RecordClaimOutcomeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordClaimOutcome,
+		arg.Status,
+		arg.RunAfter,
+		arg.Postponed,
+		arg.LastError,
+		arg.Now,
+		arg.ID,
+		arg.ClaimedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recoverRunningJobs = `-- name: RecoverRunningJobs :execrows
-UPDATE jobs SET status = 'queued', run_after = $1, updated_at = $1
+UPDATE jobs SET status = 'queued', run_after = $1, updated_at = GREATEST($1::timestamptz, updated_at)
 WHERE status = 'running'
 `
 
@@ -141,29 +182,9 @@ func (q *Queries) RecoverRunningJobs(ctx context.Context, now time.Time) (int64,
 	return result.RowsAffected(), nil
 }
 
-const rescheduleJob = `-- name: RescheduleJob :execrows
-UPDATE jobs SET status = 'queued', run_after = $1, attempts = GREATEST(attempts - 1, 0), updated_at = $2
-WHERE id = $3 AND status = 'running'
-`
-
-type RescheduleJobParams struct {
-	RunAfter time.Time
-	Now      time.Time
-	ID       uuid.UUID
-}
-
-// RescheduleJob puts a job back without counting the attempt it just used:
-// the job did not fail, it was told to wait.
-func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) (int64, error) {
-	result, err := q.db.Exec(ctx, rescheduleJob, arg.RunAfter, arg.Now, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const retryJob = `-- name: RetryJob :execrows
-UPDATE jobs SET status = 'queued', run_after = $1, last_error = $2, updated_at = $3
+UPDATE jobs SET status = 'queued', run_after = $1, last_error = $2,
+                updated_at = GREATEST($3::timestamptz, updated_at)
 WHERE id = $4 AND status = 'running'
 `
 
@@ -174,6 +195,7 @@ type RetryJobParams struct {
 	ID        uuid.UUID
 }
 
+// RetryJob sets up a queued job with an error for suggestion status tests.
 func (q *Queries) RetryJob(ctx context.Context, arg RetryJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retryJob,
 		arg.RunAfter,

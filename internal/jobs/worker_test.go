@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/enesoglu/receipt-tracker/internal/db/dbtest"
@@ -346,6 +347,102 @@ func TestWorker_RetriesWithBackoffThenGivesUp(t *testing.T) {
 	}
 }
 
+type failFirstRetry struct {
+	sqlc.DBTX
+	fail func(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func (db *failFirstRetry) Exec(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	retryWrite := strings.HasPrefix(query, "-- name: RecordClaimOutcome ") && args[0] == "queued"
+	if db.fail != nil && retryWrite {
+		fail := db.fail
+		db.fail = nil
+		return fail(ctx, query, args...)
+	}
+	return db.DBTX.Exec(ctx, query, args...)
+}
+
+func TestWorker_RecoversFromRetryWriteErrorWhileRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		committed bool
+		status    string
+		attempts  int32
+	}{
+		{name: "write failed", status: "queued", attempts: 1},
+		{name: "write committed and another worker claimed", committed: true, status: "running", attempts: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			now := f.clock.Now()
+			id, _ := f.enqueue(t, now)
+			marker, _ := f.enqueue(t, now)
+			markerHandled := make(chan struct{})
+			f.handler.handle = func(_ context.Context, job jobs.Job) error {
+				if job.ID == marker {
+					close(markerHandled)
+					return nil
+				}
+				return errors.New("provider unavailable")
+			}
+			failure := make(chan error, 1)
+			db := &failFirstRetry{DBTX: f.pool, fail: func(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+				if tc.committed {
+					if _, err := f.pool.Exec(ctx, query, args...); err != nil {
+						failure <- err
+						return pgconn.CommandTag{}, err
+					}
+					claimed, err := sqlc.New(f.pool).ClaimJob(ctx, now.Add(time.Minute))
+					if err == nil && claimed.ID != id {
+						err = errors.New("other worker did not claim the retried job")
+					}
+					failure <- err
+				} else {
+					failure <- nil
+				}
+				return pgconn.CommandTag{}, errors.New("connection lost during retry write")
+			}}
+			worker := jobs.New(db, slog.New(slog.NewTextHandler(io.Discard, nil)), f.clock.Now, jobs.Options{
+				PollInterval: 10 * time.Millisecond,
+				Backoff:      func(int) time.Duration { return time.Minute },
+			})
+			worker.Register(jobs.KindExtractReceipt, f.handler)
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() { done <- worker.Run(ctx) }()
+			t.Cleanup(func() {
+				cancel()
+				select {
+				case err := <-done:
+					if err != nil {
+						t.Errorf("run: %v", err)
+					}
+				case <-time.After(10 * time.Second):
+					t.Error("the worker did not stop")
+				}
+			})
+
+			select {
+			case <-markerHandled:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the worker did not process the next job")
+			}
+			select {
+			case err := <-failure:
+				if err != nil {
+					t.Fatalf("inject ambiguous write: %v", err)
+				}
+			default:
+				t.Fatal("the retry write was never intercepted")
+			}
+			want := state{Status: tc.status, Attempts: tc.attempts, RunAfter: now.Add(time.Minute), LastError: "provider unavailable"}
+			if diff := cmp.Diff(want, stateOf(f.job(t, id))); diff != "" {
+				t.Errorf("job mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestWorker_PermanentErrorGivesUpAtOnce(t *testing.T) {
 	f := newFixture(t)
 	f.handler.handle = func(context.Context, jobs.Job) error {
@@ -375,6 +472,37 @@ func TestWorker_PostponeKeepsTheAttempt(t *testing.T) {
 	}
 	if len(f.handler.gaveUp) != 0 {
 		t.Errorf("gave up %v, want nothing", f.handler.gaveUp)
+	}
+}
+
+func TestRecordClaimOutcome_RejectsOldClaimWithSameAttempt(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	now := f.clock.Now()
+	f.enqueue(t, now)
+	q := sqlc.New(f.pool)
+	first, err := q.ClaimJob(ctx, now)
+	if err != nil {
+		t.Fatalf("first claim: %v", err)
+	}
+	outcome := sqlc.RecordClaimOutcomeParams{
+		ID: first.ID, Now: now, RunAfter: now, ClaimedAt: first.UpdatedAt, Status: "queued", Postponed: true,
+	}
+	if count, err := q.RecordClaimOutcome(ctx, outcome); err != nil || count != 1 {
+		t.Fatalf("reschedule first claim: wrote %d rows, error %v", count, err)
+	}
+	second, err := q.ClaimJob(ctx, now)
+	if err != nil {
+		t.Fatalf("second claim: %v", err)
+	}
+	if second.ID != first.ID || second.Attempts != first.Attempts {
+		t.Fatalf("second claim should reuse the same job and attempt, got %v attempt %d", second.ID, second.Attempts)
+	}
+	if count, err := q.RecordClaimOutcome(ctx, outcome); err != nil || count != 0 {
+		t.Fatalf("reschedule old claim: wrote %d rows, error %v", count, err)
+	}
+	if got := f.job(t, first.ID); got.Status != "running" || got.Attempts != second.Attempts {
+		t.Errorf("job status = %q, attempt = %d, want running at attempt %d", got.Status, got.Attempts, second.Attempts)
 	}
 }
 
