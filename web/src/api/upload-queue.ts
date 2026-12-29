@@ -4,7 +4,8 @@ import {
   type UploadFileOptions,
   type UploadFileOutcome,
 } from './uploads';
-import { formatApiError } from './errors';
+import { ApiError } from './client';
+import { uploadMessages } from './upload-messages';
 
 /**
  * The durable upload queue. Files chosen for upload — or captured by the
@@ -363,10 +364,7 @@ export class UploadQueue {
           }
           await this.put(this.settled(item, outcome));
         } catch (error) {
-          const problem = formatApiError(
-            error,
-            'The photo could not be uploaded.',
-          );
+          const problem = describeFailure(error);
           if (problem.status === 401) {
             // The session expired: everything pending needs the user back.
             await this.put({
@@ -405,7 +403,7 @@ export class UploadQueue {
       return {
         ...item,
         state: 'failed',
-        error: outcome.error?.message ?? 'The file was rejected by the server.',
+        error: outcome.error?.message ?? uploadMessages.rejected,
         outcome: null,
       };
     }
@@ -434,14 +432,24 @@ export class UploadQueue {
         this.unstored.set(item.id, {
           ...item,
           error:
-            item.state === 'pending'
-              ? 'This device is out of storage: the photo will upload now but will not survive a reload.'
-              : item.error,
+            item.state === 'pending' ? uploadMessages.deviceFull : item.error,
         });
       }
     }
     this.events.changed?.();
   }
+}
+
+/** The status and the text to store for a failed attempt. */
+function describeFailure(error: unknown): { status?: number; message: string } {
+  if (error instanceof ApiError) {
+    const { status, detail, title } = error.problem;
+    return { status, message: detail ?? title };
+  }
+  return {
+    message:
+      (error instanceof Error && error.message) || uploadMessages.notUploaded,
+  };
 }
 
 function firstPending(items: UploadItem[]): UploadItem | undefined {

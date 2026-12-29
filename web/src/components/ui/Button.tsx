@@ -47,7 +47,7 @@ export function Button({
       className={`motion-press inline-flex items-center justify-center gap-2 rounded-control border-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${variantClasses[variant]} ${sizeClasses[size]} ${className}`.trim()}
       {...rest}
     >
-      {loading ? <Spinner size="sm" inButton label="Loading" /> : null}
+      {loading ? <Spinner size="sm" inButton /> : null}
       {children}
     </button>
   );

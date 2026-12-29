@@ -1,3 +1,5 @@
+import { i18n } from '../../i18n/i18n';
+
 export type DecimalKind = 'money' | 'quantity';
 
 // The forms one decimal input may take, once normaliseDecimal has read it:
@@ -15,8 +17,8 @@ const SHAPES: Record<DecimalKind, RegExp> = {
  */
 export function decimalMessage(kind: DecimalKind): string {
   return kind === 'money'
-    ? 'enter a number with up to two decimal places, using . or , — such as 351.90'
-    : 'enter a number with up to three decimal places, using . or , — such as 1.250';
+    ? i18n.t('ui.moneyFormat')
+    : i18n.t('ui.quantityFormat');
 }
 
 // Thousands groups are read only where one reading is possible: the other
@@ -32,12 +34,13 @@ const AMBIGUOUS_MONEY = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
 /** The message shown when an amount can be read as a thousand or a fraction. */
 export function ambiguousAmountMessage(value: string): string {
   const digits = value.trim().replace(/[.,]/, '');
-  return `write ${digits}.00 if you mean thousands, or use at most two decimal places`;
+  return i18n.t('ui.ambiguousAmount', { digits });
 }
 
 /** The message shown when a quantity is zero or negative. */
-export const positiveQuantityMessage =
-  'must be positive with at most three decimal places';
+export function positiveQuantityMessage(): string {
+  return i18n.t('ui.positiveQuantity');
+}
 
 /** Trims, drops thousands separators and turns the decimal comma into a dot; '' when blank. */
 export function normaliseDecimal(value: string): string {
@@ -69,7 +72,7 @@ export function validateDecimal(
     kind === 'quantity' &&
     (normalised.startsWith('-') || !/[1-9]/.test(normalised))
   ) {
-    return positiveQuantityMessage;
+    return positiveQuantityMessage();
   }
   return null;
 }

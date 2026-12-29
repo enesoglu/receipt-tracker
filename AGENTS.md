@@ -6,7 +6,8 @@ When the two seem to disagree, or anything is ambiguous, **stop and ask the
 owner**. Write the question in your progress file and continue only with work
 the answer cannot affect. Do not guess.
 
-Everything is written in English: code, comments, UI text, docs, commits, PRs.
+Everything is written in English: code, comments, docs, commits, PRs. UI text
+is written in English first and translated in `web/src/i18n/locales/`.
 
 ## Read first
 
@@ -133,7 +134,8 @@ rebase conflict in a generated file, regenerate instead of merging by hand.
 - TypeScript strict; no `any`, no `@ts-ignore`. Function components and hooks.
 - Structure: `web/src/api/` (generated schema, client, query hooks),
   `web/src/components/ui/` (shared primitives), `web/src/features/<feature>/`
-  (screens and their components), `web/src/styles/tokens.css`.
+  (screens and their components), `web/src/i18n/` (languages and UI texts),
+  `web/src/styles/tokens.css`.
 - Components are `PascalCase.tsx`, one component per file; other files are
   `kebab-case.ts`. Tests sit next to the file as `*.test.tsx`.
 - All server access goes through the generated client and TanStack Query
@@ -143,6 +145,11 @@ rebase conflict in a generated file, regenerate instead of merging by hand.
   token utilities only: no hex values, no arbitrary values such as `w-[13px]`.
 - Motion is allowed only through the shared presets, and never under reduced
   motion. Charts render with animation disabled.
+- UI text lives in `web/src/i18n/locales/<language>/<feature>.ts` and is read
+  with `useTranslation`; components hold no literal text. A new key is added to
+  every language in the same commit, as a whole sentence rather than pieces.
+  Text the user typed is never translated. `web/src/sw/` and the API modules it
+  bundles do not import `web/src/i18n/`.
 - Money arrives as decimal strings and is formatted with one shared
   formatter. The client does no money arithmetic.
 - Every screen handles loading, empty and error states.

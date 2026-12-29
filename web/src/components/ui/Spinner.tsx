@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 export interface SpinnerProps {
   size?: 'sm' | 'md' | 'lg';
   label?: string;
@@ -15,11 +17,13 @@ const sizeClasses: Record<NonNullable<SpinnerProps['size']>, string> = {
 /** Static loading indicator (motion-free per UI policy). */
 export function Spinner({
   size = 'md',
-  label = 'Loading',
+  label,
   showLabel = false,
   className = '',
   inButton = false,
 }: SpinnerProps) {
+  const { t } = useTranslation();
+
   return (
     <span
       role="status"
@@ -32,7 +36,7 @@ export function Spinner({
       <span
         className={showLabel ? 'text-small font-medium text-muted' : 'sr-only'}
       >
-        {label}
+        {label ?? t('ui.loading')}
       </span>
     </span>
   );

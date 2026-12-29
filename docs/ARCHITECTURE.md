@@ -51,6 +51,7 @@ change through a dedicated `chore(deps)` PR.
 | Lint/format | `golangci-lint` v2 (includes `gofumpt`, `goimports`) | One enforced config |
 | Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS v4 | Required; Tailwind v4 keeps tokens in CSS |
 | Web typography | `@fontsource-variable/onest` v5.3 | Self-hosted variable Onest, including Turkish characters |
+| Web languages | `i18next` v27 + `react-i18next` v18 | Plurals, fallback and typed keys; texts are bundled, English is the default, Turkish is the second language |
 | Frontend data | `openapi-typescript` + `openapi-fetch`, TanStack Query v5, React Router v7 | Typed client generated from the contract |
 | Background uploads | Service worker from a second Vite pass (`vite.sw.config.ts`) into `/sw.js`; Background Sync | Finishes queued uploads without the page; no dependency added |
 | Document scanner | jscanify 1.4.3 vendored client source + `@techstark/opencv-js` (OpenCV.js 4.7) | MIT-licensed paper detection and warp on OpenCV WebAssembly; the ~9 MB engine is fetched only when the scanner opens |
@@ -87,7 +88,7 @@ internal/
   mcpserver/                read-only MCP tools
   backup/ (drive/, local/)  dump, destination interface, retention
   web/                      embeds the built SPA
-web/                        React app (src/api, src/components/ui, src/features/*, src/sw, src/styles/tokens.css)
+web/                        React app (src/api, src/components/ui, src/features/*, src/i18n, src/sw, src/styles/tokens.css)
 deploy/                     Dockerfile, compose files, Caddy snippet
 docs/                       ARCHITECTURE.md, OPERATIONS.md
 .agents/skills/             agent skills, read through AGENTS.md
@@ -610,6 +611,33 @@ their line on the receipt page and in the review queue's line context,
 each with Accept and Ignore. The settings page carries the per-user switch
 and shows Off / Online / LLM offline, derived from the newest
 `suggest_lines` job; error text never leaves the server.
+
+### 5.9 Web languages
+
+`web/src/i18n/i18n.ts` holds the current language. It is chosen in Settings,
+kept in the browser's local storage and set on `<html lang>`; a first visit is
+always English. The server does not know the language, so what it writes reaches
+the page in English: error details, extraction failure and backup reasons,
+e-archive field names, and the category names and default receipt title that it
+creates for a new user.
+
+Texts are bundled per language in `locales/<language>/`, one file per feature.
+English is the source: its keys and variables are checked at compile time, a
+key another language lacks falls back to English, and a test fails until it is
+translated. Amounts, quantities, shares, chart axes and dates are written in
+the language's own `Intl` locales; amount fields accept `1.125,50` and
+`1,125.50` in every language.
+
+To add a language:
+
+1. Add its code, own name and `Intl` locales to `languages.ts`.
+2. Copy `locales/tr/` to `locales/<code>/` and translate it, with the plural
+   forms that language needs.
+3. Register it in `translations` in `i18n.ts`.
+
+The Settings choice and the translation test pick it up from there. The
+service worker has no language, so the modules it bundles import none of this;
+the texts it stores are translated where they are shown.
 
 ## 6. Configuration
 
