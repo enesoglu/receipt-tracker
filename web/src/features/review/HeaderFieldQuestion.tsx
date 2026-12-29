@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
+import { localDecimal } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
 import { formatFlaggedFieldLabel } from '../receipts/flag-reasons';
@@ -28,7 +29,7 @@ export function HeaderFieldQuestion({
       : field === 'purchased_on'
         ? (receipt.purchasedOn ?? '')
         : field === 'total'
-          ? (receipt.total ?? '')
+          ? localDecimal(receipt.total)
           : storeName,
   );
   const [value, setValue] = useState(initialValue);
@@ -81,7 +82,7 @@ export function HeaderFieldQuestion({
         }
         required
         type={field === 'purchased_on' ? 'date' : 'text'}
-        placeholder={field === 'total' ? '0.00' : ''}
+        placeholder={field === 'total' ? localDecimal('0.00') : ''}
         error={error ?? undefined}
         value={value}
         onChange={(event) => {

@@ -1,6 +1,6 @@
 import { Input } from '../../components/ui/Input';
 import { normaliseDecimal, validateDecimal } from '../../components/ui/decimal';
-import { formatMoney } from '../../components/ui/format';
+import { formatMoney, localDecimal } from '../../components/ui/format';
 import { type LineItemFormValues } from './line-item-form-values';
 
 function pickFieldError(
@@ -34,7 +34,7 @@ export function LineItemEditorFields({
       : formatMoney(
           normaliseDecimal(value),
           currency,
-          'en-US',
+          undefined,
           '',
           'narrowSymbol',
         );
@@ -74,7 +74,7 @@ export function LineItemEditorFields({
         label="Price each"
         displayValue={amount(values.unitPrice)}
         inputMode="decimal"
-        placeholder="e.g. 12.50"
+        placeholder={`e.g. ${localDecimal('12.50')}`}
         value={values.unitPrice}
         error={pickFieldError(fieldErrors, 'unitPrice', 'unit_price')}
         onChange={(event) => onChange({ unitPrice: event.target.value })}
@@ -84,7 +84,7 @@ export function LineItemEditorFields({
         displayValue={amount(values.lineTotal)}
         inputMode="decimal"
         required
-        placeholder="e.g. 25.00"
+        placeholder={`e.g. ${localDecimal('25.00')}`}
         value={values.lineTotal}
         error={pickFieldError(fieldErrors, 'lineTotal', 'line_total')}
         onChange={(event) => onChange({ lineTotal: event.target.value })}

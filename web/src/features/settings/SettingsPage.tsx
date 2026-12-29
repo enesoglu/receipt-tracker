@@ -21,10 +21,10 @@ import { Button } from '../../components/ui/Button';
 import { DateText } from '../../components/ui/DateText';
 import { Dialog } from '../../components/ui/Dialog';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { DATE_LOCALE } from '../../components/ui/format';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Progress } from '../../components/ui/Progress';
 import { Spinner } from '../../components/ui/Spinner';
+import { dateLocale } from '../../i18n/i18n';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LineSuggestionsSettingsForm } from './LineSuggestionsSettingsForm';
 import { SettingsDefaultsForm } from './SettingsDefaultsForm';
@@ -131,7 +131,7 @@ export function SettingsPage() {
     : null;
   nextPeriod?.setUTCMonth(nextPeriod.getUTCMonth() + 1);
   const resetDate = nextPeriod
-    ? new Intl.DateTimeFormat(DATE_LOCALE, {
+    ? new Intl.DateTimeFormat(dateLocale(), {
         day: 'numeric',
         month: 'long',
         timeZone: 'UTC',

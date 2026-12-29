@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { DATE_LOCALE } from './format';
+import { dateLocale } from '../../i18n/i18n';
 
 export interface MonthStepperProps {
   /** The selected calendar month in YYYY-MM format. */
@@ -9,12 +9,6 @@ export interface MonthStepperProps {
   max?: string;
   compact?: boolean;
 }
-
-const monthLabel = new Intl.DateTimeFormat(DATE_LOCALE, {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 
 /** Moves a calendar month at a time without applying a local time offset. */
 export function MonthStepper({
@@ -26,6 +20,11 @@ export function MonthStepper({
 }: MonthStepperProps) {
   const { t } = useTranslation();
   const date = new Date(`${value}-01T00:00:00Z`);
+  const monthLabel = new Intl.DateTimeFormat(dateLocale(), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
   function step(offset: number) {
     const target = new Date(date);

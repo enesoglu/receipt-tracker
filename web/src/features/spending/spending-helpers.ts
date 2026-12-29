@@ -1,5 +1,6 @@
 import type { components } from '../../api/schema.gen';
 import { formatDateValue } from '../../components/ui/format';
+import { numberLocale } from '../../i18n/i18n';
 
 type MonthlySpending = components['schemas']['MonthlySpending'];
 type BreakdownGroup = components['schemas']['BreakdownGroup'];
@@ -108,7 +109,7 @@ export function groupMonthlySpendingByCurrency(
 export function formatSharePercentage(share: string): string {
   const numeric = Number(share);
   if (!Number.isFinite(numeric)) return '—';
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(numberLocale(), {
     style: 'percent',
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,

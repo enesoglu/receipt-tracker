@@ -8,12 +8,9 @@ import {
 } from '../../api/receipts';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
-import {
-  DATE_LOCALE,
-  formatDateValue,
-  formatMoney,
-} from '../../components/ui/format';
+import { formatDateValue, formatMoney } from '../../components/ui/format';
 import { useOutsidePress } from '../../components/ui/useOutsidePress';
+import { dateLocale } from '../../i18n/i18n';
 import { EArchivePanel } from './EArchivePanel';
 import {
   formatReceiptStatus,
@@ -77,11 +74,11 @@ export function ReceiptDetailContent({
   const displayTotal = formatMoney(
     receipt.total,
     receipt.currency,
-    'en-US',
+    undefined,
     '—',
     'narrowSymbol',
   );
-  const dayMonth = date?.toLocaleDateString(DATE_LOCALE, {
+  const dayMonth = date?.toLocaleDateString(dateLocale(), {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',
@@ -170,7 +167,7 @@ export function ReceiptDetailContent({
     [
       store,
       date
-        ?.toLocaleDateString(DATE_LOCALE, {
+        ?.toLocaleDateString(dateLocale(), {
           weekday: short ? 'short' : 'long',
           day: 'numeric',
           month: short ? 'short' : 'long',

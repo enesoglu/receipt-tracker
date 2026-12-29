@@ -1,4 +1,4 @@
-import { DATE_LOCALE, formatDateValue, type DateDisplayFormat } from './format';
+import { formatDateValue, type DateDisplayFormat } from './format';
 
 export interface DateTextProps {
   value: string | null | undefined;
@@ -12,7 +12,7 @@ export interface DateTextProps {
 export function DateText({
   value,
   format = 'date',
-  locale = DATE_LOCALE,
+  locale,
   fallback = '—',
   className = '',
 }: DateTextProps) {

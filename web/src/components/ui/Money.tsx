@@ -13,7 +13,7 @@ export interface MoneyProps {
 export function Money({
   value,
   currency,
-  locale = 'en-US',
+  locale,
   fallback = '—',
   className = '',
   narrow = false,

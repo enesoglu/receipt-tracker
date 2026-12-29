@@ -8,7 +8,7 @@ import { useAllStores } from '../../api/stores';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { DATE_LOCALE, currentMonthKey } from '../../components/ui/format';
+import { currentMonthKey } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Money } from '../../components/ui/Money';
 import { MonthStepper } from '../../components/ui/MonthStepper';
@@ -16,6 +16,7 @@ import { PhoneSheet } from '../../components/ui/PhoneSheet';
 import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { Switch } from '../../components/ui/Switch';
+import { dateLocale } from '../../i18n/i18n';
 import { ReceiptThumbnail } from '../upload/ReceiptThumbnail';
 import { UploadPage } from '../upload/UploadPage';
 import { formatReceiptStatus, type ReceiptStatus } from './flag-reasons';
@@ -31,19 +32,6 @@ const STATUS_OPTIONS: readonly { value: ReceiptStatus; label: string }[] = [
 ];
 
 const MONTH_PATTERN = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
-const MONTH_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const DAY_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
-  weekday: 'short',
-  timeZone: 'UTC',
-});
-const FULL_DATE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
-  dateStyle: 'long',
-  timeZone: 'UTC',
-});
 const GROUP_LABELS = {
   unallocated: 'Unallocated',
   discounts: 'Discounts',
@@ -125,8 +113,11 @@ function groupByDate(rows: ReceiptSummary[]) {
   return [...groups.entries()];
 }
 
-function dayLabel(date: Date) {
-  return `${DAY_FORMAT.format(date)} ${date.getUTCDate()}`;
+function formatDay(date: Date, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat(dateLocale(), {
+    ...options,
+    timeZone: 'UTC',
+  }).format(date);
 }
 
 /** Filterable, cursor-paginated receipt list with calendar-day groups. */
@@ -228,7 +219,12 @@ export function ReceiptsListPage() {
       {
         key: 'month',
         name: 'month',
-        label: month && MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)),
+        label:
+          month &&
+          formatDay(new Date(`${month}-01T00:00:00Z`), {
+            month: 'long',
+            year: 'numeric',
+          }),
       },
       {
         key: 'status',
@@ -518,13 +514,18 @@ export function ReceiptsListPage() {
                   <time dateTime={day}>
                     {month ? (
                       <>
-                        <span aria-hidden="true">{dayLabel(date)}</span>
+                        <span aria-hidden="true">
+                          {formatDay(date, {
+                            weekday: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
                         <span className="sr-only">
-                          {FULL_DATE_FORMAT.format(date)}
+                          {formatDay(date, { dateStyle: 'long' })}
                         </span>
                       </>
                     ) : (
-                      FULL_DATE_FORMAT.format(date)
+                      formatDay(date, { dateStyle: 'long' })
                     )}
                   </time>
                 ) : (

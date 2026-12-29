@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { type ReviewFlagEntry, type ReviewResolution } from '../../api/review';
 import type { components } from '../../api/schema.gen';
 import { Button } from '../../components/ui/Button';
+import { formatPercent, localDecimal } from '../../components/ui/format';
 import { Input } from '../../components/ui/Input';
 import { Switch } from '../../components/ui/Switch';
 import { ReviewLink } from './ReviewLink';
@@ -13,9 +14,9 @@ type ReviewFlag = components['schemas']['ReviewFlag'];
 function formatCandidateSize(candidate: MatchCandidate): string | null {
   if (!candidate.sizeValue && !candidate.sizeUnit) return null;
   if (candidate.sizeValue && candidate.sizeUnit) {
-    return `${candidate.sizeValue} ${candidate.sizeUnit}`;
+    return `${localDecimal(candidate.sizeValue)} ${candidate.sizeUnit}`;
   }
-  return candidate.sizeValue ?? candidate.sizeUnit;
+  return localDecimal(candidate.sizeValue) || candidate.sizeUnit;
 }
 
 function buildProductChoicePreview(
@@ -161,7 +162,7 @@ export function ProductCandidateChooser({
                 </span>
                 <span className="text-small text-quiet">
                   {roleLabel ? `${roleLabel} · ` : ''}
-                  {scorePercent}% similar
+                  {formatPercent(scorePercent)} similar
                   {sizeLabel ? ` · Size ${sizeLabel}` : ''}
                 </span>
               </div>

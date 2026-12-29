@@ -1,6 +1,10 @@
 import type { components } from '../../api/schema.gen';
 import type { BadgeVariant } from '../../components/ui/Badge';
-import { formatQuantity } from '../../components/ui/format';
+import {
+  formatPercent,
+  formatQuantity,
+  localDecimal,
+} from '../../components/ui/format';
 
 export type ReceiptStatus = components['schemas']['ReceiptStatus'];
 export type ReviewFlag = components['schemas']['ReviewFlag'];
@@ -69,7 +73,7 @@ export function formatReviewFlagSummary(flag: ReviewFlag): {
       const fieldLabel = formatFlaggedFieldLabel(flag.detail.field);
       return {
         label: 'Low confidence',
-        reason: `Extractor confidence was ${percent}% for ${fieldLabel.toLowerCase()}.`,
+        reason: `Extractor confidence was ${formatPercent(percent)} for ${fieldLabel.toLowerCase()}.`,
       };
     }
     case 'missing_field': {
@@ -82,12 +86,12 @@ export function formatReviewFlagSummary(flag: ReviewFlag): {
     case 'line_math':
       return {
         label: 'Line math mismatch',
-        reason: `Quantity (${formatQuantity(flag.detail.quantity)}) × unit price (${flag.detail.unitPrice}) = ${flag.detail.expectedTotal}, which differs from ${flag.detail.lineTotal}.`,
+        reason: `Quantity (${formatQuantity(flag.detail.quantity)}) × unit price (${localDecimal(flag.detail.unitPrice)}) = ${localDecimal(flag.detail.expectedTotal)}, which differs from ${localDecimal(flag.detail.lineTotal)}.`,
       };
     case 'sum_mismatch':
       return {
         label: 'Total mismatch',
-        reason: `Line items sum to ${flag.detail.lineSum} vs receipt total ${flag.detail.total} (difference ${flag.detail.difference}).`,
+        reason: `Line items sum to ${localDecimal(flag.detail.lineSum)} vs receipt total ${localDecimal(flag.detail.total)} (difference ${localDecimal(flag.detail.difference)}).`,
       };
     case 'uncertain_match':
       return {

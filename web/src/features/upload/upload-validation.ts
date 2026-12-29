@@ -1,3 +1,5 @@
+import { localDecimal } from '../../components/ui/format';
+
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
 export const MAX_BATCH_FILES = 20;
 
@@ -42,6 +44,7 @@ export function validateUploadFile(file: File): string | null {
 /** Formats a byte count into a readable B, KB, or MB label. */
 export function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024)
+    return `${localDecimal((bytes / 1024).toFixed(1))} KB`;
+  return `${localDecimal((bytes / (1024 * 1024)).toFixed(2))} MB`;
 }

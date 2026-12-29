@@ -1,13 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Money } from '../../components/ui/Money';
-import { DATE_LOCALE, formatMoney } from '../../components/ui/format';
+import { formatMoney } from '../../components/ui/format';
+import { dateLocale } from '../../i18n/i18n';
 import type { CurrencyMonthlySpendingGroup } from './spending-helpers';
-
-const shortMonth = new Intl.DateTimeFormat(DATE_LOCALE, {
-  month: 'short',
-  timeZone: 'UTC',
-});
 
 /** The bars are month-selection buttons; exact totals and receipt counts are available below. */
 export function SpendingTrend({
@@ -27,6 +23,10 @@ export function SpendingTrend({
   receiptsHref?: string;
   exclusionNotice?: ReactNode;
 }) {
+  const shortMonth = new Intl.DateTimeFormat(dateLocale(), {
+    month: 'short',
+    timeZone: 'UTC',
+  });
   const selectedIndex = group.rows.findIndex(
     ({ month }) => month === activeMonth,
   );
@@ -100,14 +100,14 @@ export function SpendingTrend({
           const exactAmount = formatMoney(
             row.amount,
             group.currency,
-            'en-US',
+            undefined,
             '—',
             'narrowSymbol',
           );
           const chartAmount = formatMoney(
             row.amount,
             group.currency,
-            'en-US',
+            undefined,
             '—',
             'narrowSymbol',
             0,

@@ -1,7 +1,6 @@
-export type DateDisplayFormat = 'date' | 'day' | 'datetime' | 'month';
+import { dateLocale, numberLocale } from '../../i18n/i18n';
 
-/** Every date is written day first, such as 14 Nov 2026. */
-export const DATE_LOCALE = 'en-GB';
+export type DateDisplayFormat = 'date' | 'day' | 'datetime' | 'month';
 
 /** Returns the current month in local calendar time as YYYY-MM. */
 export function currentMonthKey() {
@@ -15,7 +14,7 @@ export function currentMonthKey() {
 export function formatMoney(
   value: string | null | undefined,
   currency: string,
-  locale = 'en-US',
+  locale = numberLocale(),
   fallback = '—',
   currencyDisplay: 'symbol' | 'narrowSymbol' = 'symbol',
   fractionDigits = 2,
@@ -37,8 +36,28 @@ export function formatMoney(
       maximumFractionDigits: fractionDigits,
     }).format(numeric);
   } catch {
-    return `${trimmed} ${currency}`;
+    return `${localDecimal(trimmed)} ${currency}`;
   }
+}
+
+/**
+ * Writes a stored decimal string with the decimal mark of the current
+ * language and changes nothing else: for sentences that name no currency and
+ * for the start value of an edit field, which reads both marks back.
+ */
+export function localDecimal(value: string | null | undefined): string {
+  if (!value?.includes('.')) return value ?? '';
+  const mark = new Intl.NumberFormat(numberLocale())
+    .formatToParts(0.5)
+    .find(({ type }) => type === 'decimal')?.value;
+  return value.replace('.', mark ?? '.');
+}
+
+/** Writes a whole number of percent, such as 12% or %12. */
+export function formatPercent(percent: number): string {
+  return new Intl.NumberFormat(numberLocale(), { style: 'percent' }).format(
+    percent / 100,
+  );
 }
 
 /** Strips redundant trailing zeros from a decimal quantity string, keeping only significant decimals. */
@@ -50,14 +69,14 @@ export function formatQuantity(
   const trimmed = value.trim();
   if (!trimmed || !/^-?\d+(?:\.\d+)?$/.test(trimmed)) return fallback;
   if (!trimmed.includes('.')) return trimmed;
-  return trimmed.replace(/\.?0+$/, '');
+  return localDecimal(trimmed.replace(/\.?0+$/, ''));
 }
 
 /** Formats YYYY-MM-DD dates and YYYY-MM months as calendar values and RFC 3339 timestamps in local time. */
 export function formatDateValue(
   value: string | null | undefined,
   format: DateDisplayFormat = 'date',
-  locale = DATE_LOCALE,
+  locale = dateLocale(),
   fallback = '—',
 ): string {
   if (value == null) return fallback;
