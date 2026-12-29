@@ -46,7 +46,11 @@ func nextPeriod(t time.Time) time.Time {
 
 // Report returns the pages used this month and the allowance.
 func (u *Usage) Report(ctx context.Context) (Report, error) {
-	current := period(u.now())
+	return u.reportAt(ctx, u.now())
+}
+
+func (u *Usage) reportAt(ctx context.Context, at time.Time) (Report, error) {
+	current := period(at)
 	used, err := u.queries.GetProviderUsage(ctx, sqlc.GetProviderUsageParams{Provider: u.provider, Period: current})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Report{}, fmt.Errorf("load provider usage: %w", err)
@@ -57,11 +61,12 @@ func (u *Usage) Report(ctx context.Context) (Report, error) {
 // Exhausted reports whether this month's allowance is used up and, if so,
 // when the next month starts.
 func (u *Usage) Exhausted(ctx context.Context) (bool, time.Time, error) {
-	report, err := u.Report(ctx)
+	now := u.now()
+	report, err := u.reportAt(ctx, now)
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	return report.Used >= report.Limit, nextPeriod(u.now()), nil
+	return report.Used >= report.Limit, nextPeriod(now), nil
 }
 
 // Count adds pages to this month's usage. Adapters call it for every
