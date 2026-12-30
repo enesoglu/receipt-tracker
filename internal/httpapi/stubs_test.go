@@ -23,13 +23,14 @@ import (
 )
 
 // exampleRequests builds one request per request-body example of the
-// operation, or a single request when it has no JSON body. Path and query
-// parameters take the example values of the contract, so this also proves
-// that every documented example can be bound by the generated server.
+// operation, or a single request when it has no JSON body. Path, query and
+// header parameters take the example values of the contract, so this also
+// proves that every documented example can be bound by the generated server.
 func exampleRequests(t *testing.T, op operation) map[string]*http.Request {
 	t.Helper()
 	path := "/api/v1" + op.path
 	query := url.Values{}
+	headers := http.Header{}
 	for _, parameter := range op.parameters() {
 		value := exampleText(t, parameter)
 		switch parameter.In {
@@ -37,6 +38,8 @@ func exampleRequests(t *testing.T, op operation) map[string]*http.Request {
 			path = strings.ReplaceAll(path, "{"+parameter.Name+"}", url.PathEscape(value))
 		case openapi3.ParameterInQuery:
 			query.Set(parameter.Name, value)
+		case openapi3.ParameterInHeader:
+			headers.Set(parameter.Name, value)
 		default:
 			t.Fatalf("parameter %s is in %s, which this test does not build", parameter.Name, parameter.In)
 		}
@@ -53,6 +56,7 @@ func exampleRequests(t *testing.T, op operation) map[string]*http.Request {
 		if contentType != "" {
 			request.Header.Set("Content-Type", contentType)
 		}
+		maps.Copy(request.Header, headers)
 		return request
 	}
 	if op.spec.RequestBody == nil {

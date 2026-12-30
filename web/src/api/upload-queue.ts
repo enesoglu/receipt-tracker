@@ -156,10 +156,12 @@ const PRUNE_OWNERLESS_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
  * UploadQueue drains FIFO: one file per request, pending items first,
  * until nothing is left or an attempt fails. Every item remembers the
  * user who queued it, and the queue only ever lists, sends or clears
- * the current owner's items, so one browser never hands a user's photos
- * to another account. The server dedupes by content hash, so a resumed
- * or doubly-sent file never creates a second receipt; the duplicate
- * outcome completes the item with the existing receipt id.
+ * the current owner's items; every send also names that owner, and the
+ * server refuses an upload whose session belongs to someone else — so
+ * one browser never hands a user's photos to another account. The
+ * server dedupes by content hash, so a resumed or doubly-sent file
+ * never creates a second receipt; the duplicate outcome completes the
+ * item with the existing receipt id.
  */
 export class UploadQueue {
   private draining = false;
@@ -346,8 +348,11 @@ export class UploadQueue {
         try {
           // A scanned item sends its warped scan as the file, with the
           // captured photo beside it as the untouched original; a plain
-          // item sends its one photo, as before.
+          // item sends its one photo, as before. The item names its
+          // owner, so the server can refuse an upload that carries
+          // another account's session.
           const outcome = await this.sender(item.scannedBlob ?? item.blob, {
+            ownerId: item.userId,
             original: item.scannedBlob ? item.blob : undefined,
             onProgress: (uploaded, total) =>
               this.events.progress?.(item.id, uploaded, total),
@@ -370,6 +375,17 @@ export class UploadQueue {
             await this.put({
               ...item,
               state: 'needs_signin',
+              error: problem.message,
+            });
+            return;
+          }
+          if (problem.code === 'owner_mismatch') {
+            // Another account holds the session: the photo keeps waiting
+            // for its owner to sign in, and so does everything behind
+            // it. Marking it failed would drop the only copy's chance.
+            await this.put({
+              ...item,
+              state: 'pending',
               error: problem.message,
             });
             return;
@@ -440,11 +456,15 @@ export class UploadQueue {
   }
 }
 
-/** The status and the text to store for a failed attempt. */
-function describeFailure(error: unknown): { status?: number; message: string } {
+/** The status, the stable code and the text to store for a failed attempt. */
+function describeFailure(error: unknown): {
+  status?: number;
+  code?: string;
+  message: string;
+} {
   if (error instanceof ApiError) {
-    const { status, detail, title } = error.problem;
-    return { status, message: detail ?? title };
+    const { status, code, detail, title } = error.problem;
+    return { status, code, message: detail ?? title };
   }
   return {
     message:

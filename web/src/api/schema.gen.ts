@@ -116,6 +116,12 @@ export interface paths {
      *     file, in request order, even when some or all files are refused. A file
      *     whose bytes this user uploaded before is reported as `duplicate` with
      *     the id of the existing receipt.
+     *
+     *     A request may name the account its files were queued for in the
+     *     `X-Expected-Owner` header. The upload is refused with `409`
+     *     `owner_mismatch` when the session belongs to someone else, so a photo
+     *     queued by one account can never be saved into another; a request
+     *     without the header makes no claim about the owner.
      */
     post: operations['uploadReceipts'];
     delete?: never;
@@ -2525,7 +2531,15 @@ export interface operations {
   uploadReceipts: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /**
+         * @description The user whose queued photo this request carries. The upload is
+         *     refused with `409` `owner_mismatch` when someone else is signed
+         *     in. A request without the header makes no claim about the owner.
+         * @example 0193a1b2-0000-7000-8000-000000000100
+         */
+        'X-Expected-Owner'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -2546,6 +2560,7 @@ export interface operations {
       };
       400: components['responses']['BadRequest'];
       401: components['responses']['Unauthorized'];
+      409: components['responses']['Conflict'];
       413: components['responses']['PayloadTooLarge'];
       503: components['responses']['Unavailable'];
       default: components['responses']['Error'];

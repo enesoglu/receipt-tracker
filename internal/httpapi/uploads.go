@@ -73,10 +73,19 @@ func readProblem(err error) error {
 	return apperr.Wrap(apperr.Invalid, "The upload is not a valid multipart form.", err)
 }
 
+// The server refuses an upload whose named owner is not the session's
+// user, with this stable code the client can branch on.
+const ownerMismatchCode = "owner_mismatch"
+
 // UploadReceipts submits the uploaded files, one receipt each, and reports
 // a result per file. A request with exactly one file may also carry one
 // `original` part, the untouched photo the file was made from, which pairs
 // with the file in either part order.
+//
+// A request may name the user its files were queued for in the
+// X-Expected-Owner header. When the session belongs to someone else the
+// upload is refused before any part is read, so a photo queued by one
+// account can never be saved into another.
 //
 // Parts are collected before submission so that a request with more than
 // the limit, or an invalid or unreadable original, is rejected before any
@@ -91,6 +100,12 @@ func (h uploadsHandlers) UploadReceipts(ctx context.Context, request UploadRecei
 	userID, ok := UserID(ctx)
 	if !ok {
 		return nil, unauthenticated()
+	}
+	// The queue knows which account queued a photo; the session may since
+	// have changed under it in the same browser. The owner check precedes
+	// the body: whoever holds the session, the photo belongs to its owner.
+	if owner := request.Params.XExpectedOwner; owner != nil && *owner != userID {
+		return nil, apperr.New(apperr.Conflict, "This photo belongs to another account. Sign in as that account to send it.").WithCode(ownerMismatchCode)
 	}
 	// Collect the parts first so that a request with more than the limit,
 	// or an invalid or unreadable original, is rejected before any receipt

@@ -546,6 +546,54 @@ describe('upload queue', () => {
     ]);
   });
 
+  it('keeps a photo queued while another account holds the session, and sends it when its owner returns', async () => {
+    // Two sessions share one browser: the queue still believes in its
+    // cached owner while the session cookie belongs to someone else.
+    // The sender plays the server: it names the queue's owner in the
+    // request and refuses the photo unless the session matches it.
+    const sentOwners: Array<string | undefined> = [];
+    let session = 'user-b';
+    const sender: UploadSender = async (_file, options) => {
+      sentOwners.push(options.ownerId);
+      if (options.ownerId !== session) {
+        throw new ApiError({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          code: 'owner_mismatch',
+          detail: 'The photo belongs to another account.',
+        });
+      }
+      return { outcome: 'created', receiptId: 'rec-1', error: null };
+    };
+    const queue = new UploadQueue(new MemoryUploadStore(), sender);
+    queue.setOwner(USER_A);
+
+    await queue.enqueue([photo('a.jpg'), photo('b.jpg')]);
+
+    // No receipt was created: the first photo was refused for its owner,
+    // and the drain stopped before the second one.
+    expect(sentOwners).toEqual([USER_A]);
+    expect(await queue.list()).toMatchObject([
+      {
+        fileName: 'a.jpg',
+        state: 'pending',
+        error: 'The photo belongs to another account.',
+      },
+      { fileName: 'b.jpg', state: 'pending', error: null },
+    ]);
+
+    // The owner signs back in: the same drain finishes both photos.
+    session = USER_A;
+    await queue.drain();
+
+    expect(await queue.list()).toMatchObject([
+      { fileName: 'a.jpg', state: 'done', receiptId: 'rec-1' },
+      { fileName: 'b.jpg', state: 'done', receiptId: 'rec-1' },
+    ]);
+    expect(sentOwners).toEqual([USER_A, USER_A, USER_A]);
+  });
+
   it('never lists or sends a legacy item, and prunes it after a week', async () => {
     const week = 7 * 24 * 60 * 60 * 1000;
     const now = 1_000_000_000_000;

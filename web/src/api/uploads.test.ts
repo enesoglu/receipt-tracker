@@ -23,6 +23,8 @@ class FakeUploadXHR {
   status = 0;
   response: unknown = null;
   sent: FormData | null = null;
+  /** The request headers the sender set, by name. */
+  headers: Record<string, string> = {};
 
   method = '';
   url = '';
@@ -30,6 +32,10 @@ class FakeUploadXHR {
   open(method: string, url: string): void {
     this.method = method;
     this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    this.headers[name] = value;
   }
 
   send(form: FormData): void {
@@ -201,6 +207,19 @@ describe('single-file upload senders', () => {
     expect(init.body).toBeInstanceOf(FormData);
   });
 
+  it('names the account the photo was queued for', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeUploadXHR);
+    const pending = uploadReceiptFile(syntheticFile(), {
+      ownerId: 'user-a',
+    });
+    finishUpload(200, createdResponse('rec-1', 'created'));
+
+    await expect(pending).resolves.toMatchObject({ outcome: 'created' });
+    const request = FakeUploadXHR.instances[0];
+    if (!request) throw new Error('no request was sent');
+    expect(request.headers['X-Expected-Owner']).toBe('user-a');
+  });
+
   it('sends the untouched photo through the worker fetch sender too', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(createdResponse('rec-2', 'created')), {
@@ -229,6 +248,25 @@ describe('single-file upload senders', () => {
     const form = init.body as FormData;
     expect(form.get('files')).toBe(scan);
     expect(form.get('original')).toBe(camera);
+  });
+
+  it('names the account the photo was queued for through the worker fetch sender too', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(createdResponse('rec-2', 'created')), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await uploadReceiptFileWithFetch(syntheticFile(), {
+      ownerId: 'user-a',
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit & { credentials?: RequestCredentials },
+    ];
+    expect(init.headers).toMatchObject({ 'X-Expected-Owner': 'user-a' });
   });
 
   it('rejects a failed fetch upload with the problem document', async () => {
