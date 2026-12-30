@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './client';
@@ -13,6 +14,20 @@ function makeProblemError(status: number, title = 'Error') {
     status,
   });
 }
+
+const userA = {
+  id: '0193a1b2-0000-7000-8000-000000000001',
+  email: 'ada@example.com',
+  name: 'Ada Example',
+  isAdmin: true,
+};
+
+const userB = {
+  id: '0193a1b2-0000-7000-8000-000000000002',
+  email: 'bruce@example.com',
+  name: 'Bruce Example',
+  isAdmin: false,
+};
 
 describe('QueryProvider and createAppQueryClient', () => {
   it('clears cached user and triggers onUnauthorized on 401 query error', async () => {
@@ -98,5 +113,99 @@ describe('QueryProvider and createAppQueryClient', () => {
 
     await waitFor(() => expect(screen.getByText('failed')).toBeInTheDocument());
     expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a 401 that settles on the client an account switch replaced', async () => {
+    const onUnauthorized = vi.fn();
+    const clients: QueryClient[] = [];
+    let rejectSave: ((error: unknown) => void) | undefined;
+
+    function Probe() {
+      const client = useQueryClient();
+      if (!clients.includes(client)) clients.push(client);
+      const save = useMutation({
+        mutationFn: () =>
+          new Promise((_resolve, reject) => {
+            rejectSave = reject;
+          }),
+      });
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            save.mutate();
+          }}
+        >
+          Save
+        </button>
+      );
+    }
+
+    render(
+      <QueryProvider onUnauthorized={onUnauthorized}>
+        <Probe />
+      </QueryProvider>,
+    );
+
+    // The first client serves A, and A starts a save that stays in flight.
+    const firstClient = clients[0];
+    await act(async () => {
+      firstClient.setQueryData(queryKeys.me, userA);
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Save' }).click();
+    });
+
+    // Another tab signs in as B, so the provider swaps in a fresh client.
+    await act(async () => {
+      firstClient.setQueryData(queryKeys.me, userB);
+    });
+    expect(clients[clients.length - 1]).not.toBe(firstClient);
+
+    // A's save settles with 401 on the abandoned client after the
+    // switch; B is signed in, so nothing may redirect to /login.
+    await act(async () => {
+      rejectSave?.(makeProblemError(401, 'Unauthorized'));
+    });
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('clears the cache of the client an account switch replaced', async () => {
+    const clients: QueryClient[] = [];
+
+    function Probe() {
+      const client = useQueryClient();
+      if (!clients.includes(client)) clients.push(client);
+      return null;
+    }
+
+    render(
+      <QueryProvider>
+        <Probe />
+      </QueryProvider>,
+    );
+
+    // The first client serves A and caches A's receipts.
+    const firstClient = clients[0];
+    await act(async () => {
+      firstClient.setQueryData(queryKeys.me, userA);
+      firstClient.setQueryData(queryKeys.receipts.list(), {
+        items: [],
+        nextCursor: null,
+      });
+    });
+
+    // Another tab signs in as B, so the provider swaps in a fresh client.
+    await act(async () => {
+      firstClient.setQueryData(queryKeys.me, userB);
+    });
+    expect(clients[clients.length - 1]).not.toBe(firstClient);
+
+    // A's cached data leaves the replaced client at once instead of
+    // staying until each query's garbage collection expires.
+    expect(firstClient.getQueryData(queryKeys.me)).toBeUndefined();
+    expect(firstClient.getQueryData(queryKeys.receipts.list())).toBeUndefined();
+    expect(firstClient.getQueryCache().getAll()).toHaveLength(0);
   });
 });

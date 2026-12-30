@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../api/client';
+import { queryKeys } from '../api/query-keys';
 import { createAppQueryClient } from '../api/query-client';
 import { AppRouterContent } from './AppRouterContent';
 
@@ -187,6 +188,110 @@ describe('App routing and authentication gate', () => {
         screen.getByRole('heading', { level: 1, name: expectedHeading }),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("drops the previous account's cached receipts when /me changes to another user", async () => {
+    const userA = {
+      id: '0193a1b2-0000-7000-8000-000000000001',
+      email: 'ada@example.com',
+      name: 'Ada Example',
+      isAdmin: true,
+    };
+    const userB = {
+      id: '0193a1b2-0000-7000-8000-000000000002',
+      email: 'bruce@example.com',
+      name: 'Bruce Example',
+      isAdmin: false,
+    };
+    const receiptOfA = {
+      id: '0193a1b2-0000-7000-8000-0000000000a1',
+      title: 'Alpha Mart',
+      store: {
+        id: '0193a1b2-0000-7000-8000-0000000000b1',
+        name: 'Alpha Mart',
+      },
+      purchasedOn: '2026-12-05',
+      currency: 'TRY',
+      total: '120.00',
+      status: 'ready',
+      failureReason: null,
+      source: 'web',
+      openFlagCount: 0,
+      createdAt: '2026-12-05T10:00:00Z',
+    };
+    let meCalls = 0;
+    let receiptCalls = 0;
+    vi.spyOn(api, 'GET').mockImplementation((path) => {
+      if (path === '/me') {
+        meCalls += 1;
+        return Promise.resolve({
+          data: meCalls === 1 ? userA : userB,
+          response: new Response(null, { status: 200 }),
+        }) as never;
+      }
+      if (path === '/receipts') {
+        receiptCalls += 1;
+        // A's list answers once; B's request never settles, so after the
+        // account switch only cached data could put A's receipt on screen.
+        if (receiptCalls > 1) return new Promise(() => {}) as never;
+        return Promise.resolve({
+          data: { items: [receiptOfA], nextCursor: null },
+          response: new Response(null, { status: 200 }),
+        }) as never;
+      }
+      if (path === '/review-flags') {
+        return Promise.resolve({
+          data: { items: [], nextCursor: null, totalOpen: 0 },
+          response: new Response(null, { status: 200 }),
+        }) as never;
+      }
+      if (path === '/stores') {
+        return Promise.resolve({
+          data: { items: [], nextCursor: null },
+          response: new Response(null, { status: 200 }),
+        }) as never;
+      }
+      if (path === '/reports/monthly-spending') {
+        return Promise.resolve({
+          data: {
+            from: '2026-12',
+            to: '2026-12',
+            months: [],
+            excludedReceipts: 0,
+          },
+          response: new Response(null, { status: 200 }),
+        }) as never;
+      }
+      return Promise.reject(makeProblem(404, 'Not found')) as never;
+    });
+
+    // A's list never goes stale, so nothing but the account switch can
+    // decide whether it is shown again.
+    const client = createAppQueryClient({ staleTime: Infinity });
+    render(
+      <MemoryRouter initialEntries={['/receipts']}>
+        <AppRouterContent queryClient={client} />
+      </MemoryRouter>,
+    );
+
+    // A's tab shows A's account and A's cached receipt.
+    await waitFor(() =>
+      expect(screen.getByText('Alpha Mart')).toBeInTheDocument(),
+    );
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+
+    // B signs in through another tab; this tab's /me refresh returns B.
+    await act(async () => {
+      await client.refetchQueries({ queryKey: queryKeys.me });
+    });
+
+    // B's shell renders while B's receipt request is still pending, and
+    // none of A's cached receipts remains on screen.
+    await waitFor(() =>
+      expect(screen.getByText('bruce@example.com')).toBeInTheDocument(),
+    );
+    expect(screen.queryByText('Alpha Mart')).not.toBeInTheDocument();
+    expect(screen.getByText('Loading receipts...')).toBeInTheDocument();
   });
 
   it('renders /dev/ui in development without requiring authentication', () => {
