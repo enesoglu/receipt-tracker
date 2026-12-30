@@ -134,6 +134,28 @@ func smallPNG(t *testing.T, seed byte) []byte {
 	return buf.Bytes()
 }
 
+// callAsOwner sends the body as user, naming owner in the header the
+// upload queue sends with every photo it queued.
+func (s uploadServer) callAsOwner(user uuid.UUID, owner string, body io.Reader, contentType string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	request := testutil.Request(s.t, s.sessions, user, http.MethodPost, "/api/v1/receipts", body)
+	request.Header.Set("Content-Type", contentType)
+	request.Header.Set("X-Expected-Owner", owner)
+	response := httptest.NewRecorder()
+	s.server.Handler().ServeHTTP(response, request)
+	return response
+}
+
+// countReceipts reports how many receipts one user owns.
+func (s uploadServer) countReceipts(t *testing.T, user uuid.UUID) int {
+	t.Helper()
+	var count int
+	if err := s.pool.QueryRow(t.Context(), "SELECT count(*) FROM receipts WHERE user_id = $1", user).Scan(&count); err != nil {
+		t.Fatalf("count receipts: %v", err)
+	}
+	return count
+}
+
 // get makes an authenticated GET request to the upload server.
 func (s uploadServer) get(user uuid.UUID, target string) *httptest.ResponseRecorder {
 	request := testutil.Request(s.t, s.sessions, user, http.MethodGet, target, nil)
@@ -632,6 +654,44 @@ func TestUploadReceipts_UserBGetsOwnReceiptForUserAsPhoto(t *testing.T) {
 
 	if bob.Results[0].Outcome != httpapi.UploadOutcomeCreated || *bob.Results[0].ReceiptId == *alice.Results[0].ReceiptId {
 		t.Errorf("Bob's upload of Alice's photo = %+v, want a new receipt of his own and no trace of hers", bob.Results[0])
+	}
+}
+
+func TestUploadReceipts_RefusesPhotoQueuedByAnotherAccount(t *testing.T) {
+	s := newUploadServer(t)
+	photo := smallJPEG(t, 11)
+
+	// Bob's session carries a photo Alice queued: the server must refuse
+	// it before anything is committed, and create no receipt for anyone.
+	body, contentType := multipartBody(t, part{"files", "a.jpg", photo})
+	response := s.callAsOwner(s.bob, s.alice.String(), body, contentType)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body: %s", response.Code, response.Body)
+	}
+	if problem := decodeProblem(t, response); problem.Code == nil || *problem.Code != "owner_mismatch" {
+		t.Errorf("problem code = %v, want owner_mismatch", problem.Code)
+	}
+	for _, user := range []uuid.UUID{s.alice, s.bob} {
+		if got := s.countReceipts(t, user); got != 0 {
+			t.Fatalf("user %s owns %d receipts, want 0", user, got)
+		}
+	}
+
+	// The owner's own session still takes the same photo.
+	body, contentType = multipartBody(t, part{"files", "a.jpg", photo})
+	got := decodeUpload(t, s.callAsOwner(s.alice, s.alice.String(), body, contentType))
+	if len(got.Results) != 1 || got.Results[0].Outcome != httpapi.UploadOutcomeCreated {
+		t.Fatalf("results = %+v, want one created receipt", got.Results)
+	}
+
+	// A header that is not a UUID is a request error, like any parameter.
+	body, contentType = multipartBody(t, part{"files", "b.jpg", smallJPEG(t, 12)})
+	response = s.callAsOwner(s.bob, "not-a-uuid", body, contentType)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body: %s", response.Code, response.Body)
+	}
+	if problem := decodeProblem(t, response); problem.Errors == nil || (*problem.Errors)[0].Field != "X-Expected-Owner" {
+		t.Errorf("problem = %+v, want an error on X-Expected-Owner", problem)
 	}
 }
 

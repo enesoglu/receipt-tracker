@@ -2558,6 +2558,14 @@ type ListReceiptsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// UploadReceiptsParams defines parameters for UploadReceipts.
+type UploadReceiptsParams struct {
+	// XExpectedOwner The user whose queued photo this request carries. The upload is
+	// refused with `409` `owner_mismatch` when someone else is signed
+	// in. A request without the header makes no claim about the owner.
+	XExpectedOwner *openapi_types.UUID `json:"X-Expected-Owner,omitempty"`
+}
+
 // GetReceiptImageParams defines parameters for GetReceiptImage.
 type GetReceiptImageParams struct {
 	// Variant Ask for the untouched upload instead of the displayable image.
@@ -3236,7 +3244,7 @@ type ServerInterface interface {
 	ListReceipts(w http.ResponseWriter, r *http.Request, params ListReceiptsParams)
 	// UploadReceipts Upload receipt photos
 	// (POST /receipts)
-	UploadReceipts(w http.ResponseWriter, r *http.Request)
+	UploadReceipts(w http.ResponseWriter, r *http.Request, params UploadReceiptsParams)
 	// DeleteReceipt Delete a receipt
 	// (DELETE /receipts/{receiptId})
 	DeleteReceipt(w http.ResponseWriter, r *http.Request, receiptId ReceiptId)
@@ -3422,7 +3430,7 @@ func (_ Unimplemented) ListReceipts(w http.ResponseWriter, r *http.Request, para
 
 // UploadReceipts Upload receipt photos
 // (POST /receipts)
-func (_ Unimplemented) UploadReceipts(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) UploadReceipts(w http.ResponseWriter, r *http.Request, params UploadReceiptsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4201,8 +4209,35 @@ func (siw *ServerInterfaceWrapper) ListReceipts(w http.ResponseWriter, r *http.R
 // UploadReceipts operation middleware
 func (siw *ServerInterfaceWrapper) UploadReceipts(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UploadReceiptsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Expected-Owner" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Expected-Owner")]; found {
+		var XExpectedOwner openapi_types.UUID
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Expected-Owner", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Expected-Owner", valueList[0], &XExpectedOwner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Expected-Owner", Err: err})
+			return
+		}
+
+		params.XExpectedOwner = &XExpectedOwner
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UploadReceipts(w, r)
+		siw.Handler.UploadReceipts(w, r, params)
 	}))
 
 	for i := len(siw.HandlerMiddlewares) - 1; i >= 0; i-- {
@@ -6496,7 +6531,8 @@ func (response ListReceiptsdefaultApplicationProblemPlusJSONResponse) VisitListR
 }
 
 type UploadReceiptsRequestObject struct {
-	Body *multipart.Reader
+	Params UploadReceiptsParams
+	Body   *multipart.Reader
 }
 
 type UploadReceiptsResponseObject interface {
@@ -6545,6 +6581,22 @@ func (response UploadReceipts401ApplicationProblemPlusJSONResponse) VisitUploadR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadReceipts409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UploadReceipts409ApplicationProblemPlusJSONResponse) VisitUploadReceiptsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9642,8 +9694,10 @@ func (sh *strictHandler) ListReceipts(w http.ResponseWriter, r *http.Request, pa
 }
 
 // UploadReceipts operation middleware
-func (sh *strictHandler) UploadReceipts(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) UploadReceipts(w http.ResponseWriter, r *http.Request, params UploadReceiptsParams) {
 	var request UploadReceiptsRequestObject
+
+	request.Params = params
 
 	if reader, err := r.MultipartReader(); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))

@@ -166,7 +166,10 @@ per receipt later without a schema change.
    buffered original per request — and paired with its file in either part
    order. An `original` is valid beside exactly one file; an invalid,
    duplicated or unpaired one is a field error (`original`, or `files` when
-   no file arrived). The handler calls
+   no file arrived). A request may name the account its files were queued
+   for in the `X-Expected-Owner` header; a session of another account is
+   answered `409` `owner_mismatch` before any part is read, so a photo
+   queued by one account can never land in another. The handler calls
    `ingest.Service.Submit(ctx, userID, source, files)`; any future channel
    (Telegram) calls the same function, so conversion below applies to all.
 2. Per file: reject duplicates by SHA-256 of the file's own bytes — an
@@ -258,7 +261,10 @@ per receipt later without a schema change.
    whose Background Sync (`receipt-uploads`) drains the queue without the
    page. Background finishing is best-effort — the browser may kill a long
    sync, so the queue always finishes on the next app open. A 401 marks
-   the remaining files `needs_signin` and stops instead of looping; an
+   the remaining files `needs_signin` and stops instead of looping; every
+   send names the account that queued the file, and a `409`
+   `owner_mismatch` — the session belongs to another account — leaves the
+   photo pending until its owner signs in; an
    unusable or full IndexedDB falls back to a memory queue that sends
    immediately; page and worker may race one file, and the SHA-256 dedupe
    above keeps the outcome one receipt. The device's copy of an uploaded

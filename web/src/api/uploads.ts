@@ -27,6 +27,13 @@ export interface UploadFileOutcome {
 /** Options for the single-file upload senders. */
 export interface UploadFileOptions {
   /**
+   * The account this file was queued for. Sent as the expected-owner
+   * header, which the server compares with the signed-in user: an upload
+   * that lands on another account's session is refused instead of
+   * saved into it. Absent makes no claim about the owner.
+   */
+  ownerId?: string;
+  /**
    * The untouched photo the file was made from, sent as the `original`
    * part beside it. The contract allows it in a request whose only
    * `files` part is the file being sent.
@@ -94,6 +101,9 @@ export function uploadReceiptFile(
 
     const request = new XMLHttpRequest();
     request.open('POST', uploadUrl);
+    if (options.ownerId) {
+      request.setRequestHeader('X-Expected-Owner', options.ownerId);
+    }
     request.responseType = 'json';
     request.upload.onprogress = (event) => {
       options.onProgress?.(event.loaded, event.total || file.size);
@@ -155,6 +165,9 @@ export async function uploadReceiptFileWithFetch(
     method: 'POST',
     body: form,
     credentials: 'same-origin',
+    headers: options.ownerId
+      ? { 'X-Expected-Owner': options.ownerId }
+      : undefined,
     signal: options.signal,
   }).catch((error: unknown) => {
     // A connection failure rejects with the browser's own English words.
